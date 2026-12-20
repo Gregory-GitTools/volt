@@ -1,0 +1,153 @@
+// Модель проекта — единственный источник истины. Схемы и таблицы — её представления.
+//
+// Поле — сетка: столбцы — ветки, строки — слои. У каждого слоя есть заголовок — горизонтальное соединение,
+// разбитое на участки (segs). Участок — такой же блок, как все: шина, АВР, рубильник, кабель, клеммы;
+// conn: "bus" — соединяет ветки участка, "direct" — каждая ветка проходит напрямую (заголовка как бы нет).
+// Между участками может стоять секционный аппарат (ties) — тоже обычный блок.
+// Блок в клетке подключается к тому, что стоит над ним: шине своего слоя или ближайшему блоку выше в ветке.
+import { FAMILIES, DEFAULTS } from "./families.js";
+
+const uid = () => Math.random().toString(36).slice(2, 10);
+
+export function newProject(number = "001", name = "Новый проект") {
+  const p = { v: 1, id: uid(), number, name, cols: 3, layers: [], blocks: {}, attrs: [], created: Date.now() };
+  addLayer(p, 0);
+  addBlock(p, "SRC", 0, 0);
+  return p;
+}
+
+export function makeBlock(p, fam, extra = {}) {
+  const f = FAMILIES[fam];
+  const b = { id: uid(), fam, attrs: { ...(DEFAULTS[fam] || {}) }, on: [...f.on], master: false, of: null, owner: null, chart: !!f.chart, ...extra };
+  b.attrs.TAG1 = nextTag(p, f.letter);
+  p.blocks[b.id] = b;
+  return b;
+}
+
+function nextTag(p, letter) {
+  let n = 1;
+  const used = new Set(Object.values(p.blocks).map((b) => b.attrs.TAG1));
+  while (used.has(letter + n)) n++;
+  return letter + n;
+}
+
+export const layerIndex = (p, id) => p.layers.findIndex((l) => l.id === id);
+export const layerName = (p, l) => l.name || `Слой ${p.layers.indexOf(l) + 1}`;
+
+export function addLayer(p, index) {
+  const head = makeBlock(p, "BUS", { conn: "direct", head: true });
+  const l = { id: uid(), name: "", view: "small", segs: [{ id: head.id, from: 0, to: p.cols - 1 }], ties: [] };
+  head.layer = l.id;
+  p.layers.splice(index, 0, l);
+  return l;
+}
+
+export function removeLayer(p, index) {
+  const l = p.layers[index];
+  if (!l || p.layers.length === 1) return;
+  for (const b of Object.values(p.blocks)) if (b.layer === l.id) removeBlock(p, b.id);
+  p.layers.splice(index, 1);
+}
+
+export const cellBlock = (p, li, col) => {
+  const id = p.layers[li]?.id;
+  return Object.values(p.blocks).find((b) => b.layer === id && b.col === col && !b.head);
+};
+export const segAt = (p, li, col) => p.layers[li]?.segs.find((s) => s.from <= col && col <= s.to);
+export const isBus = (p, s) => s && p.blocks[s.id]?.conn === "bus";
+
+// раздвинуть: вставить столбец перед at во всей схеме
+export function insertColumn(p, at) {
+  p.cols++;
+  for (const b of Object.values(p.blocks)) if (b.col != null && b.col >= at) b.col++;
+  for (const l of p.layers) {
+    // новый столбец достаётся участку, в котором был столбец at; в конце схемы — последнему участку
+    for (const s of l.segs) {
+      if (s.from > at) s.from++;
+      if (s.to >= at) s.to++;
+      else if (s.to === at - 1 && s === l.segs[l.segs.length - 1]) s.to++;
+    }
+    for (const t of l.ties) if (t.at > at) t.at++;
+  }
+}
+
+export function setCols(p, n) {
+  while (p.cols < n) insertColumn(p, p.cols);
+}
+
+export function addBlock(p, fam, li, col) {
+  if (col >= p.cols) setCols(p, col + 1);
+  if (cellBlock(p, li, col)) insertColumn(p, col);
+  const b = makeBlock(p, fam, { layer: p.layers[li].id, col });
+  return b;
+}
+
+export function moveBlock(p, id, li, col) {
+  const b = p.blocks[id];
+  if (col >= p.cols) setCols(p, col + 1);
+  const there = cellBlock(p, li, col);
+  if (there && there !== b) insertColumn(p, col);
+  b.layer = p.layers[li].id;
+  b.col = col;
+}
+
+export function removeBlock(p, id) {
+  const b = p.blocks[id];
+  if (!b) return;
+  for (const o of Object.values(p.blocks)) {
+    if (o.owner === id) removeBlock(p, o.id);
+    if (o.of === id) o.of = null;
+  }
+  for (const l of p.layers) l.ties = l.ties.filter((t) => t.id !== id);
+  delete p.blocks[id];
+}
+
+// заменить семейство блока, сохранив место, обозначение и совпадающие атрибуты
+export function changeFamily(p, id, fam) {
+  const b = p.blocks[id];
+  const f = FAMILIES[fam];
+  b.fam = fam;
+  b.attrs = { ...(DEFAULTS[fam] || {}), ...b.attrs };
+  b.on = [...new Set([...f.on, ...b.on.filter((k) => b.attrs[k] != null && b.attrs[k] !== "")])];
+  b.chart = !!f.chart && b.chart !== false;
+}
+
+// разделить участок заголовка по столбцу at; withTie — поставить между участками секционный аппарат
+export function splitSeg(p, li, at, withTie) {
+  const l = p.layers[li];
+  const s = segAt(p, li, at);
+  if (!s || s.from >= at) return;
+  const old = p.blocks[s.id];
+  const nb = makeBlock(p, old.fam, { conn: old.conn, head: true, layer: l.id });
+  l.segs.splice(l.segs.indexOf(s) + 1, 0, { id: nb.id, from: at, to: s.to });
+  s.to = at - 1;
+  if (withTie) {
+    const t = makeBlock(p, "DS", { layer: l.id, tie: true });
+    l.ties.push({ id: t.id, at });
+  }
+}
+
+// объединить участок с соседом справа
+export function mergeSeg(p, li, segId) {
+  const l = p.layers[li];
+  const i = l.segs.findIndex((s) => s.id === segId);
+  const s = l.segs[i], r = l.segs[i + 1];
+  if (!r) return;
+  s.to = r.to;
+  l.ties.filter((t) => t.at === r.from).forEach((t) => delete p.blocks[t.id]);
+  l.ties = l.ties.filter((t) => t.at !== r.from);
+  delete p.blocks[r.id];
+  l.segs.splice(i + 1, 1);
+}
+
+// сколько подключений у участка — сколько столбцов он охватывает
+export function setSegWidth(p, li, segId, n) {
+  const l = p.layers[li];
+  const s = l.segs.find((x) => x.id === segId);
+  const next = l.segs[l.segs.indexOf(s) + 1];
+  const want = s.from + n - 1;
+  if (next) {
+    while (want >= next.from) insertColumn(p, next.from);
+  } else setCols(p, want + 1);
+  s.to = want;
+}

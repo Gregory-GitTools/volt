@@ -1,0 +1,897 @@
+/* Общий стиль Volt — по правилам Atlas: все цвета, шрифты, размеры и скругления — только через переменные.
+   Неактивное не прячется, а показывается бледным (.pale) */
+:root {
+  --font: "Poppins", system-ui, sans-serif;
+  --panel: #fff;
+  --panel-hover: #f1f3f4;
+  --text: #3c4043;
+  --muted: #70757a;
+  --line: #dadce0;
+  --soft: #f6f7fb;
+  --accent: #1a73e8;
+  --active: #d4e3f6;
+  --active-dark: #c2d6ef;
+  --warn: #e53935;
+  --wire: #3c4043;
+  --radius: 10px;
+  --button: 40px;
+  --gap: 10px;
+  --side: 320px;
+  --shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+  --pale: 0.4;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+  font-family: var(--font);
+  font-size: 13px;
+  color: var(--text);
+  background: var(--soft);
+}
+
+button, input, select {
+  font: inherit;
+  color: inherit;
+}
+
+.pale {
+  opacity: var(--pale);
+}
+
+svg {
+  display: block;
+}
+
+/* ---------- общая круглая кнопка ---------- */
+.btn {
+  position: relative;
+  width: var(--button);
+  height: var(--button);
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: var(--shadow);
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+
+.btn:hover {
+  background: var(--panel-hover);
+}
+
+.btn.on {
+  background: var(--active);
+}
+
+.btn.on:hover {
+  background: var(--active-dark);
+}
+
+.btn.pale {
+  cursor: default;
+}
+
+.btn.pale:hover {
+  background: var(--panel);
+}
+
+.btn > svg {
+  width: 26px;
+  height: 26px;
+  pointer-events: none;
+}
+
+/* включённый режим — крестик в углу: нажать на него — выключить режим */
+.btn > .x {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 2px solid var(--panel);
+  background: var(--accent) no-repeat center / 10px url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='%23fff' stroke-width='4' stroke-linecap='round' d='M5 5l14 14M19 5L5 19'/%3E%3C/svg%3E");
+  cursor: pointer;
+}
+
+/* кнопки в строке и шапке окна — скруглённый квадрат */
+.ibtn {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+
+.ibtn:hover {
+  background: var(--panel-hover);
+}
+
+.ibtn.on {
+  background: var(--active);
+}
+
+.ibtn > svg {
+  width: 22px;
+  height: 22px;
+}
+
+.tbtn {
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tbtn:hover {
+  background: var(--panel-hover);
+}
+
+.tbtn.on {
+  background: var(--active);
+  border-color: var(--active);
+}
+
+.tbtn > svg {
+  width: 18px;
+  height: 18px;
+}
+
+/* ---------- кнопки справа вверху: лупа, барабан режимов, аппаратура ---------- */
+.rail {
+  position: fixed;
+  top: var(--gap);
+  right: var(--gap);
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+}
+
+.drum {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+}
+
+.drum[hidden] {
+  display: none;
+}
+
+/* строка поиска — слева от лупы */
+.search {
+  position: fixed;
+  top: var(--gap);
+  right: calc(2 * var(--gap) + var(--button));
+  z-index: 30;
+  width: 420px;
+  max-width: calc(100vw - 3 * var(--gap) - var(--button));
+}
+
+.search[hidden] {
+  display: none;
+}
+
+.search-box {
+  display: flex;
+  align-items: center;
+  height: 40px;
+  padding: 0 4px 0 16px;
+  background: var(--panel);
+  border-radius: 20px;
+  box-shadow: var(--shadow);
+}
+
+.search-box input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: none;
+  font-size: 16px;
+}
+
+.search-list {
+  margin-top: 6px;
+  max-height: 60vh;
+  overflow-y: auto;
+  background: var(--panel);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 4px;
+}
+
+.search-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 10px;
+  border: none;
+  border-radius: 8px;
+  background: none;
+  cursor: pointer;
+  text-align: left;
+}
+
+.search-item:hover {
+  background: var(--panel-hover);
+}
+
+.search-item.on {
+  background: var(--active);
+}
+
+.search-item > svg {
+  width: 22px;
+  height: 22px;
+  flex: none;
+}
+
+.search-item small {
+  color: var(--muted);
+  margin-left: auto;
+}
+
+/* ---------- окно справа (аппаратура, настройки) ---------- */
+.panel {
+  position: fixed;
+  top: calc(var(--gap) + 50px);
+  right: calc(2 * var(--gap) + var(--button));
+  z-index: 25;
+  width: 300px;
+  max-height: calc(100vh - 80px);
+  display: flex;
+  flex-direction: column;
+  background: var(--panel);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+
+.panel[hidden] {
+  display: none;
+}
+
+.panel-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 4px 4px 12px;
+  border-bottom: 1px solid var(--panel-hover);
+}
+
+.panel-title {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.panel-title > svg {
+  width: 22px;
+  height: 22px;
+  flex: none;
+}
+
+.panel-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 8px 12px 12px;
+}
+
+.pal-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 5px 8px;
+  border: none;
+  border-radius: 8px;
+  background: none;
+  cursor: grab;
+  text-align: left;
+  touch-action: none;
+}
+
+.pal-item:hover {
+  background: var(--panel-hover);
+}
+
+.pal-item > svg {
+  flex: none;
+}
+
+.pal-item small {
+  color: var(--muted);
+  margin-left: auto;
+}
+
+.sec {
+  margin: 12px 0 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.sec:first-child {
+  margin-top: 4px;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 0;
+  flex-wrap: wrap;
+}
+
+/* ---------- левая панель: одна развёрнутая карточка ---------- */
+.side {
+  position: fixed;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: var(--side);
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  background: var(--panel);
+  box-shadow: var(--shadow);
+}
+
+.side[hidden] {
+  display: none;
+}
+
+.side-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 6px 6px 12px;
+  border-bottom: 1px solid var(--line);
+  min-height: 48px;
+}
+
+.side-head .panel-title > svg {
+  width: 24px;
+  height: 36px;
+}
+
+.side-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px 12px 16px;
+}
+
+.side-show {
+  position: fixed;
+  left: var(--gap);
+  top: var(--gap);
+  z-index: 20;
+}
+
+.side-show[hidden] {
+  display: none;
+}
+
+.field-row {
+  display: grid;
+  grid-template-columns: 22px 1fr minmax(0, 130px);
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+}
+
+.field-row label {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.field-row input[type="checkbox"], .check input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.field-row.pale input[type="checkbox"] {
+  cursor: pointer;
+}
+
+.inp {
+  width: 100%;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+  outline: none;
+  min-width: 0;
+}
+
+.inp:focus {
+  border-color: var(--accent);
+}
+
+.inp.wide {
+  flex: 1;
+}
+
+.unit {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  min-height: 28px;
+}
+
+.calc-box {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 12px;
+  padding: 8px 10px;
+  background: var(--soft);
+  border-radius: 8px;
+}
+
+.calc-box b {
+  font-weight: 600;
+  text-align: right;
+}
+
+.warn {
+  color: var(--warn);
+}
+
+.muted {
+  color: var(--muted);
+}
+
+table.loads {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+table.loads th {
+  text-align: left;
+  font-weight: 600;
+  color: var(--muted);
+  border-bottom: 1px solid var(--line);
+  padding: 4px 4px;
+}
+
+table.loads td {
+  padding: 4px 4px;
+  border-bottom: 1px solid var(--panel-hover);
+}
+
+table.loads td.n, table.loads th.n {
+  text-align: right;
+}
+
+table.loads tr {
+  cursor: pointer;
+}
+
+table.loads tbody tr:hover {
+  background: var(--panel-hover);
+}
+
+.acc-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 4px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.acc-item:hover {
+  background: var(--panel-hover);
+}
+
+.acc-item > span {
+  flex: 1;
+}
+
+/* ---------- рабочее поле ---------- */
+.work {
+  position: fixed;
+  left: var(--side);
+  right: 0;
+  top: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+body.no-side .work {
+  left: 0;
+}
+
+.scheme {
+  flex: 1 1 auto;
+  min-height: 60px;
+  overflow: auto;
+  position: relative;
+}
+
+.empty-note {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  font-size: 15px;
+}
+
+.grid {
+  position: relative;
+  /* место справа под кнопки, сверху — под строку поиска */
+  margin: 60px 70px 40px 16px;
+}
+
+.wires {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.lname {
+  position: absolute;
+  left: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 6px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.lname:hover {
+  background: var(--panel-hover);
+}
+
+.lname.on {
+  background: var(--active);
+  color: var(--text);
+}
+
+.lband {
+  position: absolute;
+  border-top: 1px dashed var(--line);
+}
+
+/* участок заголовка: шина — толстая линия, отдельное соединение — бледная пунктирная */
+.seg {
+  position: absolute;
+  height: 26px;
+  cursor: pointer;
+  border-radius: 6px;
+}
+
+.seg:hover, .seg.drop {
+  background: var(--panel-hover);
+}
+
+.seg.on {
+  background: var(--active);
+}
+
+.seg > .bar {
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  top: 11px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--wire);
+}
+
+.seg.direct > .bar {
+  height: 0;
+  top: 13px;
+  border-top: 1.5px dashed var(--line);
+  background: none;
+}
+
+.seg > .lab {
+  position: absolute;
+  left: 10px;
+  top: -2px;
+  font-size: 10px;
+  line-height: 12px;
+  color: var(--muted);
+  background: var(--soft);
+  padding: 0 4px;
+  border-radius: 4px;
+  white-space: nowrap;
+  max-width: calc(100% - 20px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.seg.on > .lab {
+  background: var(--active);
+}
+
+.tie {
+  position: absolute;
+  width: 30px;
+  height: 30px;
+  margin-left: -15px;
+  display: grid;
+  place-items: center;
+  background: var(--soft);
+  border-radius: 6px;
+  cursor: pointer;
+  z-index: 2;
+}
+
+.tie:hover {
+  background: var(--panel-hover);
+}
+
+.tie.on {
+  background: var(--active);
+}
+
+.tie svg {
+  transform: rotate(-90deg);
+}
+
+.cell {
+  position: absolute;
+  border-radius: 8px;
+}
+
+.cell.drop {
+  background: var(--active);
+}
+
+.cell.empty {
+  cursor: pointer;
+}
+
+.cell.empty:hover {
+  background: var(--panel-hover);
+}
+
+.cell.empty.on {
+  outline: 1.5px dashed var(--accent);
+  outline-offset: -3px;
+}
+
+.block {
+  position: absolute;
+  inset: 2px;
+  border-radius: 8px;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.block:hover {
+  background: rgba(255, 255, 255, 0.7);
+}
+
+.block.on {
+  background: var(--active);
+}
+
+.block .sym {
+  position: absolute;
+  color: var(--wire);
+}
+
+.block .txt {
+  position: absolute;
+  line-height: 14px;
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.block .txt b {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.block .txt .muted {
+  font-size: 10px;
+}
+
+.block .acc {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: var(--panel-hover);
+  font-size: 10px;
+}
+
+.ghost {
+  position: fixed;
+  z-index: 50;
+  pointer-events: none;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--panel);
+  box-shadow: var(--shadow);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  opacity: 0.9;
+}
+
+.add-layer {
+  position: absolute;
+  left: 0;
+}
+
+/* ---------- график ---------- */
+.grip {
+  flex: none;
+  height: 14px;
+  cursor: ns-resize;
+  touch-action: none;
+  position: relative;
+  background: var(--panel);
+  border-top: 1px solid var(--line);
+}
+
+.grip::after {
+  content: "";
+  position: absolute;
+  left: calc(50% - 20px);
+  top: 5px;
+  width: 40px;
+  height: 4px;
+  border-radius: 2px;
+  background: #c4c7cc;
+}
+
+.grip:hover::after {
+  background: var(--muted);
+}
+
+.chart {
+  flex: none;
+  position: relative;
+  background: var(--panel);
+  overflow: hidden;
+}
+
+.chart svg {
+  position: absolute;
+  inset: 0;
+  touch-action: none;
+  cursor: crosshair;
+}
+
+.chart .note {
+  position: absolute;
+  left: 70px;
+  bottom: 4px;
+  font-size: 10px;
+  color: var(--muted);
+  pointer-events: none;
+}
+
+.chart .read {
+  position: absolute;
+  right: 70px;
+  top: 8px;
+  min-width: 180px;
+  padding: 6px 10px;
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-size: 11px;
+  line-height: 16px;
+  pointer-events: none;
+}
+
+.chart .read:empty {
+  display: none;
+}
+
+.chart .key {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  margin-right: 6px;
+  vertical-align: -1px;
+}
+
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  z-index: 60;
+  padding: 7px 14px;
+  border-radius: 16px;
+  background: var(--panel);
+  box-shadow: var(--shadow);
+  pointer-events: none;
+}
+
+.toast:empty {
+  display: none;
+}
+
+/* ---------- телефон: левая панель — снизу поверх поля ---------- */
+@media (max-width: 600px) {
+  .work {
+    left: 0;
+  }
+
+  .side {
+    top: auto;
+    right: 0;
+    width: auto;
+    height: 50vh;
+    border-radius: var(--radius) var(--radius) 0 0;
+  }
+
+  .side-show {
+    top: auto;
+    bottom: var(--gap);
+  }
+
+  .panel {
+    left: var(--gap);
+    right: calc(2 * var(--gap) + var(--button));
+    width: auto;
+  }
+
+  .grid {
+    margin-left: 8px;
+  }
+}

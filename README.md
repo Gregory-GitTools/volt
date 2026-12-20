@@ -10,4 +10,18 @@ so drawings open in AutoCAD Electrical as native.
 - [docs/ace-symbols-appendix-families.md](docs/ace-symbols-appendix-families.md) — attribute table per family
 - `tools/` — extraction of the AutoCAD Electrical 2020 libraries: `mk_scr.py` → accoreconsole → `parse.py` → `fam.py`
 
-Project data is stored only locally on the machine where it was created and moved between machines via export/import.
+## Calculator (first module)
+
+Open `index.html` over HTTP in Chrome (GitHub Pages or any local server). The only module adapted to phones.
+
+- The field is a grid: layers (rows) × branches (columns). Every layer has a header — the same kind of block as any
+  other (busbar, ATS, switch, cable, terminals or nothing), split into sections with optional bus couplers.
+- Connections are derived from position: a block feeds from the busbar of its layer or from the nearest block above
+  in its branch. Move a block to change its connection; occupied cells push neighbours aside.
+- Loads are summed downstream (worst case for multiple supplies / ATS); current, rated current and overload per node.
+- Chart: generic trip bands (IEC 60898 B/C/D, IEC 60947-4-1 class 10, gG) with a cursor readout.
+- `core/model.js` — data model, `core/calc.js` — connections and calculation, `core/families.js` — families and
+  reserved attributes (ACE names), `core/symbols.js` — symbols, `modules/` — calculator and chart.
+
+Project data is stored only locally on the machine where it was created and moved between machines via export/import
+(one file per project: `Volt_<number>_<name>.volt`).

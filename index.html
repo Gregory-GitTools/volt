@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Volt</title>
+  <meta name="theme-color" content="#1a73e8">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="core/style.css">
+</head>
+<body>
+  <!-- левая панель: одна развёрнутая карточка (проект, слой или блок) -->
+  <aside class="side" id="side">
+    <div class="side-head"><div class="panel-title" id="side-title"></div><span id="side-tools"></span><button class="ibtn" id="side-hide"></button></div>
+    <div class="side-body" id="side-body"></div>
+  </aside>
+  <button class="btn side-show" id="side-show" hidden></button>
+
+  <!-- рабочее поле: схема сверху, график снизу -->
+  <main class="work" id="work">
+    <div class="scheme" id="scheme"></div>
+    <div class="grip" id="grip" hidden></div>
+    <div class="chart" id="chart" hidden></div>
+  </main>
+
+  <!-- справа вверху: лупа, барабан режимов, аппаратура -->
+  <div class="search" id="search" hidden>
+    <div class="search-box"><input id="search-input" type="search" autocomplete="off"></div>
+    <div class="search-list" id="search-list"></div>
+  </div>
+  <nav class="rail" id="rail"></nav>
+  <section class="panel" id="panel" hidden>
+    <div class="panel-head"><div class="panel-title" id="panel-title"></div><button class="ibtn" id="panel-close"></button></div>
+    <div class="panel-body" id="panel-body"></div>
+  </section>
+  <div class="toast" id="toast"></div>
+
+  <script type="module" src="core/app.js"></script>
+</body>
+</html>

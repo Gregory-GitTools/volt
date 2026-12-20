@@ -1,0 +1,115 @@
+// Условные обозначения по IEC 60617 — упрощённые, для поля калькулятора.
+// Один полюс рисуется в рамке 24×48: провод входит сверху в (12,0), выходит снизу в (12,48).
+// Мелкий вид — один полюс (однолинейная схема), крупный — все полюсы с номерами выводов и механической связью.
+
+const S = 'fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"';
+
+// контакт: подвижный нож от нижней точки вверх влево
+const blade = '<path d="M12 0V14M12 48V32L4 15"/>';
+const POLE = {
+  CB: blade + '<path d="M9.5 11.5l5 5M14.5 11.5l-5 5"/>',
+  MS: blade + '<path d="M9.5 11.5l5 5M14.5 11.5l-5 5"/><path d="M15 22h6v6h-6"/>',
+  DS: blade + '<path d="M8 14h8"/><circle cx="12" cy="14" r="0.1"/>',
+  CR: blade + '<path d="M8.5 14a3.5 3.5 0 0 1 7 0"/>',
+  FU: '<path d="M12 0V48"/><rect x="7" y="12" width="10" height="24"/>',
+  OL: '<path d="M12 0V14M12 34V48"/><path d="M12 14h5v5h-10v5h10v5h-5v5"/>',
+  W0: '<path d="M12 0V48"/><ellipse cx="12" cy="24" rx="7" ry="3"/>',
+  T0: '<path d="M12 0V20M12 28V48"/><circle cx="12" cy="24" r="4"/>',
+  BUS: '<path d="M12 0V48"/>',
+  ATS: blade + '<path d="M20 15l-8 17"/>',
+};
+
+// символы целиком (без полюсов): ввод, нагрузки, трансформатор, ПЧ
+const WHOLE = {
+  SRC: '<circle cx="12" cy="18" r="10"/><path d="M7 18c2-4 3-4 5 0s3 4 5 0"/><path d="M12 28V48"/>',
+  MO: '<path d="M12 0V10"/><circle cx="12" cy="24" r="13"/><text x="12" y="25" font-size="11" text-anchor="middle" fill="currentColor" stroke="none">M</text><text x="12" y="34" font-size="7" text-anchor="middle" fill="currentColor" stroke="none">3~</text>',
+  LD: '<path d="M12 0V12"/><rect x="2" y="12" width="20" height="24"/><path d="M2 12l20 24"/>',
+  XF: '<path d="M12 0V6"/><circle cx="12" cy="16" r="9"/><circle cx="12" cy="29" r="9"/><path d="M12 38V48"/>',
+  VF: '<path d="M12 0V8"/><rect x="1" y="8" width="22" height="30"/><path d="M1 38L23 8"/><path d="M4 17c1.5-3 2.5-3 4 0s2.5 3 4 0"/><path d="M12 32c1.5-3 2.5-3 4 0s2.5 3 4 0"/><path d="M12 38V48"/>',
+  AX: '<path d="M12 0V14M12 48V32L4 15"/>',
+  SX: '<path d="M12 0V14M12 48V32L4 15"/><path d="M3 6h4"/>',
+  SH: '<rect x="4" y="14" width="16" height="20"/><path d="M12 0V14M12 34V48"/>',
+  DR: '<circle cx="12" cy="24" r="10"/><text x="12" y="28" font-size="11" text-anchor="middle" fill="currentColor" stroke="none">M</text>',
+};
+
+const POLE_W = 26;
+
+export function poles(b) {
+  if (WHOLE[b.fam]) return 1;
+  return Math.max(1, +b.attrs.POLES || 3);
+}
+
+export const isWhole = (fam) => !!WHOLE[fam];
+
+// размеры крупного символа в пикселях: ширина, высота, ось первого полюса, вход и выход провода, шаг полюсов
+export function largeGeom(b) {
+  if (WHOLE[b.fam]) return { w: 36, h: 96, ax: 18, top: 18, bot: 90, n: 1, pitch: 0 };
+  const n = poles(b);
+  const extra = b.fam === "CR" ? 14 : 0;
+  return { w: (n * POLE_W + extra) * 1.5, h: 84, ax: 13 * 1.5, top: 6, bot: 78, n, pitch: POLE_W * 1.5 };
+}
+
+// мелкий вид — один полюс
+export function small(b) {
+  const g = WHOLE[b.fam] || POLE[b.fam] || POLE.BUS;
+  return `<svg class="sym" viewBox="0 0 24 48" width="24" height="48"><g ${S}>${g}</g></svg>`;
+}
+
+// крупный вид — все полюсы, номера выводов 1/2, 3/4, 5/6, N; пунктир механической связи
+export function large(b) {
+  if (WHOLE[b.fam]) {
+    const n = b.fam === "MO" ? ["U1", "V1", "W1"] : null;
+    const label = n ? `<text x="12" y="-3" font-size="7" text-anchor="middle" fill="currentColor" stroke="none">${n.join(" ")}</text>` : "";
+    return `<svg class="sym" viewBox="0 -12 24 64" width="36" height="96"><g ${S}>${WHOLE[b.fam]}${label}</g></svg>`;
+  }
+  const n = poles(b);
+  const g = POLE[b.fam] || POLE.BUS;
+  const w = n * POLE_W;
+  let s = "";
+  for (let i = 0; i < n; i++) {
+    const x = i * POLE_W + 1;
+    const top = b.attrs.POLES === "4" && i === 3 ? "N" : String(2 * i + 1);
+    const bot = b.attrs.POLES === "4" && i === 3 ? "N" : String(2 * i + 2);
+    s += `<g transform="translate(${x} 0)">${g}<text x="15" y="5" font-size="6" fill="currentColor" stroke="none">${top}</text><text x="15" y="47" font-size="6" fill="currentColor" stroke="none">${bot}</text></g>`;
+  }
+  const linked = ["CB", "MS", "DS", "CR", "ATS"].includes(b.fam) && n > 1;
+  const link = linked ? `<path d="M4 22H${w - 18}" stroke-dasharray="2 2"/>` : "";
+  const coil = b.fam === "CR" ? `<path d="M${w - 10} 22h6"/><rect x="${w - 4}" y="16" width="10" height="12"/><text x="${w + 1}" y="13" font-size="6" text-anchor="middle" fill="currentColor" stroke="none">A1</text><text x="${w + 1}" y="36" font-size="6" text-anchor="middle" fill="currentColor" stroke="none">A2</text>` : "";
+  const extra = b.fam === "CR" ? 14 : 0;
+  return `<svg class="sym" viewBox="0 -4 ${w + extra} 56" width="${(w + extra) * 1.5}" height="84"><g ${S}>${s}${link}${coil}</g></svg>`;
+}
+
+// значок семейства для перечня аппаратуры
+export function icon(fam) {
+  const g = WHOLE[fam] || POLE[fam] || POLE.BUS;
+  if (fam === "BUS") return `<svg viewBox="0 0 24 48" width="14" height="28"><g ${S} stroke-width="3"><path d="M0 24H24"/></g></svg>`;
+  return `<svg viewBox="0 0 24 48" width="14" height="28"><g ${S} stroke-width="2">${g}</g></svg>`;
+}
+
+// ---------- значки интерфейса (24×24, линия одной толщины) ----------
+const I = (d) => `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+export const UI = {
+  search: I('<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/>'),
+  parts: I('<rect x="3" y="3" width="7.5" height="7.5" rx="1"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1"/><path d="M17.25 14v6.5M14 17.25h6.5"/>'),
+  calc: I('<rect x="5" y="2.5" width="14" height="19" rx="2"/><path d="M8 6.5h8"/><path d="M8.5 11h.01M12 11h.01M15.5 11h.01M8.5 14.5h.01M12 14.5h.01M15.5 14.5h.01M8.5 18h.01M12 18h.01M15.5 18h.01" stroke-width="2.6"/>'),
+  line: I('<path d="M12 2v4M12 18v4"/><rect x="9" y="6" width="6" height="5"/><path d="M12 11v2"/><circle cx="12" cy="15.5" r="2.5"/>'),
+  principal: I('<path d="M6 2v6l-3 6M6 22v-8M12 2v6l-3 6M12 22v-8M18 2v6l-3 6M18 22v-8"/><path d="M4.5 11H16" stroke-dasharray="1.5 2"/>'),
+  control: I('<path d="M3 4v16M21 4v16M3 8h5l3-3M14 8h7M3 16h6"/><rect x="9" y="13" width="7" height="6"/><path d="M16 16h5"/>'),
+  plc: I('<rect x="6" y="4" width="12" height="16" rx="1"/><path d="M3 8h3M3 12h3M3 16h3M18 8h3M18 12h3M18 16h3"/>'),
+  chart: I('<path d="M3 3v18h18"/><path d="M6 6c3 0 4 6 7 9s4 2 7 2"/><path d="M14 3v18" stroke-dasharray="2 2"/>'),
+  settings: I('<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9L7 7M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>'),
+  close: I('<path d="M6 6l12 12M18 6L6 18"/>'),
+  left: I('<path d="M15 5l-7 7 7 7"/>'),
+  right: I('<path d="M9 5l7 7-7 7"/>'),
+  plus: I('<path d="M12 5v14M5 12h14"/>'),
+  trash: I('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>'),
+  collapsed: I('<path d="M4 12h16"/>'),
+  smallView: I('<path d="M6 4v16M12 4v16M18 4v16"/><rect x="4.5" y="9" width="3" height="4"/><rect x="10.5" y="9" width="3" height="4"/><rect x="16.5" y="9" width="3" height="4"/>'),
+  largeView: I('<rect x="3" y="4" width="8" height="16" rx="1"/><rect x="13" y="4" width="8" height="16" rx="1"/>'),
+  up: I('<path d="M12 19V5M6 11l6-6 6 6"/>'),
+  down: I('<path d="M12 5v14M6 13l6 6 6-6"/>'),
+  share: I('<circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="5.5" r="2.5"/><circle cx="18" cy="18.5" r="2.5"/><path d="M8.2 10.8l7.6-4M8.2 13.2l7.6 4"/>'),
+  install: I('<path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v3h16v-3"/>'),
+  file: I('<path d="M6 2h8l5 5v15H6z"/><path d="M14 2v5h5"/>'),
+  open: I('<path d="M3 6h7l2 2h9v12H3z"/>'),
+};

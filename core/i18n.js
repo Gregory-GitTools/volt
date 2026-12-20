@@ -1,0 +1,57 @@
+// Язык интерфейса. Русский — основной; English — для заказчиков; Eesti — позже.
+const DICT = {
+  ru: {
+    search: "Поиск проекта", parts: "Аппаратура", calc: "Калькулятор", line: "Линейная схема", principal: "Принципиальная схема",
+    control: "Схема управления", plc: "Логика PLC", chart: "График", settings: "Настройки", soon: "В разработке",
+    phoneOnly: "На телефоне — только калькулятор и настройки", newProject: "Новый проект", noProjects: "Проектов нет",
+    share: "Поделиться", install: "Установить", language: "Язык интерфейса", panel: "Панель параметров",
+    project: "Проект", number: "Номер", name: "Название", export: "Экспорт в файл", import: "Импорт из файла",
+    delete: "Удалить", layer: "Слой", layerName: "Название слоя", view: "Вид", collapsed: "Свернуть", small: "Мелко", large: "Крупно",
+    addAbove: "Добавить слой выше", addBelow: "Добавить слой ниже", removeLayer: "Удалить слой", connections: "Подключений",
+    header: "Заголовок слоя", conn: "Соединение", bus: "Общее (шина)", direct: "Отдельное", split: "Разделить у столбца",
+    withTie: "через аппарат", merge: "Объединить с соседним", family: "Семейство", master: "Мастер", masterOf: "Подчинён",
+    none: "—", onChart: "На графике", active: "Атрибуты", inactive: "Не активные", custom: "Свой атрибут", accessories: "Аксессуары",
+    add: "Добавить", load: "Нагрузка", loadTable: "Нагрузки слоя", tag: "Обозн.", nothing: "Ничего не выбрано",
+    current: "Ток", calcCurrent: "Iрасч", rated: "Iном", over: "Перегрузка", notConnected: "Не подключён",
+    noCurves: "Отметьте «На графике» у аппаратов с характеристикой", instant: "мгновенно", noTrip: "не срабатывает",
+    cell: "Пустая клетка — выберите аппарат в перечне", customName: "Название атрибута", chartNote: "Обобщённые полосы по стандартам; кривые изделий — из каталога",
+    color: "Цвет", hidePanel: "Скрыть панель", showPanel: "Показать панель", columns: "столбцов",
+    tie: "Секционный аппарат", segments: "Участки заголовка", cols: "Столбцы", total: "Итого", removeBlock: "Удалить блок",
+    copied: "Ссылка скопирована", confirmDelete: "Удалить проект с этого устройства?", importFail: "Файл не похож на проект Volt",
+    blocks: "блоков", close: "Закрыть", off: "Выключить", power: "Мощность", cursor: "Курсор", time: "Время",
+  },
+  en: {
+    search: "Search project", parts: "Equipment", calc: "Calculator", line: "Single-line diagram", principal: "Schematic",
+    control: "Control circuit", plc: "PLC logic", chart: "Chart", settings: "Settings", soon: "In development",
+    phoneOnly: "On phone: calculator and settings only", newProject: "New project", noProjects: "No projects",
+    share: "Share", install: "Install", language: "Interface language", panel: "Properties panel",
+    project: "Project", number: "Number", name: "Name", export: "Export to file", import: "Import from file",
+    delete: "Delete", layer: "Layer", layerName: "Layer name", view: "View", collapsed: "Collapse", small: "Compact", large: "Detailed",
+    addAbove: "Add layer above", addBelow: "Add layer below", removeLayer: "Delete layer", connections: "Connections",
+    header: "Layer header", conn: "Connection", bus: "Common (busbar)", direct: "Separate", split: "Split at column",
+    withTie: "via device", merge: "Merge with next", family: "Family", master: "Master", masterOf: "Child of",
+    none: "—", onChart: "On chart", active: "Attributes", inactive: "Inactive", custom: "Custom attribute", accessories: "Accessories",
+    add: "Add", load: "Load", loadTable: "Layer loads", tag: "Tag", nothing: "Nothing selected",
+    current: "Current", calcCurrent: "Icalc", rated: "In", over: "Overload", notConnected: "Not connected",
+    noCurves: "Tick “On chart” on devices with a characteristic", instant: "instant", noTrip: "no trip",
+    cell: "Empty cell — pick a device in the equipment list", customName: "Attribute name", chartNote: "Generic bands per standards; product curves come from the catalogue",
+    color: "Colour", hidePanel: "Hide panel", showPanel: "Show panel", columns: "columns",
+    tie: "Bus coupler", segments: "Header sections", cols: "Columns", total: "Total", removeBlock: "Delete block",
+    copied: "Link copied", confirmDelete: "Delete the project from this device?", importFail: "Not a Volt project file",
+    blocks: "blocks", close: "Close", off: "Turn off", power: "Power", cursor: "Cursor", time: "Time",
+  },
+};
+
+export const LANGS = [["ru", "Русский"], ["en", "English"], ["et", "Eesti"]];
+export const READY = new Set(["ru", "en"]);
+let lang = localStorage.getItem("volt.lang") || "ru";
+if (!READY.has(lang)) lang = "ru";
+
+export const getLang = () => lang;
+export function setLang(l) {
+  if (!READY.has(l)) return;
+  lang = l;
+  localStorage.setItem("volt.lang", l);
+  document.documentElement.lang = l;
+}
+export const t = (k) => DICT[lang][k] ?? DICT.ru[k] ?? k;
