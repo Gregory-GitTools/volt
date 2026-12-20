@@ -8,3 +8,4 @@ tools/symbols.json
 tools/fam.json
 fam.txt
 __pycache__/
+catalog/
