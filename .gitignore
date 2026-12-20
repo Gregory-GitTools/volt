@@ -1,0 +1,10 @@
+# Project data stays on the machine where it was created; exchange via export/import
+projects/
+*.volt
+# Regenerable extraction artifacts
+tools/*.scr
+tools/*.dxf
+tools/symbols.json
+tools/fam.json
+fam.txt
+__pycache__/
