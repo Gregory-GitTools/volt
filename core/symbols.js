@@ -108,6 +108,7 @@ export const UI = {
   largeView: I('<rect x="3" y="4" width="8" height="16" rx="1"/><rect x="13" y="4" width="8" height="16" rx="1"/>'),
   up: I('<path d="M12 19V5M6 11l6-6 6 6"/>'),
   down: I('<path d="M12 5v14M6 13l6 6 6-6"/>'),
+  chev: I('<path d="M6 9l6 6 6-6"/>'),
   share: I('<circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="5.5" r="2.5"/><circle cx="18" cy="18.5" r="2.5"/><path d="M8.2 10.8l7.6-4M8.2 13.2l7.6 4"/>'),
   install: I('<path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v3h16v-3"/>'),
   file: I('<path d="M6 2h8l5 5v15H6z"/><path d="M14 2v5h5"/>'),

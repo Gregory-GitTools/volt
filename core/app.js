@@ -1,7 +1,9 @@
-// Оболочка: кнопки справа вверху (лупа → строка поиска проекта и барабан режимов, аппаратура),
-// окно справа (аппаратура, настройки), левая панель, рабочее поле со схемой и графиком.
+// Оболочка: кнопки справа вверху (лупа → строка поиска проекта и барабан режимов, аппаратура → барабан аппаратов),
+// окно справа (настройки), левая панель, рабочее поле со схемой и графиком.
 import { t, getLang, setLang, LANGS, READY } from "./i18n.js";
-import { UI } from "./symbols.js";
+import { UI, icon } from "./symbols.js";
+import { PALETTE, ACCESSORIES, famName } from "./families.js";
+import { createDrum } from "./drum.js";
 import * as store from "./store.js";
 import { newProject } from "./model.js";
 import { createCalculator } from "../modules/calculator.js";
@@ -11,19 +13,20 @@ const $ = (id) => document.getElementById(id);
 const phone = matchMedia("(max-width: 600px)");
 document.documentElement.lang = getLang();
 
-// режимы барабана; ready — сделан, phone — доступен на телефоне
+// режимы барабана; ready — сделан, phone — доступен на телефоне; tone — цвет значка
 const MODES = [
-  { key: "calc", ready: true, phone: true },
-  { key: "line" },
-  { key: "principal" },
-  { key: "control" },
-  { key: "plc" },
-  { key: "chart", ready: true },
-  { key: "settings", ready: true, phone: true },
+  { key: "calc", ready: true, phone: true, tone: "#1a73e8" },
+  { key: "line", tone: "#43a047" },
+  { key: "principal", tone: "#fb8c00" },
+  { key: "control", tone: "#7c4dff" },
+  { key: "plc", tone: "#039be5" },
+  { key: "chart", ready: true, tone: "#e53935" },
+  { key: "settings", ready: true, phone: true, tone: "#546e7a" },
 ];
 
-let searchOpen = false;
-let panel = null; // "parts" | "settings"
+let searchOpen = false; // лупа: строка поиска и барабан режимов
+let partsOpen = false; // барабан аппаратуры
+let panel = null; // "settings"
 let saveTimer = 0;
 
 const ctx = {
@@ -43,10 +46,6 @@ const ctx = {
     renderAll(true);
   },
   toast,
-  closePanel() {
-    panel = null;
-    renderRail();
-  },
 };
 
 const calc = createCalculator(ctx, $("scheme"));
@@ -57,17 +56,15 @@ function renderAll(side = true) {
   if (side) renderSide();
   else calc.refreshSide();
   renderChartPane();
-  if (panel === "parts") renderPanel();
 }
 
 // ---------- открыть проект ----------
 function open(p) {
   ctx.p = p;
   ctx.sel = { type: "project" };
-  if (p) localStorage.setItem("volt.last", p.id);
-  else localStorage.removeItem("volt.last");
   searchOpen = !p;
-  renderRail();
+  if (!p) partsOpen = false;
+  renderRail(true);
   renderSearch();
   renderAll();
 }
@@ -81,11 +78,19 @@ function modeOn(k) {
 }
 const modeReady = (m) => m.ready && (!phone.matches || m.phone);
 
-function btn(icon, title, on, onClick, opts = {}) {
+// кнопка: прозрачная, значок цветом tone; подпись слева (видна в барабане); включённая — с крестиком в углу
+function btn(svg, title, on, onClick, opts = {}) {
   const b = document.createElement("button");
-  b.className = "btn" + (on ? " on" : "") + (opts.pale ? " pale" : "");
+  b.className = "btn" + (on ? " on" : "") + (opts.pale ? " pale" : "") + (opts.cls ? " " + opts.cls : "");
   b.title = title;
-  b.innerHTML = UI[icon];
+  b.innerHTML = svg;
+  if (opts.tone) b.style.setProperty("--tone", opts.tone);
+  if (opts.label) {
+    const l = document.createElement("span");
+    l.className = "drum-label";
+    l.textContent = title;
+    b.append(l);
+  }
   b.onclick = onClick;
   if (on && opts.off) {
     const x = document.createElement("span");
@@ -100,26 +105,60 @@ function btn(icon, title, on, onClick, opts = {}) {
   return b;
 }
 
-function renderRail() {
-  const rail = $("rail");
-  rail.innerHTML = "";
-  rail.append(
-    btn("search", t("search"), searchOpen, () => {
-      searchOpen = !searchOpen;
-      renderRail();
-      renderSearch();
-    }),
-  );
-  const drum = document.createElement("div");
-  drum.className = "drum";
-  drum.hidden = !searchOpen;
-  for (const m of MODES) {
+const modesDrum = createDrum();
+const partsDrum = createDrum({ onDragOut: (i, e) => calc.startDrag({ kind: "new", fam: PARTS[i] }, e) });
+const PARTS = [...PALETTE, ...ACCESSORIES];
+modesDrum.el.hidden = partsDrum.el.hidden = true; // первый показ — с подписями
+const searchBtn = document.createElement("span");
+const partsBtn = document.createElement("span");
+$("rail").append(searchBtn, modesDrum.el, partsBtn, partsDrum.el);
+
+// высота барабана: все кнопки без повторов, если хватает места; иначе — сколько влезет, по кругу
+function sizeDrums() {
+  const B = 40, G = 10;
+  const room = innerHeight - (G + B + G) - (B + G) - G;
+  modesDrum.el.style.height = Math.min(modesDrum.need(), room) + "px";
+  partsDrum.el.style.height = Math.min(partsDrum.need(), room) + "px";
+  modesDrum.layout();
+  partsDrum.layout();
+}
+addEventListener("resize", sizeDrums);
+
+function renderRail(intro = false) {
+  searchBtn.replaceChildren(btn(UI.search, t("search"), searchOpen, () => {
+    searchOpen = !searchOpen;
+    if (searchOpen) partsOpen = false;
+    renderRail(true);
+    renderSearch();
+  }));
+  const wasModes = !modesDrum.el.hidden, wasParts = !partsDrum.el.hidden;
+  modesDrum.el.hidden = !searchOpen;
+  modesDrum.set(MODES.map((m) => {
     const ready = modeReady(m);
-    const on = ready && modeOn(m.key);
-    drum.append(btn(m.key, t(m.key), on, () => pickMode(m, ready), { pale: !ready, off: () => modeOff(m.key) }));
-  }
-  rail.append(drum);
-  rail.append(btn("parts", t("parts"), panel === "parts", () => togglePanel("parts"), { pale: !ctx.p }));
+    return btn(UI[m.key], t(m.key), ready && modeOn(m.key), () => pickMode(m, ready), { pale: !ready, off: () => modeOff(m.key), tone: m.tone, label: true });
+  }), wasModes);
+  partsBtn.replaceChildren(btn(UI.parts, t("parts"), partsOpen, () => {
+    if (!ctx.p) return;
+    partsOpen = !partsOpen;
+    if (partsOpen) searchOpen = false;
+    renderRail(true);
+    renderSearch();
+  }, { pale: !ctx.p, tone: "#26a69a" }));
+  partsDrum.el.hidden = !partsOpen;
+  partsDrum.set(PARTS.map((f) => btn(icon(f), famName(f, getLang()), false, () => calc.place(f), { tone: famTone(f), label: true, cls: "fam" })), wasParts);
+  sizeDrums();
+  if (intro && searchOpen && !wasModes) modesDrum.intro();
+  if (intro && partsOpen && !wasParts) partsDrum.intro();
+}
+
+// цвет значка аппарата по группе
+function famTone(f) {
+  if (ACCESSORIES.includes(f)) return "#039be5";
+  if (["CB", "MS", "FU", "OL"].includes(f)) return "#e53935";
+  if (["ATS", "DS", "CR"].includes(f)) return "#fb8c00";
+  if (["VF", "XF", "SRC"].includes(f)) return "#7c4dff";
+  if (["MO", "LD"].includes(f)) return "#1a73e8";
+  return "#43a047";
 }
 
 function pickMode(m, ready) {
@@ -150,7 +189,6 @@ function modeOff(k) {
 }
 
 function togglePanel(k) {
-  if (k === "parts" && !ctx.p) return;
   panel = panel === k ? null : k;
   renderRail();
   renderPanel();
@@ -203,7 +241,6 @@ function renderPanel() {
   $("panel-title").innerHTML = `${UI[panel]}<span>${t(panel)}</span>`;
   const body = $("panel-body");
   body.innerHTML = "";
-  if (panel === "parts") calc.palette(body);
   if (panel === "settings") settings(body);
 }
 
@@ -261,24 +298,36 @@ function settings(body) {
   body.append(langs);
 }
 
-// ---------- левая панель ----------
+// ---------- левая панель: без проекта её нет ----------
+let sideWanted = localStorage.getItem("volt.side") !== "0" && !phone.matches;
 function showSide(on) {
+  sideWanted = on;
   localStorage.setItem("volt.side", on ? "1" : "0");
+  applySide();
+}
+function applySide() {
+  const on = sideWanted && !!ctx.p;
   $("side").hidden = !on;
-  $("side-show").hidden = on;
+  $("side-show").hidden = on || !ctx.p;
   document.body.classList.toggle("no-side", !on);
 }
 $("side-hide").innerHTML = UI.left;
 $("side-show").innerHTML = UI.right;
 $("side-hide").onclick = () => showSide(false);
 $("side-show").onclick = () => showSide(true);
-showSide(localStorage.getItem("volt.side") !== "0" && !phone.matches);
 
 function renderSide() {
+  applySide();
   $("side-hide").title = t("hidePanel");
   $("side-show").title = t("showPanel");
-  calc.side($("side-title"), $("side-body"));
+  calc.side($("side-title"), $("side-body"), $("side-tools"));
 }
+
+// Delete — удалить выбранное (не при вводе текста)
+addEventListener("keydown", (e) => {
+  if (e.key !== "Delete" || e.target.closest?.("input, select, textarea, [contenteditable]")) return;
+  calc.removeSelected();
+});
 
 // ---------- график внизу поля: ползунок меняет долю схемы и графика ----------
 let chartH = +localStorage.getItem("volt.chartH") || 0.4;
@@ -316,10 +365,9 @@ phone.onchange = () => {
   renderAll();
 };
 
-// ---------- запуск ----------
-if (!store.list().length) localStorage.setItem("volt.last", store.demo().id);
-const last = localStorage.getItem("volt.last");
-open(last ? store.load(last) : null);
+// ---------- запуск: поле пустое, открыт поиск проекта; пример — в списке ----------
+if (!store.list().length) store.demo();
+open(null);
 renderPanel();
 
 if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js");

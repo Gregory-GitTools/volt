@@ -32,7 +32,8 @@ function nextTag(p, letter) {
 }
 
 export const layerIndex = (p, id) => p.layers.findIndex((l) => l.id === id);
-export const layerName = (p, l) => l.name || `Слой ${p.layers.indexOf(l) + 1}`;
+// слой 0 — верхний ряд (вводы): без заголовка и без имени; дальше «Слой 1», «Слой 2»…
+export const layerName = (p, l, word = "Слой") => l.name || (p.layers.indexOf(l) ? `${word} ${p.layers.indexOf(l)}` : "");
 
 export function addLayer(p, index) {
   const head = makeBlock(p, "BUS", { conn: "direct", head: true });
@@ -44,7 +45,7 @@ export function addLayer(p, index) {
 
 export function removeLayer(p, index) {
   const l = p.layers[index];
-  if (!l || p.layers.length === 1) return;
+  if (!l || index === 0) return;
   for (const b of Object.values(p.blocks)) if (b.layer === l.id) removeBlock(p, b.id);
   p.layers.splice(index, 1);
 }

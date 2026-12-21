@@ -14,6 +14,8 @@ const ROW = { collapsed: 0, small: 84, large: 150 };
 const WX = 40; // ось провода внутри столбца
 const LK = 0.75; // масштаб крупных символов
 const SMALL_TOP = 16;
+const VIEWS = ["collapsed", "small", "large"];
+const VIEW_ICON = { collapsed: "collapsed", small: "smallView", large: "largeView" };
 const LARGE_TOP = 6;
 
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -39,11 +41,12 @@ export function createCalculator(ctx, el) {
   function layout(pr) {
     const rows = [];
     let y = 0;
-    for (const l of pr.layers) {
+    pr.layers.forEach((l, li) => {
       const hgt = ROW[l.view] ?? ROW.small;
-      rows.push({ l, y, cy: y + HEAD_H, hgt, bus: y + HEAD_H / 2 });
-      y += HEAD_H + hgt + 6;
-    }
+      const head = li ? HEAD_H : 0; // над верхним рядом слоя нет
+      rows.push({ l, y, cy: y + head, hgt, bus: y + head / 2 });
+      y += head + hgt + 6;
+    });
     return { rows, h: y };
   }
 
@@ -100,12 +103,19 @@ export function createCalculator(ctx, el) {
       name.style.top = r.y + "px";
       name.style.height = HEAD_H + "px";
       name.style.width = NAME_W - 8 + "px";
-      name.innerHTML = `${UI[l.view === "collapsed" ? "collapsed" : l.view === "large" ? "largeView" : "smallView"].replace(/width="24" height="24"/, 'width="14" height="14"')}<span>${esc(M.layerName(pr, l))}</span>`;
-      name.onclick = () => ctx.select({ type: "layer", id: l.id });
+      name.innerHTML = `${UI[VIEW_ICON[l.view] || "smallView"].replace(/width="24" height="24"/, 'width="14" height="14"')}<span>${esc(M.layerName(pr, l, t("layer")))}</span>`;
+      name.title = t(l.view === "large" ? "large" : l.view === "collapsed" ? "collapsed" : "small");
+      if (!li) name.style.top = r.cy + "px";
+      // нажатие по слою — вид по кругу: свёрнут → мелко → крупно
+      name.onclick = () => {
+        l.view = VIEWS[(VIEWS.indexOf(l.view) + 1) % VIEWS.length];
+        if (li) ctx.sel = { type: "layer", id: l.id };
+        ctx.change();
+      };
       grid.append(name);
 
-      // участки заголовка
-      for (const s of l.segs) {
+      // участки заголовка (у верхнего ряда заголовка нет)
+      for (const s of li ? l.segs : []) {
         const b = pr.blocks[s.id];
         const bus = b.conn === "bus";
         const seg = h("div", "seg" + (bus ? "" : " direct") + (sel.type === "block" && sel.id === s.id ? " on" : ""));
@@ -128,7 +138,7 @@ export function createCalculator(ctx, el) {
         }
       }
       // секционные аппараты
-      for (const tie of l.ties) {
+      for (const tie of li ? l.ties : []) {
         const b = pr.blocks[tie.id];
         const d = h("div", "tie" + (sel.type === "block" && sel.id === tie.id ? " on" : ""), small(b).replace('width="24" height="48"', 'width="13" height="26"'));
         d.style.left = colX(tie.at) + "px";
@@ -217,41 +227,60 @@ export function createCalculator(ctx, el) {
     return d;
   }
 
-  // ---------- перетаскивание (блоки поля и строки перечня) ----------
+  // ---------- перетаскивание: блок по полю, аппарат из барабана или перечня ----------
+  // блок поля: короткое нажатие — выбрать, потянуть — переставить
   function drag(node, payload, onClick) {
     node.addEventListener("pointerdown", (e) => {
       if (e.button !== 0) return;
       const sx = e.clientX, sy = e.clientY;
-      let ghost = null, target = null;
-      node.setPointerCapture(e.pointerId);
       const move = (m) => {
-        if (!ghost && Math.hypot(m.clientX - sx, m.clientY - sy) < 6) return;
-        if (!ghost) {
-          const b = payload.id ? p().blocks[payload.id] : null;
-          const f = b ? b.fam : payload.fam;
-          ghost = h("div", "ghost", `${icon(f)}<span>${esc(b ? tagOf(b) : famName(f, getLang()))}</span>`);
-          document.body.append(ghost);
-        }
-        ghost.style.left = m.clientX + 12 + "px";
-        ghost.style.top = m.clientY + 8 + "px";
-        target?.classList.remove("drop");
-        target = dropTarget(m.clientX, m.clientY, payload);
-        target?.classList.add("drop");
-        autoscroll(m.clientX, m.clientY);
+        if (Math.hypot(m.clientX - sx, m.clientY - sy) < 6) return;
+        off();
+        startDrag(payload, m);
       };
       const up = () => {
-        node.removeEventListener("pointermove", move);
-        node.removeEventListener("pointerup", up);
-        node.removeEventListener("pointercancel", up);
-        if (!ghost) return onClick?.();
-        ghost.remove();
-        target?.classList.remove("drop");
-        if (target) drop(target, payload);
+        off();
+        onClick?.();
       };
-      node.addEventListener("pointermove", move);
-      node.addEventListener("pointerup", up);
-      node.addEventListener("pointercancel", up);
+      const off = () => {
+        removeEventListener("pointermove", move);
+        removeEventListener("pointerup", up);
+        removeEventListener("pointercancel", off);
+      };
+      addEventListener("pointermove", move);
+      addEventListener("pointerup", up);
+      addEventListener("pointercancel", off);
     });
+  }
+
+  // тянуть уже начали: призрак за пальцем, подсветка клетки, отпустили — поставить
+  function startDrag(payload, e) {
+    if (!p()) return;
+    const b = payload.id ? p().blocks[payload.id] : null;
+    const f = b ? b.fam : payload.fam;
+    const ghost = h("div", "ghost", `${icon(f)}<span>${esc(b ? tagOf(b) : famName(f, getLang()))}</span>`);
+    document.body.append(ghost);
+    let target = null;
+    const move = (m) => {
+      ghost.style.left = m.clientX + 12 + "px";
+      ghost.style.top = m.clientY + 8 + "px";
+      target?.classList.remove("drop");
+      target = dropTarget(m.clientX, m.clientY, payload);
+      target?.classList.add("drop");
+      autoscroll(m.clientX, m.clientY);
+    };
+    const up = () => {
+      removeEventListener("pointermove", move);
+      removeEventListener("pointerup", up);
+      removeEventListener("pointercancel", up);
+      ghost.remove();
+      target?.classList.remove("drop");
+      if (target) drop(target, payload);
+    };
+    move(e);
+    addEventListener("pointermove", move);
+    addEventListener("pointerup", up);
+    addEventListener("pointercancel", up);
   }
 
   function dropTarget(x, y, payload) {
@@ -299,7 +328,7 @@ export function createCalculator(ctx, el) {
     ctx.change();
   }
 
-  // ---------- перечень аппаратуры ----------
+  // ---------- перечень аппаратуры (в карточке пустой клетки) ----------
   function palette(body) {
     const add = (f) => {
       const row = h("button", "pal-item", `${icon(f)}<span>${esc(famName(f, getLang()))}</span><small>${FAMILIES[f].letter}</small>`);
@@ -311,9 +340,10 @@ export function createCalculator(ctx, el) {
     ACCESSORIES.forEach(add);
   }
 
-  // клик по строке перечня — поставить туда, что выбрано
+  // нажатие по аппарату — поставить туда, что выбрано
   function place(f) {
     const pr = p();
+    if (!pr) return;
     const sel = ctx.sel;
     const isAcc = ACCESSORIES.includes(f);
     if (sel.type === "block") {
@@ -340,32 +370,113 @@ export function createCalculator(ctx, el) {
     ctx.change();
   }
 
+  // ---------- удаление выбранного (корзина в шапке левой панели, клавиша Delete) ----------
+  function removeSelected() {
+    const pr = p();
+    if (!pr) return;
+    const sel = ctx.sel;
+    if (sel.type === "block" && pr.blocks[sel.id]) {
+      const b = pr.blocks[sel.id];
+      if (b.head) {
+        // участок заголовка не удаляется — становится «ничем»: отдельное соединение без аппарата
+        for (const o of Object.values(pr.blocks)) if (o.owner === b.id) M.removeBlock(pr, o.id);
+        b.attrs = { TAG1: b.attrs.TAG1 };
+        b.on = [];
+        M.changeFamily(pr, b.id, "BUS");
+        b.conn = "direct";
+      } else {
+        const owner = b.owner;
+        if (b.tie) for (const l of pr.layers) l.ties = l.ties.filter((x) => x.id !== b.id);
+        M.removeBlock(pr, b.id);
+        ctx.sel = owner ? { type: "block", id: owner } : { type: "project" };
+      }
+      return ctx.change();
+    }
+    if (sel.type === "layer") {
+      const li = M.layerIndex(pr, sel.id);
+      if (li <= 0) return;
+      M.removeLayer(pr, li);
+      ctx.sel = { type: "project" };
+      return ctx.change();
+    }
+  }
+
   // ---------- левая панель ----------
-  let sideTitle, sideBody;
-  function side(title, body) {
+  let sideTitle, sideBody, sideTools;
+  function side(title, body, tools) {
     sideTitle = title;
     sideBody = body;
+    sideTools = tools;
     const top = body.scrollTop;
     title.innerHTML = "";
     body.innerHTML = "";
+    tools.innerHTML = "";
     calcBox = null;
     const pr = p();
     if (!pr) return;
     const sel = ctx.sel;
     if (sel.type === "block" && pr.blocks[sel.id]) blockCard(pr.blocks[sel.id], title, body);
-    else if (sel.type === "layer" && pr.layers.some((l) => l.id === sel.id)) layerCard(pr.layers.find((l) => l.id === sel.id), title, body);
+    else if (sel.type === "layer" && M.layerIndex(pr, sel.id) > 0) layerCard(pr.layers.find((l) => l.id === sel.id), title, body);
     else if (sel.type === "cell") cellCard(sel, title, body);
     else projectCard(pr, title, body);
+    // корзина — удалить то, что в карточке
+    const del = sel.type === "block" ? t("removeBlock") : sel.type === "layer" ? t("removeLayer") : sel.type === "project" ? t("delete") : "";
+    if (del) {
+      const b = h("button", "ibtn", UI.trash);
+      b.title = del;
+      b.onclick = () => (sel.type === "project" ? deleteProject() : removeSelected());
+      tools.append(b);
+    }
     if (sel.id === lastSel) body.scrollTop = top;
     lastSel = sel.id;
   }
   let lastSel = null;
   function refreshSide() {
     if (calcBox && ctx.sel.type === "block") fillCalc(calcBox, ctx.sel.id);
-    else if (sideBody && ctx.sel.type === "layer") side(sideTitle, sideBody);
+    else if (sideBody && ctx.sel.type === "layer") side(sideTitle, sideBody, sideTools);
   }
 
-  const sec = (body, k) => body.append(h("div", "sec", typeof k === "string" ? t(k) : k.text));
+  // раздел: подсвеченный заголовок, нажать — свернуть; свёрнутые помнятся
+  function part(body, key, text) {
+    const shut = localStorage.getItem("volt.shut." + key) === "1";
+    const head = h("button", "part-head" + (shut ? " shut" : ""), `<span>${esc(text ?? t(key))}</span>${UI.chev}`);
+    const box = h("div", "part");
+    box.hidden = shut;
+    head.onclick = () => {
+      box.hidden = !box.hidden;
+      head.classList.toggle("shut", box.hidden);
+      localStorage.setItem("volt.shut." + key, box.hidden ? "1" : "0");
+    };
+    body.append(head, box);
+    return box;
+  }
+
+  // имя в шапке: двойной щелчок — переименовать на месте; Enter — сохранить, Esc — отменить
+  function renameTitle(title, current, onSave) {
+    const span = title.querySelector("span");
+    span.title = t("layerName");
+    span.ondblclick = () => {
+      span.contentEditable = "true";
+      span.textContent = current;
+      span.focus();
+      getSelection().selectAllChildren(span);
+      const done = (save) => {
+        span.contentEditable = "false";
+        span.onblur = span.onkeydown = null;
+        if (save) onSave(span.textContent.trim());
+        else ctx.change();
+      };
+      span.onkeydown = (e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          done(true);
+        }
+        if (e.key === "Escape") done(false);
+      };
+      span.onblur = () => done(true);
+    };
+  }
+
   function input(value, onChange, type = "text") {
     const i = h("input", "inp");
     i.type = type === "num" ? "text" : type;
@@ -444,15 +555,15 @@ export function createCalculator(ctx, el) {
 
     calcBox = h("div", "calc-box");
     fillCalc(calcBox, b.id);
-    body.append(calcBox);
+    part(body, "calc", t("load")).append(calcBox);
 
     // заголовок слоя: соединение и подключения
     if (b.head) {
       const li = M.layerIndex(pr, b.layer);
       const l = pr.layers[li];
       const s = l.segs.find((x) => x.id === b.id);
-      sec(body, "header");
-      row(body, h("span", "muted", t("conn")), select([["bus", t("bus")], ["direct", t("direct")]], b.conn, (v) => {
+      const box = part(body, "header");
+      row(box, h("span", "muted", t("conn")), select([["bus", t("bus")], ["direct", t("direct")]], b.conn, (v) => {
         b.conn = v;
         ctx.change();
       })).lastChild.classList.add("wide");
@@ -462,26 +573,26 @@ export function createCalculator(ctx, el) {
         ctx.change();
       }, "num");
       width.style.width = "70px";
-      row(body, h("span", "muted", t("connections")), width, h("span", "unit", `${t("cols")} ${s.from + 1}–${s.to + 1}`));
+      row(box, h("span", "muted", t("connections")), width, h("span", "unit", `${t("cols")} ${s.from + 1}–${s.to + 1}`));
       if (s.to > s.from) {
         let at = s.from + 1, tie = true;
         const atIn = input(at + 1, (v) => (at = Math.min(s.to, Math.max(s.from + 1, Math.round(+v) - 1))), "num");
         atIn.style.width = "60px";
-        row(body, tbtn(null, t("split"), () => {
+        row(box, tbtn(null, t("split"), () => {
           M.splitSeg(pr, li, at, tie);
           ctx.change();
         }), atIn, check(t("withTie"), tie, (v) => (tie = v)));
       }
       const i = l.segs.indexOf(s);
-      row(body, tbtn(null, t("merge"), () => {
+      row(box, tbtn(null, t("merge"), () => {
         M.mergeSeg(pr, li, s.id);
         ctx.change();
       }, !l.segs[i + 1]));
     }
 
     // мастер, подчинённый, график
-    sec(body, { text: `${t("master")} / ${t("masterOf")}` });
-    row(body, check(t("master"), b.master, (v) => {
+    const ms = part(body, "master", `${t("master")} / ${t("masterOf")}`);
+    row(ms, check(t("master"), b.master, (v) => {
       b.master = v;
       if (v) b.of = null;
       ctx.change();
@@ -493,24 +604,27 @@ export function createCalculator(ctx, el) {
       ctx.change();
     });
     ofSel.disabled = b.master || !masters.length;
-    const ofRow = row(body, h("span", "muted", t("masterOf")), ofSel);
+    const ofRow = row(ms, h("span", "muted", t("masterOf")), ofSel);
     ofSel.classList.add("wide");
     if (ofSel.disabled) ofRow.classList.add("pale");
-    row(body, check(t("onChart"), !!b.chart && !!fam(b).chart, (v) => {
+    row(ms, check(t("onChart"), !!b.chart && !!fam(b).chart, (v) => {
       b.chart = v;
       ctx.change(false);
     }, !fam(b).chart));
 
-    // атрибуты: включённые — на своих местах, остальные — бледные
+    // атрибуты: включённые — на своих местах; остальные — в выпадающем списке, выбрать — включить
     const custom = (pr.attrs || []).map((a) => ({ key: a.key, ru: a.name, en: a.name, type: "text" }));
     const all = [...ATTRS, ...custom];
-    const attrRow = (a, on) => {
-      const r = h("div", "field-row" + (on ? "" : " pale"));
+    const ab = part(body, "active");
+    for (const a of all) {
+      if (!b.on.includes(a.key)) continue;
+      const r = h("div", "field-row");
       const c = h("input");
       c.type = "checkbox";
-      c.checked = on;
+      c.checked = true;
+      c.title = t("off");
       c.onchange = () => {
-        b.on = on ? b.on.filter((k) => k !== a.key) : [...b.on, a.key];
+        b.on = b.on.filter((k) => k !== a.key);
         ctx.change();
       };
       const lab = h("label", null, esc(attrName(a, lang)) + (a.unit ? ` <span class="unit">${a.unit}</span>` : ""));
@@ -518,7 +632,7 @@ export function createCalculator(ctx, el) {
       let inp;
       const set = (v) => {
         b.attrs[a.key] = a.type === "num" && v !== "" && !isNaN(+v.replace(",", ".")) ? +v.replace(",", ".") : v;
-        ctx.change(a.key === "TAG1" || a.key === "POLES" ? true : false);
+        ctx.change(a.key === "TAG1" || a.key === "POLES");
       };
       if (a.type === "sel") inp = select([["", ""], ...a.opts.map((o) => [o, o])], b.attrs[a.key], set);
       else if (a.type === "color") {
@@ -527,17 +641,23 @@ export function createCalculator(ctx, el) {
         inp.value = b.attrs[a.key] || "#3c4043";
         inp.onchange = () => set(inp.value);
       } else inp = input(b.attrs[a.key], set, a.type);
-      inp.disabled = !on;
       r.append(c, lab, inp);
-      return r;
-    };
-    sec(body, "active");
-    for (const a of all) if (b.on.includes(a.key)) body.append(attrRow(a, true));
+      ab.append(r);
+    }
+    const off = all.filter((a) => !b.on.includes(a.key));
+    const more = select([["", `${t("inactive")} (${off.length})`], ...off.map((a) => [a.key, attrName(a, lang) + (a.ace && a.ace !== a.key ? ` · ${a.ace}` : "")])], "", (v) => {
+      if (!v) return;
+      b.on = [...b.on, v];
+      ctx.change();
+    });
+    more.classList.add("wide");
+    more.disabled = !off.length;
+    row(ab, more);
     // свой атрибут
     const nameIn = input("", () => {});
     nameIn.placeholder = t("customName");
     nameIn.classList.add("wide");
-    row(body, nameIn, tbtn("plus", t("add"), () => {
+    row(ab, nameIn, tbtn("plus", t("add"), () => {
       const name = nameIn.value.trim();
       if (!name) return;
       pr.attrs ||= [];
@@ -549,18 +669,16 @@ export function createCalculator(ctx, el) {
       if (!b.on.includes(a.key)) b.on.push(a.key);
       ctx.change();
     }));
-    sec(body, "inactive");
-    for (const a of all) if (!b.on.includes(a.key)) body.append(attrRow(a, false));
 
     // аксессуары — полноценные блоки
     if (!isAcc) {
-      sec(body, "accessories");
+      const ac = part(body, "accessories");
       for (const x of Object.values(pr.blocks).filter((x) => x.owner === b.id)) {
         const it = h("div", "acc-item", `${icon(x.fam)}<span>${esc(x.attrs.TAG1)} · ${esc(famName(x.fam, lang))}</span>`);
         it.onclick = () => ctx.select({ type: "block", id: x.id });
-        body.append(it);
+        ac.append(it);
       }
-      const r = row(body);
+      const r = row(ac);
       for (const f of ACCESSORIES) {
         const a = tbtn(null, famName(f, lang), () => {
           M.makeBlock(pr, f, { owner: b.id });
@@ -570,34 +688,18 @@ export function createCalculator(ctx, el) {
         r.append(a);
       }
     }
-
-    if (!b.head) {
-      body.append(h("div", "sec", ""));
-      row(body, tbtn("trash", t("removeBlock"), () => {
-        if (b.tie) for (const l of pr.layers) l.ties = l.ties.filter((x) => x.id !== b.id);
-        M.removeBlock(pr, b.id);
-        ctx.sel = { type: "project" };
-        ctx.change();
-      }));
-    }
   }
 
   function layerCard(l, title, body) {
     const pr = p();
     const li = pr.layers.indexOf(l);
     const lang = getLang();
-    title.innerHTML = `${UI.smallView}<span>${esc(M.layerName(pr, l))}</span>`;
-    const name = input(l.name, (v) => {
-      l.name = v.trim();
+    title.innerHTML = `${UI[VIEW_ICON[l.view] || "smallView"]}<span>${esc(M.layerName(pr, l, t("layer")))}</span>`;
+    renameTitle(title, M.layerName(pr, l, t("layer")), (v) => {
+      // пусто или как по умолчанию — снова порядковый номер
+      l.name = v === M.layerName(pr, { ...l, name: "" }, t("layer")) ? "" : v;
       ctx.change();
     });
-    name.placeholder = M.layerName(pr, { ...l, name: "" });
-    name.classList.add("wide");
-    row(body, h("span", "muted", t("layerName")), name);
-    row(body, ...[["collapsed", "collapsed"], ["small", "smallView"], ["large", "largeView"]].map(([v, ic]) => tbtn(ic, t(v), () => {
-      l.view = v;
-      ctx.change();
-    }, false, l.view === v)));
     row(body, tbtn("up", t("addAbove"), () => {
       const n = M.addLayer(pr, li);
       ctx.sel = { type: "layer", id: n.id };
@@ -616,22 +718,22 @@ export function createCalculator(ctx, el) {
     cols.style.width = "70px";
     row(body, h("span", "muted", t("connections")), cols);
 
-    sec(body, "segments");
+    const sg = part(body, "segments");
     for (const s of l.segs) {
       const b = pr.blocks[s.id];
       const it = h("div", "acc-item" + (b.conn === "bus" ? "" : " pale"), `${icon(b.fam)}<span>${esc(b.attrs.TAG1)} · ${esc(famName(b.fam, lang))}</span><small class="muted">${s.from + 1}–${s.to + 1}</small>`);
       it.onclick = () => ctx.select({ type: "block", id: s.id });
-      body.append(it);
+      sg.append(it);
     }
     for (const x of l.ties) {
       const b = pr.blocks[x.id];
       const it = h("div", "acc-item", `${icon(b.fam)}<span>${esc(b.attrs.TAG1)} · ${esc(t("tie"))}</span>`);
       it.onclick = () => ctx.select({ type: "block", id: x.id });
-      body.append(it);
+      sg.append(it);
     }
 
     // расчёт нагрузок слоя
-    sec(body, "loadTable");
+    const ld = part(body, "loadTable");
     const rows = [...l.segs.map((s) => pr.blocks[s.id]).filter((b) => b.conn === "bus"), ...l.ties.map((x) => pr.blocks[x.id])];
     for (let c = 0; c < pr.cols; c++) {
       const b = M.cellBlock(pr, li, c);
@@ -654,20 +756,14 @@ export function createCalculator(ctx, el) {
     }
     tbody.insertAdjacentHTML("beforeend", `<tr><td><b>${t("total")}</b></td><td class="n"><b>${fmt(P, 2)}</b></td><td class="n" colspan="2">S ${fmt(Math.hypot(P, Q), 2)} kVA</td></tr>`);
     tb.append(tbody);
-    body.append(tb);
-
-    body.append(h("div", "sec", ""));
-    row(body, tbtn("trash", t("removeLayer"), () => {
-      M.removeLayer(pr, li);
-      ctx.sel = { type: "project" };
-      ctx.change();
-    }, pr.layers.length === 1));
+    ld.append(tb);
   }
 
   // пустая клетка: сразу перечень — нажать, и аппарат встаёт сюда
   function cellCard(sel, title, body) {
     const pr = p();
-    title.innerHTML = `${UI.parts}<span>${esc(M.layerName(pr, pr.layers.find((l) => l.id === sel.layer) || pr.layers[0]))} · ${sel.col + 1}</span>`;
+    const l = pr.layers.find((x) => x.id === sel.layer) || pr.layers[0];
+    title.innerHTML = `${UI.parts}<span>${esc([M.layerName(pr, l, t("layer")), sel.col + 1].filter(Boolean).join(" · "))}</span>`;
     palette(body);
   }
 
@@ -686,7 +782,7 @@ export function createCalculator(ctx, el) {
     name.classList.add("wide");
     row(body, h("span", "muted", t("name")), name);
     // вводы проекта
-    sec(body, "load");
+    const ld = part(body, "load");
     const tb = h("table", "loads");
     tb.innerHTML = `<thead><tr><th>${t("tag")}</th><th class="n">P kW</th><th class="n">S kVA</th><th class="n">${t("calcCurrent")}</th></tr></thead>`;
     const tbody = h("tbody");
@@ -698,15 +794,14 @@ export function createCalculator(ctx, el) {
       tbody.append(tr);
     }
     tb.append(tbody);
-    body.append(tb);
-    body.append(h("div", "sec", ""));
+    ld.append(tb);
     row(body, tbtn("install", t("export"), () => store.exportFile(pr)));
-    row(body, tbtn("trash", t("delete"), async () => {
-      if (!confirm(t("confirmDelete"))) return;
-      store.remove(pr.id);
-      ctx.p = null;
-      location.reload();
-    }));
+  }
+
+  function deleteProject() {
+    if (!confirm(t("confirmDelete"))) return;
+    store.remove(p().id);
+    location.reload();
   }
 
   // убрать пустые столбцы справа
@@ -720,5 +815,5 @@ export function createCalculator(ctx, el) {
     }
   }
 
-  return { render, palette, side, refreshSide };
+  return { render, palette, place, startDrag, removeSelected, side, refreshSide };
 }
