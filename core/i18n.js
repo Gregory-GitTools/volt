@@ -3,7 +3,7 @@ const DICT = {
   ru: {
     search: "Поиск проекта", parts: "Аппаратура", calc: "Калькулятор", line: "Линейная схема", principal: "Принципиальная схема",
     control: "Схема управления", plc: "Логика PLC", chart: "График", settings: "Настройки", soon: "В разработке",
-    phoneOnly: "На телефоне — только калькулятор и настройки", newProject: "Новый проект", projects: "Проекты", noProjects: "Проектов нет",
+    phoneOnly: "На телефоне — только калькулятор и настройки", newProject: "Новый проект", projects: "Проекты", addField: "Добавить поле…", customField: "Своё поле", customer: "Заказчик", customerAddr: "Адрес заказчика", customerContact: "Контакты заказчика", contractor: "Подрядчик", contractorAddr: "Адрес подрядчика", contractorContact: "Контакты подрядчика", siteAddr: "Адрес объекта", noProjects: "Проектов нет",
     share: "Поделиться", install: "Установить", language: "Язык интерфейса", panel: "Панель параметров",
     project: "Проект", number: "Номер", name: "Название", export: "Экспорт в файл", import: "Импорт из файла",
     delete: "Удалить", layer: "Слой", layerName: "Название слоя", view: "Вид", collapsed: "Свернуть", small: "Мелко", large: "Крупно",
@@ -23,7 +23,7 @@ const DICT = {
   en: {
     search: "Search project", parts: "Equipment", calc: "Calculator", line: "Single-line diagram", principal: "Schematic",
     control: "Control circuit", plc: "PLC logic", chart: "Chart", settings: "Settings", soon: "In development",
-    phoneOnly: "On phone: calculator and settings only", newProject: "New project", projects: "Projects", noProjects: "No projects",
+    phoneOnly: "On phone: calculator and settings only", newProject: "New project", projects: "Projects", addField: "Add field…", customField: "Custom field", customer: "Customer", customerAddr: "Customer address", customerContact: "Customer contacts", contractor: "Contractor", contractorAddr: "Contractor address", contractorContact: "Contractor contacts", siteAddr: "Site address", noProjects: "No projects",
     share: "Share", install: "Install", language: "Interface language", panel: "Properties panel",
     project: "Project", number: "Number", name: "Name", export: "Export to file", import: "Import from file",
     delete: "Delete", layer: "Layer", layerName: "Layer name", view: "View", collapsed: "Collapse", small: "Compact", large: "Detailed",

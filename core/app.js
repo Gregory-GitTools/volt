@@ -52,10 +52,34 @@ const calc = createCalculator(ctx, $("scheme"));
 const chart = createChart(ctx, $("chart"));
 
 function renderAll(side = true) {
+  saveSession();
   calc.render();
   if (side) renderSide();
   else calc.refreshSide();
   renderChartPane();
+}
+
+// ---------- прошлое окно: открытый проект, выбранное, левая панель, барабан аппаратуры ----------
+function saveSession() {
+  if (!ctx.p) return localStorage.removeItem("volt.session");
+  localStorage.setItem("volt.session", JSON.stringify({ id: ctx.p.id, sel: ctx.sel, side: sideWanted, parts: partsOpen }));
+}
+function restoreSession() {
+  let s = null;
+  try {
+    s = JSON.parse(localStorage.getItem("volt.session"));
+  } catch {}
+  const p = s && store.list().some((x) => x.id === s.id) && store.load(s.id);
+  if (!p) return open(null);
+  ctx.p = p;
+  const sel = s.sel || {};
+  const ok = (sel.type === "block" && p.blocks[sel.id]) || (sel.type === "layer" && p.layers.some((l) => l.id === sel.id)) || sel.type === "cell";
+  ctx.sel = ok ? sel : { type: "project" };
+  sideWanted = !!s.side;
+  partsOpen = !!s.parts;
+  renderRail(true);
+  renderSearch();
+  renderAll();
 }
 
 // ---------- открыть проект ----------
@@ -145,6 +169,7 @@ function renderRail(intro = false) {
     renderSearch();
   }, { pale: !ctx.p, tone: "#26a69a" }));
   partsDrum.el.hidden = !partsOpen;
+  saveSession();
   partsDrum.set(PARTS.map((f) => btn(icon(f), famName(f, getLang()), false, () => calc.place(f), { tone: famTone(f), label: true, cls: "fam" })), wasParts);
   sizeDrums();
   if (intro && searchOpen && !wasModes) modesDrum.intro();
@@ -306,8 +331,8 @@ function settings(body) {
 let sideWanted = false; // при старте закрыта, видна только стрелка
 function showSide(on) {
   sideWanted = on;
-  localStorage.setItem("volt.side", on ? "1" : "0");
   applySide();
+  saveSession();
 }
 function applySide() {
   const on = sideWanted;
@@ -372,9 +397,9 @@ phone.onchange = () => {
   renderAll();
 };
 
-// ---------- запуск: поле пустое, открыт поиск проекта; пример — в списке ----------
+// ---------- запуск: работали с проектом — прошлое окно; нет — пустое поле; пример — в списке ----------
 if (!store.list().length) store.demo();
-open(null);
+restoreSession();
 renderPanel();
 
 if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js");

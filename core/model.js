@@ -10,9 +10,8 @@ import { FAMILIES, DEFAULTS } from "./families.js";
 const uid = () => Math.random().toString(36).slice(2, 10);
 
 export function newProject(number = "001", name = "Новый проект") {
-  const p = { v: 1, id: uid(), number, name, cols: 3, layers: [], blocks: {}, attrs: [], created: Date.now() };
+  const p = { v: 1, id: uid(), number, name, cols: 1, layers: [], blocks: {}, attrs: [], info: [], created: Date.now() };
   addLayer(p, 0);
-  addBlock(p, "SRC", 0, 0);
   return p;
 }
 

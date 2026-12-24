@@ -38,16 +38,19 @@ export function createCalculator(ctx, el) {
   const colX = (c) => NAME_W + c * COL_W;
 
   // ---------- геометрия ----------
+  // пустые области вокруг схемы: ряд сверху, столбец справа, слой снизу — появляются с первым аппаратом
+  const hasBlocks = (pr) => Object.values(pr.blocks).some((b) => !b.head);
   function layout(pr) {
     const rows = [];
-    let y = 0;
+    const margin = hasBlocks(pr);
+    let y = margin ? ROW.small + 6 : 0;
     pr.layers.forEach((l, li) => {
       const hgt = ROW[l.view] ?? ROW.small;
       const head = li ? HEAD_H : 0; // над верхним рядом слоя нет
       rows.push({ l, y, cy: y + head, hgt, bus: y + head / 2 });
       y += head + hgt + 6;
     });
-    return { rows, h: y };
+    return { rows, h: y, margin, bottom: y + HEAD_H, end: margin ? y + HEAD_H + ROW.small : y };
   }
 
   // где у блока вход и выход провода
@@ -85,8 +88,8 @@ export function createCalculator(ctx, el) {
     if (!pr) return;
     calc = loads(pr);
     geo = layout(pr);
-    const W = colX(pr.cols + 1);
-    const H = geo.h + 40;
+    const W = colX(pr.cols + (geo.margin ? 1 : 0));
+    const H = geo.end + 6;
     const grid = h("div", "grid");
     grid.style.width = W + "px";
     grid.style.height = H + "px";
@@ -150,7 +153,7 @@ export function createCalculator(ctx, el) {
 
       // клетки
       if (l.view !== "collapsed") {
-        for (let c = 0; c <= pr.cols; c++) {
+        for (let c = 0; c < pr.cols + (geo.margin ? 1 : 0); c++) {
           const cell = h("div", "cell");
           cell.style.left = colX(c) + "px";
           cell.style.top = r.cy + "px";
@@ -194,16 +197,25 @@ export function createCalculator(ctx, el) {
     const svg = `<svg class="wires" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${wires.join("")}</svg>`;
     grid.insertAdjacentHTML("afterbegin", svg);
 
-    // добавить слой снизу
-    const add = h("button", "tbtn add-layer", `${UI.plus}<span>${t("addBelow")}</span>`);
-    add.style.top = geo.h + 4 + "px";
-    add.onclick = () => {
-      const l = M.addLayer(pr, pr.layers.length);
-      ctx.sel = { type: "layer", id: l.id };
-      ctx.change();
-    };
-    grid.append(add);
-    el.append(grid);
+    // пустые ряды сверху и снизу: поставить сюда — значит добавить слой
+    if (geo.margin) {
+      const edge = (where, li, y) => {
+        for (let c = 0; c <= pr.cols; c++) {
+          const cell = h("div", "cell empty" + (ctx.sel.type === "cell" && ctx.sel.layer === where && ctx.sel.col === c ? " on" : ""));
+          cell.style.left = colX(c) + "px";
+          cell.style.top = y + "px";
+          cell.style.width = COL_W + "px";
+          cell.style.height = ROW.small + "px";
+          cell.dataset.li = li;
+          cell.dataset.col = c;
+          cell.onclick = () => ctx.select({ type: "cell", layer: where, col: c });
+          grid.append(cell);
+        }
+      };
+      edge("top", -1, 0);
+      edge("bottom", pr.layers.length, geo.bottom);
+    }
+    el.append(projectHead(pr), grid);
   }
 
   function blockEl(b, view) {
@@ -307,7 +319,8 @@ export function createCalculator(ctx, el) {
       setHeader(target.dataset.seg, payload.fam);
       return;
     }
-    const li = +target.dataset.li, col = +target.dataset.col;
+    const col = +target.dataset.col;
+    const li = grow(pr, +target.dataset.li);
     if (payload.kind === "move") {
       const b = pr.blocks[payload.id];
       if (b.layer === pr.layers[li].id && b.col === col) return;
@@ -318,6 +331,16 @@ export function createCalculator(ctx, el) {
       ctx.sel = { type: "block", id: b.id };
     }
     ctx.change();
+  }
+
+  // клетка в пустом ряду сверху или снизу — сначала добавить слой
+  function grow(pr, li) {
+    if (li < 0) {
+      M.addLayer(pr, 0);
+      return 0;
+    }
+    if (li >= pr.layers.length) M.addLayer(pr, pr.layers.length);
+    return Math.min(li, pr.layers.length - 1);
   }
 
   function setHeader(id, f) {
@@ -357,13 +380,14 @@ export function createCalculator(ctx, el) {
     if (isAcc) return ctx.toast(t("accessories"));
     let li = 0, col = pr.cols;
     if (sel.type === "cell") {
-      li = M.layerIndex(pr, sel.layer);
+      li = grow(pr, sel.layer === "top" ? -1 : sel.layer === "bottom" ? pr.layers.length : M.layerIndex(pr, sel.layer));
       col = sel.col;
     } else if (sel.type === "layer" || (sel.type === "block" && pr.blocks[sel.id]?.layer)) {
       li = M.layerIndex(pr, sel.type === "layer" ? sel.id : pr.blocks[sel.id].layer);
       col = 0;
       while (M.cellBlock(pr, li, col)) col++;
-    } else li = pr.layers.length - 1;
+    } else if (!hasBlocks(pr)) col = 0;
+    else li = pr.layers.length - 1;
     if (li < 0) li = 0;
     const b = M.addBlock(pr, f, li, col);
     ctx.sel = { type: "block", id: b.id };
@@ -762,25 +786,13 @@ export function createCalculator(ctx, el) {
   // пустая клетка: сразу перечень — нажать, и аппарат встаёт сюда
   function cellCard(sel, title, body) {
     const pr = p();
-    const l = pr.layers.find((x) => x.id === sel.layer) || pr.layers[0];
-    title.innerHTML = `${UI.parts}<span>${esc([M.layerName(pr, l, t("layer")), sel.col + 1].filter(Boolean).join(" · "))}</span>`;
+    const l = pr.layers.find((x) => x.id === sel.layer);
+    title.innerHTML = `${UI.parts}<span>${esc([l ? M.layerName(pr, l, t("layer")) : "", sel.col + 1].filter(Boolean).join(" · "))}</span>`;
     palette(body);
   }
 
   function projectCard(pr, title, body) {
     title.innerHTML = `${UI.file}<span>${esc(pr.number)} ${esc(pr.name)}</span>`;
-    const num = input(pr.number, (v) => {
-      pr.number = v.trim() || pr.number;
-      ctx.change();
-    });
-    num.style.width = "90px";
-    row(body, h("span", "muted", t("number")), num);
-    const name = input(pr.name, (v) => {
-      pr.name = v.trim() || pr.name;
-      ctx.change();
-    });
-    name.classList.add("wide");
-    row(body, h("span", "muted", t("name")), name);
     // вводы проекта
     const ld = part(body, "load");
     const tb = h("table", "loads");
@@ -802,6 +814,63 @@ export function createCalculator(ctx, el) {
     if (!confirm(t("confirmDelete"))) return;
     store.remove(p().id);
     location.reload();
+  }
+
+  // ---------- шапка проекта: свёрнута — номер и название в строку; развёрнута — поля ----------
+  const INFO = ["customer", "customerAddr", "customerContact", "contractor", "contractorAddr", "contractorContact", "siteAddr"];
+  function projectHead(pr) {
+    const shut = localStorage.getItem("volt.head") !== "open";
+    const box = h("div", "proj-head" + (shut ? " shut" : ""));
+    const top = h("button", "proj-line", `<b>${esc(pr.number)}</b><span>${esc(pr.name)}</span>${UI.chev}`);
+    top.onclick = () => {
+      localStorage.setItem("volt.head", shut ? "open" : "shut");
+      render();
+    };
+    box.append(top);
+    if (shut) return box;
+    const grid = h("div", "proj-fields");
+    const field = (label, value, onChange, onRemove) => {
+      const lab = typeof label === "string" ? h("span", "muted", esc(label)) : label;
+      const x = h("button", "ibtn", onRemove ? UI.close : "");
+      if (onRemove) x.onclick = onRemove;
+      else x.disabled = true;
+      grid.append(lab, input(value, onChange), x);
+    };
+    field(t("number"), pr.number, (v) => {
+      pr.number = v.trim() || pr.number;
+      ctx.change();
+    });
+    field(t("name"), pr.name, (v) => {
+      pr.name = v.trim() || pr.name;
+      ctx.change();
+    });
+    pr.info ||= [];
+    pr.info.forEach((f, i) => {
+      let lab = t(f.k);
+      if (f.k === "custom") {
+        lab = input(f.label, (v) => {
+          f.label = v.trim();
+          ctx.change();
+        });
+        lab.placeholder = t("customField");
+      }
+      field(lab, f.v, (v) => {
+        f.v = v;
+        ctx.change();
+      }, () => {
+        pr.info.splice(i, 1);
+        ctx.change();
+      });
+    });
+    box.append(grid);
+    const add = select([["", t("addField")], ...INFO.filter((k) => !pr.info.some((f) => f.k === k)).map((k) => [k, t(k)]), ["custom", t("customField")]], "", (k) => {
+      if (!k) return;
+      pr.info.push({ k, label: "", v: "" });
+      ctx.change();
+    });
+    add.classList.add("wide");
+    row(box, add);
+    return box;
   }
 
   // убрать пустые столбцы справа

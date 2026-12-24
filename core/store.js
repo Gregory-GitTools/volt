@@ -64,7 +64,7 @@ export function importFile() {
 // пример для первого запуска: ввод, шина с АВР, три отходящие линии, цепочка двигателя
 export function demo() {
   const p = newProject("000", "Пример");
-  Object.values(p.blocks).find((b) => b.fam === "SRC").attrs.DESC1 = "Ввод 1";
+  addBlock(p, "SRC", 0, 0).attrs.DESC1 = "Ввод 1";
   addBlock(p, "SRC", 0, 1).attrs.DESC1 = "Ввод 2";
   const L2 = addLayer(p, 1);
   const head = p.blocks[L2.segs[0].id];
