@@ -272,6 +272,12 @@ svg {
   padding: 4px;
 }
 
+/* список — только пока в строке поиска фокус */
+.search:not(:focus-within) .search-list,
+.search-list:empty {
+  display: none;
+}
+
 .search-item {
   display: flex;
   align-items: center;

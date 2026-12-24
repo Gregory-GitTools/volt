@@ -62,7 +62,7 @@ function renderAll(side = true) {
 function open(p) {
   ctx.p = p;
   ctx.sel = { type: "project" };
-  searchOpen = !p;
+  searchOpen = false;
   if (!p) partsOpen = false;
   renderRail(true);
   renderSearch();
@@ -200,8 +200,13 @@ function renderSearch() {
   if (!searchOpen) return;
   const inp = $("search-input");
   inp.placeholder = t("search");
-  const q = inp.value.trim().toLowerCase();
-  const list = $("search-list");
+  projectList($("search-list"), inp.value);
+}
+$("search-input").oninput = renderSearch;
+
+// список проектов: в выпадающем списке поиска и в левой панели, пока проект не открыт
+function projectList(list, query = "") {
+  const q = query.trim().toLowerCase();
   list.innerHTML = "";
   const item = (icon, text, sub, on, onClick) => {
     const b = document.createElement("button");
@@ -218,9 +223,9 @@ function renderSearch() {
   }
   item("plus", t("newProject"), "", false, () => {
     const nums = store.list().map((x) => parseInt(x.number, 10)).filter((n) => !isNaN(n));
-    const p = newProject(String((nums.length ? Math.max(...nums) : 0) + 1).padStart(3, "0"), inp.value.trim() || t("newProject"));
+    const p = newProject(String((nums.length ? Math.max(...nums) : 0) + 1).padStart(3, "0"), query.trim() || t("newProject"));
     store.save(p);
-    inp.value = "";
+    $("search-input").value = "";
     open(p);
   });
   item("open", t("import"), "", false, async () => {
@@ -229,7 +234,6 @@ function renderSearch() {
     else toast(t("importFail"));
   });
 }
-$("search-input").oninput = renderSearch;
 
 // ---------- окно справа ----------
 function renderPanel() {
@@ -298,17 +302,17 @@ function settings(body) {
   body.append(langs);
 }
 
-// ---------- левая панель: без проекта её нет ----------
-let sideWanted = localStorage.getItem("volt.side") !== "0" && !phone.matches;
+// ---------- левая панель: без проекта в ней список проектов ----------
+let sideWanted = false; // при старте закрыта, видна только стрелка
 function showSide(on) {
   sideWanted = on;
   localStorage.setItem("volt.side", on ? "1" : "0");
   applySide();
 }
 function applySide() {
-  const on = sideWanted && !!ctx.p;
+  const on = sideWanted;
   $("side").hidden = !on;
-  $("side-show").hidden = on || !ctx.p;
+  $("side-show").hidden = on;
   document.body.classList.toggle("no-side", !on);
 }
 $("side-hide").innerHTML = UI.left;
@@ -320,7 +324,10 @@ function renderSide() {
   applySide();
   $("side-hide").title = t("hidePanel");
   $("side-show").title = t("showPanel");
-  calc.side($("side-title"), $("side-body"), $("side-tools"));
+  if (ctx.p) return calc.side($("side-title"), $("side-body"), $("side-tools"));
+  $("side-title").innerHTML = `${UI.file}<span>${t("projects")}</span>`;
+  $("side-tools").innerHTML = "";
+  projectList($("side-body"));
 }
 
 // Delete — удалить выбранное (не при вводе текста)
