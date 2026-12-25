@@ -145,15 +145,50 @@ const subDrum = createDrum({ onLayout: () => drawThreads(), onDragOut: (i, e) =>
 subDrum.el.classList.add("sub");
 subDrum.el.hidden = true;
 document.body.append(subDrum.el);
-let subItems = [], subOwner = null, subTimer = 0;
-// 5 с без движения над барабаном группы — сворачивается
-const idleSub = () => {
-  clearTimeout(subTimer);
-  subTimer = setTimeout(closeSub, LABELS_MS);
-};
-subDrum.el.addEventListener("pointerenter", (e) => e.pointerType === "mouse" && clearTimeout(subTimer));
-subDrum.el.addEventListener("pointerleave", idleSub);
-subDrum.el.addEventListener("pointerdown", idleSub);
+let subItems = [], subOwner = null;
+
+// ---------- 5 с без движения над барабанами — схлопываются все открытые по очереди: группа, аппаратура, режимы ----------
+const FOLD_STEP = 280; // пауза между барабанами
+let foldTimer = 0, overRail = false;
+function idleSub() {
+  clearTimeout(foldTimer);
+  if (!overRail) foldTimer = setTimeout(foldAll, LABELS_MS);
+}
+function foldAll() {
+  const steps = [];
+  if (subOwner) steps.push([subDrum.el, closeSub]);
+  if (partsOpen) steps.push([partsDrum.el, () => {
+    partsOpen = false;
+    renderRail();
+  }]);
+  // пока в строке поиска курсор — поиск не закрываем
+  if (searchOpen && !$("search").contains(document.activeElement)) steps.push([modesDrum.el, () => {
+    searchOpen = false;
+    renderRail();
+    renderSearch();
+  }]);
+  steps.forEach(([el, close], i) => setTimeout(() => {
+    if (overRail) return;
+    el.classList.add("folding");
+    drawThreads();
+    setTimeout(() => {
+      el.classList.remove("folding");
+      if (!overRail) close();
+    }, FOLD_STEP - 60);
+  }, i * FOLD_STEP));
+}
+for (const el of [$("rail"), subDrum.el]) {
+  el.addEventListener("pointerenter", (e) => {
+    if (e.pointerType !== "mouse") return;
+    overRail = true;
+    clearTimeout(foldTimer);
+  });
+  el.addEventListener("pointerleave", () => {
+    overRail = false;
+    idleSub();
+  });
+  el.addEventListener("pointerdown", idleSub);
+}
 function openSub(g, owner) {
   if (subOwner === owner) return closeSub();
   closeSub();
@@ -177,7 +212,6 @@ function openSub(g, owner) {
   idleSub();
 }
 function closeSub() {
-  clearTimeout(subTimer);
   if (!subOwner) return;
   subOwner.classList.remove("on");
   subOwner = null;
@@ -186,27 +220,28 @@ function closeSub() {
   drawThreads();
 }
 
-// ---------- нити: S-образные, от оси барабана (под кнопкой справа) к каждой кнопке ----------
+// ---------- нити: S-образные, от края окна веером к каждой кнопке; у группы — от её кнопки ----------
 const threads = document.createElementNS("http://www.w3.org/2000/svg", "svg");
 threads.classList.add("threads");
 document.body.append(threads);
 function drawThreads() {
   let out = "";
-  const branch = (drum, ax, ay) => {
+  const branch = (drum, ax, ay, fan = 0) => {
     for (const c of drum.el.children) {
       if (c.hidden) continue;
       const b = c.firstElementChild, r = b.getBoundingClientRect();
       const ex = r.right - 10, ey = r.top + r.height / 2, mx = (ax + ex) / 2;
+      const sy = ay + (ey - ay) * fan; // начала нитей разведены по вертикали
       const tone = b.style.getPropertyValue("--tone") || "#80868b";
-      out += `<path d="M${ax} ${ay}C${mx} ${ay} ${mx} ${ey} ${ex} ${ey}" stroke="${tone}" opacity="${((+c.style.opacity || 1) * 0.5).toFixed(2)}"/>`;
+      out += `<path d="M${ax} ${sy}C${mx} ${sy} ${mx} ${ey} ${ex} ${ey}" stroke="${tone}" opacity="${((+c.style.opacity || 1) * 0.5).toFixed(2)}"/>`;
     }
   };
   for (const d of [modesDrum, partsDrum]) {
-    if (d.el.hidden) continue;
+    if (d.el.hidden || d.el.classList.contains("folding")) continue;
     const r = d.el.getBoundingClientRect();
-    branch(d, r.right + 28, r.top + r.height / 2);
+    branch(d, innerWidth, r.top + r.height / 2, 0.35);
   }
-  if (subOwner && !subDrum.el.hidden) {
+  if (subOwner && !subDrum.el.hidden && !subDrum.el.classList.contains("folding")) {
     const r = subOwner.getBoundingClientRect();
     branch(subDrum, r.left + 10, r.top + r.height / 2);
   }
@@ -274,6 +309,7 @@ function renderRail(intro = false) {
   sizeDrums();
   if (intro && searchOpen && !wasModes) modesDrum.intro();
   if (intro && partsOpen && !wasParts) partsDrum.intro();
+  if (intro && (searchOpen || partsOpen)) idleSub();
 }
 
 // цвет значка аппарата по группе
