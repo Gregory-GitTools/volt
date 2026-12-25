@@ -17,6 +17,7 @@
   --button: 40px;
   --gap: 10px;
   --side: 320px;
+  --name-w: 130px; /* колонка имён точек — NAME_W в calculator.js */
   --shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
   --pale: 0.4;
 }
@@ -244,6 +245,11 @@ svg {
   opacity: 1;
 }
 
+/* поиск открыт — подпись лупы не лезет на строку поиска */
+.rail > .main .btn.on > .drum-label {
+  display: none;
+}
+
 .rail > .main.talk .btn.pale > .drum-label {
   color: var(--muted);
 }
@@ -270,13 +276,15 @@ svg {
 .search {
   position: fixed;
   top: var(--gap);
-  left: calc(var(--side) + 16px + var(--name-w, 84px));
-  right: calc(2 * var(--gap) + var(--button));
+  left: calc(var(--side) + 16px + var(--name-w));
+  width: 440px; /* как поля шапки проекта */
+  max-width: calc(100vw - var(--side) - 16px - var(--name-w) - 3 * var(--gap) - var(--button));
   z-index: 31; /* список поиска поверх подписей барабана */
 }
 
 body.no-side .search {
-  left: calc(16px + var(--name-w, 84px));
+  left: calc(16px + var(--name-w));
+  max-width: calc(100vw - 16px - var(--name-w) - 3 * var(--gap) - var(--button));
 }
 
 .search[hidden] {
@@ -710,7 +718,8 @@ body.no-side .work {
 /* свернуть все / развернуть все — на уровне строки поиска */
 .fold-row {
   display: flex;
-  width: calc(var(--name-w, 84px) - 8px);
+  box-sizing: border-box;
+  width: calc(var(--name-w) - 8px);
   height: 40px;
   margin: var(--gap) 0 0 16px;
   align-items: center;
@@ -718,10 +727,21 @@ body.no-side .work {
 
 .fold-row > .lname {
   position: static;
-  height: 32px;
+  max-width: 100%;
+  min-height: 32px;
   border: none;
   background: none;
   font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  text-align: left;
+  white-space: normal;
+  line-height: 1.15;
+}
+
+.fold-row > .lname > svg {
+  flex: none;
 }
 
 .fold-row > .lname:hover {
@@ -730,7 +750,7 @@ body.no-side .work {
 
 /* панель закрыта — слева вверху стрелка, кнопка уходит к правому краю колонки */
 body.no-side .fold-row {
-  justify-content: flex-end;
+  padding-left: 44px;
 }
 
 .proj-row {
@@ -1151,6 +1171,7 @@ body.no-side .fold-row {
 
   .search,
   body.no-side .search {
-    left: calc(8px + var(--name-w, 84px));
+    left: calc(8px + var(--name-w));
+    max-width: calc(100vw - 8px - var(--name-w) - 3 * var(--gap) - var(--button));
   }
 }

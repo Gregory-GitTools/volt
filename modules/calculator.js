@@ -8,7 +8,7 @@ import { t, getLang } from "../core/i18n.js";
 import * as store from "../core/store.js";
 
 const COL_W = 150;
-const NAME_W = 84; // слева — имена слоёв
+const NAME_W = 130; // слева — имена точек; то же, что --name-w в style.css
 const HEAD_H = 26; // полоса заголовка слоя
 const ROW = { collapsed: 0, small: 84, large: 150 };
 const EDGE_SHUT = 24; // пустой ряд сверху/снизу в свёрнутом виде — узкая полоса
@@ -859,8 +859,7 @@ export function createCalculator(ctx, el) {
   function foldRow(pr) {
     const shut = pr.head !== "large" && pr.edges !== "small" && pr.layers.every((l) => l.view === "collapsed");
     const box = h("div", "fold-row");
-    const b = h("button", "lname", UI[shut ? "unfold" : "fold"].replace(/width="24" height="24"/, 'width="18" height="18"'));
-    b.title = t(shut ? "unfoldAll" : "foldAll");
+    const b = h("button", "lname", `${UI[shut ? "unfold" : "fold"].replace(/width="24" height="24"/, 'width="14" height="14"')}<span>${t(shut ? "unfoldAll" : "foldAll")}</span>`);
     b.onclick = () => {
       pr.head = shut ? "large" : "collapsed";
       pr.edges = shut ? "small" : "collapsed";
