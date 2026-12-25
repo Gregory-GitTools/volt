@@ -3,7 +3,7 @@
 import { t, getLang, setLang, LANGS, READY } from "./i18n.js";
 import { UI, icon } from "./symbols.js";
 import { PALETTE, ACCESSORIES, famName } from "./families.js";
-import { createDrum } from "./drum.js";
+import { createDrum, LABELS_MS } from "./drum.js";
 import * as store from "./store.js";
 import { newProject } from "./model.js";
 import { createCalculator } from "../modules/calculator.js";
@@ -106,7 +106,7 @@ const modeReady = (m) => m.ready && (!phone.matches || m.phone);
 function btn(svg, title, on, onClick, opts = {}) {
   const b = document.createElement("button");
   b.className = "btn" + (on ? " on" : "") + (opts.pale ? " pale" : "") + (opts.cls ? " " + opts.cls : "");
-  b.title = title;
+  if (!opts.label) b.title = title; // со своей подписью слева — без всплывающей
   b.innerHTML = svg;
   if (opts.tone) b.style.setProperty("--tone", opts.tone);
   if (opts.label) {
@@ -136,6 +136,19 @@ modesDrum.el.hidden = partsDrum.el.hidden = true; // первый показ —
 const searchBtn = document.createElement("span");
 const partsBtn = document.createElement("span");
 searchBtn.className = partsBtn.className = "main";
+// подпись слева — как у барабана: при наведении сразу, после ухода курсора гаснет через 5 с
+for (const m of [searchBtn, partsBtn]) {
+  let timer = 0;
+  m.addEventListener("pointerenter", (e) => {
+    if (e.pointerType !== "mouse") return;
+    clearTimeout(timer);
+    m.classList.add("talk");
+  });
+  m.addEventListener("pointerleave", () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => m.classList.remove("talk"), LABELS_MS);
+  });
+}
 $("rail").append(searchBtn, modesDrum.el, partsBtn, partsDrum.el);
 
 // высота барабана: все кнопки без повторов, если хватает места; иначе — сколько влезет, по кругу
@@ -155,7 +168,7 @@ function renderRail(intro = false) {
     if (searchOpen) partsOpen = false;
     renderRail(true);
     renderSearch();
-  }));
+  }, { label: true }));
   const wasModes = !modesDrum.el.hidden, wasParts = !partsDrum.el.hidden;
   modesDrum.el.hidden = !searchOpen;
   modesDrum.set(MODES.map((m) => {
@@ -168,7 +181,7 @@ function renderRail(intro = false) {
     if (partsOpen) searchOpen = false;
     renderRail(true);
     renderSearch();
-  }, { pale: !ctx.p, tone: "#26a69a" }));
+  }, { pale: !ctx.p, tone: "#26a69a", label: true }));
   partsDrum.el.hidden = !partsOpen;
   saveSession();
   partsDrum.set(PARTS.map((f) => btn(icon(f), famName(f, getLang()), false, () => calc.place(f), { tone: famTone(f), label: true, cls: "fam" })), wasParts);
@@ -423,15 +436,8 @@ addEventListener("pointerover", (e) => {
     if (!el.isConnected || !el.matches(":hover")) return;
     tip.textContent = el.dataset.tip;
     const r = el.getBoundingClientRect();
-    const left = !!el.closest(".rail");
-    tip.classList.toggle("side-left", left);
-    if (left) {
-      tip.style.left = r.left - 10 - tip.offsetWidth + "px";
-      tip.style.top = r.top + (r.height - tip.offsetHeight) / 2 + "px";
-    } else {
-      tip.style.left = Math.min(r.left, innerWidth - tip.offsetWidth - 8) + "px";
-      tip.style.top = (r.bottom + 30 > innerHeight ? r.top - 26 : r.bottom + 4) + "px";
-    }
+    tip.style.left = Math.min(r.left, innerWidth - tip.offsetWidth - 8) + "px";
+    tip.style.top = (r.bottom + 30 > innerHeight ? r.top - 26 : r.bottom + 4) + "px";
     tip.classList.add("on");
   }, 500);
 });

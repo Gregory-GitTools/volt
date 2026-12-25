@@ -240,11 +240,15 @@ svg {
   background: var(--panel-hover);
 }
 
-/* подпись при наведении — как подписи барабана, без рамки; у кнопок справа — слева от кнопки */
-.tip.side-left {
-  font-size: 14px;
+.rail > .main.talk .btn > .drum-label {
+  opacity: 1;
 }
 
+.rail > .main.talk .btn.pale > .drum-label {
+  color: var(--muted);
+}
+
+/* подпись при наведении — как подписи барабана, без рамки */
 .tip {
   position: fixed;
   z-index: 100;
