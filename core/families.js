@@ -6,7 +6,8 @@
 // chart — у блока есть время-токовая характеристика (галочка «на график»).
 
 export const FAMILIES = {
-  SRC: { ru: "Ввод", en: "Supply", letter: "G", kind: "source", on: ["TAG1", "DESC1", "UN", "IK"] },
+  SRC: { ru: "Генератор", en: "Generator", letter: "G", kind: "source", on: ["TAG1", "DESC1", "UN", "IK"] },
+  LINE: { ru: "Линия", en: "Line", letter: "W", kind: "source", on: ["TAG1", "DESC1", "UN", "IK"] },
   BUS: { ru: "Провод", en: "Wire", letter: "W", kind: "header", on: ["TAG1", "DESC1", "IN", "COLOR"] },
   ATS: { ru: "АВР", en: "ATS", letter: "Q", kind: "header", on: ["TAG1", "DESC1", "MFG", "CAT", "IN", "POLES"] },
   CB: { ru: "Автоматический выключатель", en: "Circuit breaker", letter: "Q", chart: "cb", on: ["TAG1", "DESC1", "MFG", "CAT", "IN", "CURVE", "POLES", "ICU"] },
@@ -28,8 +29,10 @@ export const FAMILIES = {
 };
 
 // порядок в перечне аппаратуры
-export const PALETTE = ["SRC", "BUS", "ATS", "DS", "CB", "MS", "FU", "CR", "OL", "VF", "XF", "W0", "T0", "MO", "LD"];
+export const PALETTE = ["LINE", "SRC", "BUS", "ATS", "DS", "CB", "MS", "FU", "CR", "OL", "VF", "XF", "W0", "T0", "MO", "LD"];
 export const ACCESSORIES = ["AX", "SX", "SH", "DR"];
+// группы барабана аппаратуры: кнопка группы раскрывает барабан левее
+export const GROUPS = [{ key: "sources", icon: "SRC", items: ["LINE", "T0", "SRC", "XF"] }];
 // семейства, которые могут быть заголовком слоя (горизонтальным соединением)
 export const HEADER_FAMILIES = ["BUS", "ATS", "DS", "W0", "T0", "CB", "FU"];
 
@@ -72,6 +75,7 @@ export const ATTRS = [
 // значения по умолчанию для нового блока
 export const DEFAULTS = {
   SRC: { UN: 400, IK: 10 },
+  LINE: { UN: 400, IK: 10 },
   BUS: { IN: 250 },
   CB: { IN: 16, CURVE: "C", POLES: "3", ICU: 10 },
   MS: { IN: 10, IR: 8, POLES: "3" },

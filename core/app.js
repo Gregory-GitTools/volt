@@ -2,7 +2,7 @@
 // окно справа (настройки), левая панель, рабочее поле со схемой и графиком.
 import { t, getLang, setLang, LANGS, READY } from "./i18n.js";
 import { UI, icon } from "./symbols.js";
-import { PALETTE, ACCESSORIES, famName } from "./families.js";
+import { PALETTE, ACCESSORIES, GROUPS, famName } from "./families.js";
 import { createDrum, LABELS_MS } from "./drum.js";
 import * as store from "./store.js";
 import { newProject } from "./model.js";
@@ -129,9 +129,89 @@ function btn(svg, title, on, onClick, opts = {}) {
   return b;
 }
 
-const modesDrum = createDrum();
-const partsDrum = createDrum({ onDragOut: (i, e) => calc.startDrag({ kind: "new", fam: PARTS[i] }, e) });
-const PARTS = [...PALETTE, ...ACCESSORIES];
+const modesDrum = createDrum({ onLayout: () => drawThreads() });
+const partsDrum = createDrum({ onLayout: () => drawThreads(), onDragOut: (i, e) => typeof PARTS[i] === "string" && calc.startDrag({ kind: "new", fam: PARTS[i] }, e) });
+// перечень: сначала группы, потом аппараты не из групп, потом аксессуары
+const PARTS = [...GROUPS, ...PALETTE.filter((f) => !GROUPS.some((g) => g.items.includes(f))), ...ACCESSORIES];
+partsDrum.el.addEventListener("wheel", () => closeSub());
+
+// ---------- барабан группы: левее на шаг значка, нити — от кнопки группы ----------
+const SUB_STEP = 50;
+const subDrum = createDrum({ onLayout: () => drawThreads(), onDragOut: (i, e) => {
+  const f = subItems[i];
+  closeSub();
+  calc.startDrag({ kind: "new", fam: f }, e);
+} });
+subDrum.el.classList.add("sub");
+subDrum.el.hidden = true;
+document.body.append(subDrum.el);
+let subItems = [], subOwner = null, subTimer = 0;
+// 5 с без движения над барабаном группы — сворачивается
+const idleSub = () => {
+  clearTimeout(subTimer);
+  subTimer = setTimeout(closeSub, LABELS_MS);
+};
+subDrum.el.addEventListener("pointerenter", (e) => e.pointerType === "mouse" && clearTimeout(subTimer));
+subDrum.el.addEventListener("pointerleave", idleSub);
+subDrum.el.addEventListener("pointerdown", idleSub);
+function openSub(g, owner) {
+  if (subOwner === owner) return closeSub();
+  closeSub();
+  subItems = g.items;
+  subOwner = owner;
+  owner.classList.add("on");
+  subDrum.set(subItems.map((f) => btn(icon(f), famName(f, getLang()), false, () => {
+    calc.place(f);
+    closeSub();
+  }, { tone: famTone(f), label: true, cls: "fam" })));
+  subDrum.el.hidden = false;
+  partsDrum.el.classList.add("dim");
+  // по центру барабана: нажатая кнопка группы докручивается туда
+  const r = partsDrum.el.getBoundingClientRect();
+  const h = Math.min(subDrum.need(), innerHeight - 20);
+  subDrum.el.style.height = h + "px";
+  subDrum.el.style.left = r.left - SUB_STEP + "px";
+  subDrum.el.style.top = Math.max(10, Math.min(innerHeight - h - 10, r.top + r.height / 2 - h / 2)) + "px";
+  subDrum.layout();
+  subDrum.intro();
+  idleSub();
+}
+function closeSub() {
+  clearTimeout(subTimer);
+  if (!subOwner) return;
+  subOwner.classList.remove("on");
+  subOwner = null;
+  subDrum.el.hidden = true;
+  partsDrum.el.classList.remove("dim");
+  drawThreads();
+}
+
+// ---------- нити: S-образные, от оси барабана (под кнопкой справа) к каждой кнопке ----------
+const threads = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+threads.classList.add("threads");
+document.body.append(threads);
+function drawThreads() {
+  let out = "";
+  const branch = (drum, ax, ay) => {
+    for (const c of drum.el.children) {
+      if (c.hidden) continue;
+      const b = c.firstElementChild, r = b.getBoundingClientRect();
+      const ex = r.right - 10, ey = r.top + r.height / 2, mx = (ax + ex) / 2;
+      const tone = b.style.getPropertyValue("--tone") || "#80868b";
+      out += `<path d="M${ax} ${ay}C${mx} ${ay} ${mx} ${ey} ${ex} ${ey}" stroke="${tone}" opacity="${((+c.style.opacity || 1) * 0.5).toFixed(2)}"/>`;
+    }
+  };
+  for (const d of [modesDrum, partsDrum]) {
+    if (d.el.hidden) continue;
+    const r = d.el.getBoundingClientRect();
+    branch(d, r.right + 28, r.top + r.height / 2);
+  }
+  if (subOwner && !subDrum.el.hidden) {
+    const r = subOwner.getBoundingClientRect();
+    branch(subDrum, r.left + 10, r.top + r.height / 2);
+  }
+  threads.innerHTML = out;
+}
 modesDrum.el.hidden = partsDrum.el.hidden = true; // первый показ — с подписями
 const searchBtn = document.createElement("span");
 const partsBtn = document.createElement("span");
@@ -159,10 +239,12 @@ function sizeDrums() {
   partsDrum.el.style.height = Math.min(partsDrum.need(), room) + "px";
   modesDrum.layout();
   partsDrum.layout();
+  drawThreads();
 }
 addEventListener("resize", sizeDrums);
 
 function renderRail(intro = false) {
+  closeSub();
   searchBtn.replaceChildren(btn(UI.search, t("search"), searchOpen, () => {
     searchOpen = !searchOpen;
     if (searchOpen) partsOpen = false;
@@ -184,7 +266,11 @@ function renderRail(intro = false) {
   }, { pale: !ctx.p, tone: "#26a69a", label: true }));
   partsDrum.el.hidden = !partsOpen;
   saveSession();
-  partsDrum.set(PARTS.map((f) => btn(icon(f), famName(f, getLang()), false, () => calc.place(f), { tone: famTone(f), label: true, cls: "fam" })), wasParts);
+  partsDrum.set(PARTS.map((f) => {
+    if (typeof f === "string") return btn(icon(f), famName(f, getLang()), false, () => calc.place(f), { tone: famTone(f), label: true, cls: "fam" });
+    const b = btn(icon(f.icon), t(f.key), false, () => openSub(f, b), { tone: famTone(f.icon), label: true, cls: "fam" });
+    return b;
+  }), wasParts);
   sizeDrums();
   if (intro && searchOpen && !wasModes) modesDrum.intro();
   if (intro && partsOpen && !wasParts) partsDrum.intro();
@@ -195,7 +281,7 @@ function famTone(f) {
   if (ACCESSORIES.includes(f)) return "#039be5";
   if (["CB", "MS", "FU", "OL"].includes(f)) return "#e53935";
   if (["ATS", "DS", "CR"].includes(f)) return "#fb8c00";
-  if (["VF", "XF", "SRC"].includes(f)) return "#7c4dff";
+  if (["VF", "XF", "SRC", "LINE"].includes(f)) return "#7c4dff";
   if (["MO", "LD"].includes(f)) return "#1a73e8";
   return "#43a047";
 }

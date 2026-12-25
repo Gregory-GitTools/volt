@@ -171,7 +171,7 @@ svg {
   z-index: 30;
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: flex-end;
   gap: var(--gap);
 }
 
@@ -180,6 +180,37 @@ svg {
   position: relative;
   width: var(--button);
   touch-action: none;
+}
+
+/* барабаны отступают от края: справа — ось, от неё нити к кнопкам */
+.rail > .drum {
+  margin-right: 48px;
+}
+
+/* барабан группы — левее на шаг значка */
+.drum.sub {
+  position: fixed;
+  z-index: 30;
+}
+
+/* раскрыта группа — подписи основного барабана не лезут на неё */
+.drum.dim .drum-label,
+.drum.dim.talk .drum-label {
+  opacity: 0;
+}
+
+.threads {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 29;
+  pointer-events: none;
+}
+
+.threads path {
+  fill: none;
+  stroke-width: 1.3;
 }
 
 .drum[hidden] {

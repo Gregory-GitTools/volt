@@ -2,10 +2,11 @@
 // Крутится колёсиком мыши или пальцем, по кругу; после прокрутки встаёт ближайшей кнопкой в центр.
 // Подписи слева от кнопок: видны при открытии, пока крутят и пока над барабаном мышь; через 5 с после остановки гаснут.
 // onDragOut(i, e) — кнопку потянули влево из барабана (перечень аппаратуры: поставить блок на поле).
+// onLayout() — кнопки сдвинулись (нарисовать нити к ним).
 const GAP = 50, DETENT = 0.7, BTN = 40;
 export const LABELS_MS = 5000;
 
-export function createDrum({ onDragOut = null } = {}) {
+export function createDrum({ onDragOut = null, onLayout = null } = {}) {
   const el = document.createElement("div");
   el.className = "drum";
   let cells = [];
@@ -67,6 +68,7 @@ export function createDrum({ onDragOut = null } = {}) {
       cell.style.zIndex = String(Math.round(k * 100));
       cell.classList.toggle("edge", k < 0.5); // у края кнопки тесно — подписи налезли бы друг на друга
     });
+    onLayout?.();
   }
 
   const animate = () => {

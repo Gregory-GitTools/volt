@@ -21,6 +21,7 @@ const POLE = {
 
 // символы целиком (без полюсов): ввод, нагрузки, трансформатор, ПЧ
 const WHOLE = {
+  LINE: '<path d="M1 4h22M1 10h22M1 16h22"/><path d="M12 16V48"/>',
   SRC: '<circle cx="12" cy="18" r="10"/><path d="M7 18c2-4 3-4 5 0s3 4 5 0"/><path d="M12 28V48"/>',
   MO: '<path d="M12 0V10"/><circle cx="12" cy="24" r="13"/><text x="12" y="25" font-size="11" text-anchor="middle" fill="currentColor" stroke="none">M</text><text x="12" y="34" font-size="7" text-anchor="middle" fill="currentColor" stroke="none">3~</text>',
   LD: '<path d="M12 0V12"/><rect x="2" y="12" width="20" height="24"/><path d="M2 12l20 24"/>',
