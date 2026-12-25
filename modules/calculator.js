@@ -11,6 +11,7 @@ const COL_W = 150;
 const NAME_W = 84; // слева — имена слоёв
 const HEAD_H = 26; // полоса заголовка слоя
 const ROW = { collapsed: 0, small: 84, large: 150 };
+const EDGE_SHUT = 24; // пустой ряд сверху/снизу в свёрнутом виде — узкая полоса
 const WX = 40; // ось провода внутри столбца
 const LK = 0.75; // масштаб крупных символов
 const SMALL_TOP = 16;
@@ -47,17 +48,19 @@ export function createCalculator(ctx, el) {
   // ---------- геометрия ----------
   // пустые области вокруг схемы: ряд сверху, столбец справа, слой снизу — появляются с первым аппаратом
   const hasBlocks = (pr) => Object.values(pr.blocks).some((b) => !b.head);
+  // пустые ряды свёрнуты, пока «Развернуть все» не раскроет их (pr.edges = "small")
+  const edgeH = (pr) => (pr.edges === "small" ? ROW.small : EDGE_SHUT);
   function layout(pr) {
     const rows = [];
     const margin = hasBlocks(pr);
-    let y = margin ? ROW.small + 6 + HEAD_H : 0;
+    let y = margin ? edgeH(pr) + 6 + HEAD_H : 0;
     pr.layers.forEach((l, li) => {
       const hgt = ROW[l.view] ?? ROW.small;
       const head = li ? HEAD_H : 0; // над верхним рядом слоя нет
       rows.push({ l, y, cy: y + head, hgt, bus: y + head / 2 });
       y += head + hgt + 6;
     });
-    return { rows, h: y, margin, strip: y, bottom: y + HEAD_H, end: margin ? y + HEAD_H + ROW.small : y };
+    return { rows, h: y, margin, strip: y, bottom: y + HEAD_H, end: margin ? y + HEAD_H + edgeH(pr) : y };
   }
 
   // где у блока вход и выход провода
@@ -225,7 +228,7 @@ export function createCalculator(ctx, el) {
           cell.style.left = colX(c) + "px";
           cell.style.top = y + "px";
           cell.style.width = COL_W + "px";
-          cell.style.height = ROW.small + "px";
+          cell.style.height = edgeH(pr) + "px";
           cell.dataset.li = li;
           cell.dataset.col = c;
           cell.onclick = () => ctx.select({ type: "cell", layer: where, col: c });
@@ -852,12 +855,13 @@ export function createCalculator(ctx, el) {
 
   // ---------- над шапкой, на уровне строки поиска: свернуть все / развернуть все ----------
   function foldRow(pr) {
-    const shut = pr.head !== "large" && pr.layers.every((l) => l.view === "collapsed");
+    const shut = pr.head !== "large" && pr.edges !== "small" && pr.layers.every((l) => l.view === "collapsed");
     const box = h("div", "fold-row");
     const b = h("button", "lname", UI[shut ? "unfold" : "fold"].replace(/width="24" height="24"/, 'width="18" height="18"'));
     b.title = t(shut ? "unfoldAll" : "foldAll");
     b.onclick = () => {
       pr.head = shut ? "large" : "collapsed";
+      pr.edges = shut ? "small" : "collapsed";
       for (const l of pr.layers) l.view = shut ? "small" : "collapsed";
       ctx.change();
     };
