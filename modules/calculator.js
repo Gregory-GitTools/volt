@@ -168,6 +168,7 @@ export function createCalculator(ctx, el) {
       for (const tie of li ? l.ties : []) {
         const b = pr.blocks[tie.id];
         const d = h("div", "tie" + (sel.type === "block" && sel.id === tie.id ? " on" : ""), small(b).replace('width="24" height="48"', 'width="13" height="26"'));
+        d.title = `${tagOf(b)} ${famName(b.fam, getLang())}`;
         d.style.left = colX(tie.at) + "px";
         d.style.top = r.y - 2 + "px";
         d.onclick = () => ctx.select({ type: "block", id: tie.id });
@@ -255,6 +256,7 @@ export function createCalculator(ctx, el) {
   function blockEl(b, view) {
     const sel = ctx.sel;
     const d = h("div", "block" + (sel.type === "block" && sel.id === b.id ? " on" : ""));
+    d.title = famName(b.fam, getLang());
     const r = calc.res[b.id];
     const a = b.attrs;
     const rating = a.IR ? `${a.IR} A` : a.IN ? `${a.IN} A${a.CURVE && fam(b).chart === "cb" ? " " + a.CURVE : ""}` : a.P ? `${a.P} kW` : a.SN ? `${a.SN} kVA` : a.SEC ? `${a.SEC} mm²` : a.UN ? `${a.UN} V` : "";

@@ -404,4 +404,35 @@ if (!store.list().length) store.demo();
 restoreSession();
 renderPanel();
 
+// подписи при наведении — свои, без рамки браузера: title переносится в data-tip
+const tip = document.createElement("div");
+tip.className = "tip";
+document.body.append(tip);
+let tipTimer = 0;
+addEventListener("pointerover", (e) => {
+  if (e.pointerType !== "mouse") return;
+  const el = e.target.closest?.("[title], [data-tip]");
+  if (!el) return;
+  if (el.title) {
+    el.dataset.tip = el.title;
+    el.removeAttribute("title");
+  }
+  clearTimeout(tipTimer);
+  tipTimer = setTimeout(() => {
+    if (!el.isConnected || !el.matches(":hover")) return;
+    tip.textContent = el.dataset.tip;
+    const r = el.getBoundingClientRect();
+    tip.style.left = Math.min(r.left, innerWidth - tip.offsetWidth - 8) + "px";
+    tip.style.top = (r.bottom + 30 > innerHeight ? r.top - 26 : r.bottom + 4) + "px";
+    tip.classList.add("on");
+  }, 500);
+});
+const hideTip = () => {
+  clearTimeout(tipTimer);
+  tip.classList.remove("on");
+};
+addEventListener("pointerout", (e) => e.target.closest?.("[data-tip]") && hideTip());
+addEventListener("pointerdown", hideTip);
+addEventListener("wheel", hideTip, { passive: true });
+
 if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js");

@@ -229,6 +229,24 @@ svg {
   color: var(--muted);
 }
 
+/* подпись при наведении — как подписи барабана, без рамки */
+.tip {
+  position: fixed;
+  z-index: 100;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  text-shadow: 0 0 2px var(--panel), 0 0 2px var(--panel), 0 0 3px var(--panel);
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+
+.tip.on {
+  opacity: 1;
+}
+
 /* строка поиска — слева от лупы */
 .search {
   position: fixed;
