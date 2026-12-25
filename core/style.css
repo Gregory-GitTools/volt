@@ -261,6 +261,15 @@ svg {
   opacity: 1;
 }
 
+/* кнопка группы — у неё свой барабан: подпись на подложке */
+.btn.group > .drum-label {
+  padding: 3px 10px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--tone) 14%, var(--panel));
+  color: var(--tone);
+  text-shadow: none;
+}
+
 .btn.pale > .drum-label {
   opacity: 0;
 }

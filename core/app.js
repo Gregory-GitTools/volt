@@ -220,7 +220,7 @@ function closeSub() {
   drawThreads();
 }
 
-// ---------- нити: S-образные, от края окна веером к каждой кнопке; у группы — от её кнопки ----------
+// ---------- нити: S-образные, из точки у видимого края поля к каждой кнопке; у группы — от её кнопки ----------
 const threads = document.createElementNS("http://www.w3.org/2000/svg", "svg");
 threads.classList.add("threads");
 document.body.append(threads);
@@ -239,7 +239,9 @@ function drawThreads() {
   for (const d of [modesDrum, partsDrum]) {
     if (d.el.hidden || d.el.classList.contains("folding")) continue;
     const r = d.el.getBoundingClientRect();
-    branch(d, innerWidth, r.top + r.height / 2, 0.35);
+    // край поля — левее полосы прокрутки, чтобы точку схождения было видно
+    const sc = $("scheme"), edge = sc.getBoundingClientRect().left + sc.clientWidth - 2;
+    branch(d, edge, r.top + r.height / 2);
   }
   if (subOwner && !subDrum.el.hidden && !subDrum.el.classList.contains("folding")) {
     const r = subOwner.getBoundingClientRect();
@@ -303,7 +305,7 @@ function renderRail(intro = false) {
   saveSession();
   partsDrum.set(PARTS.map((f) => {
     if (typeof f === "string") return btn(icon(f), famName(f, getLang()), false, () => calc.place(f), { tone: famTone(f), label: true, cls: "fam" });
-    const b = btn(icon(f.icon), t(f.key), false, () => openSub(f, b), { tone: famTone(f.icon), label: true, cls: "fam" });
+    const b = btn(icon(f.icon), t(f.key), false, () => openSub(f, b), { tone: famTone(f.icon), label: true, cls: "fam group" });
     return b;
   }), wasParts);
   sizeDrums();
@@ -317,7 +319,7 @@ function famTone(f) {
   if (ACCESSORIES.includes(f)) return "#039be5";
   if (["CB", "MS", "FU", "OL"].includes(f)) return "#e53935";
   if (["ATS", "DS", "CR"].includes(f)) return "#fb8c00";
-  if (["VF", "XF", "SRC", "LINE"].includes(f)) return "#7c4dff";
+  if (["VF", "XF", "SRC", "LINE", "SOURCES"].includes(f)) return "#7c4dff";
   if (["MO", "LD"].includes(f)) return "#1a73e8";
   return "#43a047";
 }

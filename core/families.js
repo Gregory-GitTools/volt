@@ -32,7 +32,10 @@ export const FAMILIES = {
 export const PALETTE = ["LINE", "SRC", "BUS", "ATS", "DS", "CB", "MS", "FU", "CR", "OL", "VF", "XF", "W0", "T0", "MO", "LD"];
 export const ACCESSORIES = ["AX", "SX", "SH", "DR"];
 // группы барабана аппаратуры: кнопка группы раскрывает барабан левее
-export const GROUPS = [{ key: "sources", icon: "SRC", items: ["LINE", "T0", "SRC", "XF"] }];
+export const GROUPS = [
+  { key: "sources", icon: "SOURCES", items: ["LINE", "T0", "SRC", "XF"] },
+  { key: "switches", icon: "CB", items: ["CB", "MS", "DS", "ATS"] },
+];
 // семейства, которые могут быть заголовком слоя (горизонтальным соединением)
 export const HEADER_FAMILIES = ["BUS", "ATS", "DS", "W0", "T0", "CB", "FU"];
 // секционные аппараты — встают в разрыв точки

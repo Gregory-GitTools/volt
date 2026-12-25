@@ -80,9 +80,15 @@ export function large(b) {
   return `<svg class="sym" viewBox="0 -4 ${w + extra} 56" width="${(w + extra) * 1.5}" height="84"><g ${S}>${s}${link}${coil}</g></svg>`;
 }
 
+// значки только для барабана (на схеме — с выводами): клемма — перечёркнутый кружок, группа источников — генератор без вывода
+const ICON = {
+  T0: '<circle cx="12" cy="24" r="6"/><path d="M7.5 28.5l9-9"/>',
+  SOURCES: '<circle cx="12" cy="24" r="10"/><path d="M7 24c2-4 3-4 5 0s3 4 5 0"/>',
+};
+
 // значок семейства для перечня аппаратуры
 export function icon(fam) {
-  const g = WHOLE[fam] || POLE[fam] || POLE.BUS;
+  const g = ICON[fam] || WHOLE[fam] || POLE[fam] || POLE.BUS;
   return `<svg viewBox="0 0 24 48" width="14" height="28"><g ${S} stroke-width="2">${g}</g></svg>`;
 }
 
