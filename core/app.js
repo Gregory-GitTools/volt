@@ -73,7 +73,7 @@ function restoreSession() {
   if (!p) return open(null);
   ctx.p = p;
   const sel = s.sel || {};
-  const ok = (sel.type === "block" && p.blocks[sel.id]) || (sel.type === "layer" && p.layers.some((l) => l.id === sel.id)) || sel.type === "cell";
+  const ok = (sel.type === "block" && p.blocks[sel.id]) || (sel.type === "layer" && p.layers.some((l) => l.id === sel.id)) || sel.type === "cell" || (sel.type === "gap" && p.layers.some((l) => l.id === sel.layer));
   ctx.sel = ok ? sel : { type: "project" };
   sideWanted = !!s.side;
   partsOpen = !!s.parts;

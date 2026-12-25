@@ -917,8 +917,17 @@ body.no-side .fold-row {
   transition: opacity 0.15s;
 }
 
-.joint:hover {
+.joint:hover,
+.joint.on,
+.joint.drop {
   opacity: 1;
+}
+
+/* выбранный разрыв — пунктир, как у выбранной пустой клетки */
+.joint.on,
+.joint.drop {
+  outline: 1.5px dashed var(--accent);
+  outline-offset: 1px;
 }
 
 .lname.pale {

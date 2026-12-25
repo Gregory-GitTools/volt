@@ -143,6 +143,15 @@ export function splitSeg(p, li, at, withTie) {
   }
 }
 
+// поставить секционный аппарат в разрыв точки (между участками, at — первый столбец правого)
+export function addTie(p, li, at, fam) {
+  const l = p.layers[li];
+  if (l.ties.some((x) => x.at === at) || !l.segs.some((s) => s.from === at)) return null;
+  const t = makeBlock(p, fam, { layer: l.id, tie: true });
+  l.ties.push({ id: t.id, at });
+  return t;
+}
+
 // объединить участок с соседом справа
 export function mergeSeg(p, li, segId) {
   const l = p.layers[li];

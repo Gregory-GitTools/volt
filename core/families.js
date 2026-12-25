@@ -35,6 +35,8 @@ export const ACCESSORIES = ["AX", "SX", "SH", "DR"];
 export const GROUPS = [{ key: "sources", icon: "SRC", items: ["LINE", "T0", "SRC", "XF"] }];
 // семейства, которые могут быть заголовком слоя (горизонтальным соединением)
 export const HEADER_FAMILIES = ["BUS", "ATS", "DS", "W0", "T0", "CB", "FU"];
+// секционные аппараты — встают в разрыв точки
+export const TIE_FAMILIES = ["ATS", "DS", "CB"];
 
 // Зарезервированный перечень атрибутов — постоянный порядок в карточке блока.
 // ace — имя атрибута AutoCAD Electrical, если оно есть (RATING1 и т. п. назначаются при выгрузке в DXF)

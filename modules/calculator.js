@@ -1,6 +1,6 @@
 // Калькулятор: поле со слоями и ветками, перетаскивание блоков, карточки левой панели, перечень аппаратуры.
 // Провода не трассируются: каждый блок соединяется вертикальной линией с тем, что его питает (core/calc.js).
-import { FAMILIES, PALETTE, ACCESSORIES, HEADER_FAMILIES, ATTRS, famName, attrName } from "../core/families.js";
+import { FAMILIES, PALETTE, ACCESSORIES, HEADER_FAMILIES, TIE_FAMILIES, ATTRS, famName, attrName } from "../core/families.js";
 import * as M from "../core/model.js";
 import { loads, above } from "../core/calc.js";
 import { small, large, largeGeom, icon, UI } from "../core/symbols.js";
@@ -150,16 +150,26 @@ export function createCalculator(ctx, el) {
           }
         }
       }
-      // швы точки: наведение — «×» разделить здесь или «&» собрать соседние участки
+      // швы точки: «×» — разделить здесь; разрыв — выбрать (сюда встанет АВР, выключатель, автомат),
+      // выбранный разрыв — нажатие «&» собирает участки
       for (let c = 1; li && c < pr.cols; c++) {
         if (l.ties.some((x) => x.at === c)) continue;
         const i = l.segs.findIndex((s) => s.from === c);
-        const j = h("div", "joint", i > 0 ? "&" : "×");
+        const on = i > 0 && sel.type === "gap" && sel.layer === l.id && sel.at === c;
+        const j = h("div", "joint" + (i > 0 ? " gap" : "") + (on ? " on" : ""), i > 0 ? "&" : "×");
         j.style.left = colX(c) - 10 + "px";
         j.style.top = r.y + "px";
+        if (i > 0) {
+          j.dataset.li = li;
+          j.dataset.at = c;
+        }
         j.onclick = () => {
-          if (i > 0) M.mergeSeg(pr, li, l.segs[i - 1].id);
-          else M.splitSeg(pr, li, c, false);
+          if (on) M.mergeSeg(pr, li, l.segs[i - 1].id);
+          else if (i > 0) return ctx.select({ type: "gap", layer: l.id, at: c });
+          else {
+            M.splitSeg(pr, li, c, false);
+            ctx.sel = { type: "gap", layer: l.id, at: c };
+          }
           ctx.change();
         };
         grid.append(j);
@@ -334,7 +344,9 @@ export function createCalculator(ctx, el) {
     const e = document.elementFromPoint(x, y);
     const cell = e?.closest(".cell");
     const seg = e?.closest(".seg");
+    const gap = e?.closest(".joint.gap");
     const f = payload.fam || p().blocks[payload.id]?.fam;
+    if (gap && payload.fam && TIE_FAMILIES.includes(f)) return gap;
     if (seg && payload.fam && HEADER_FAMILIES.includes(f)) return seg;
     if (cell && !ACCESSORIES.includes(f)) return cell;
     return null;
@@ -353,6 +365,11 @@ export function createCalculator(ctx, el) {
     if (target.dataset.seg) {
       setHeader(target.dataset.seg, payload.fam);
       return;
+    }
+    if (target.dataset.at) {
+      const tb = M.addTie(pr, +target.dataset.li, +target.dataset.at, payload.fam);
+      if (tb) ctx.sel = { type: "block", id: tb.id };
+      return ctx.change();
     }
     const col = +target.dataset.col;
     const li = grow(pr, +target.dataset.li);
@@ -404,6 +421,12 @@ export function createCalculator(ctx, el) {
     if (!pr) return;
     const sel = ctx.sel;
     const isAcc = ACCESSORIES.includes(f);
+    if (sel.type === "gap") {
+      if (!TIE_FAMILIES.includes(f)) return ctx.toast(t("tieOnly"));
+      const tb = M.addTie(pr, M.layerIndex(pr, sel.layer), sel.at, f);
+      if (tb) ctx.sel = { type: "block", id: tb.id };
+      return ctx.change();
+    }
     if (sel.type === "block") {
       const b = pr.blocks[sel.id];
       if (isAcc && !b.owner) {
@@ -481,6 +504,7 @@ export function createCalculator(ctx, el) {
     if (sel.type === "block" && pr.blocks[sel.id]) blockCard(pr.blocks[sel.id], title, body);
     else if (sel.type === "layer" && M.layerIndex(pr, sel.id) > 0) layerCard(pr.layers.find((l) => l.id === sel.id), title, body);
     else if (sel.type === "cell") cellCard(sel, title, body);
+    else if (sel.type === "gap" && pr.layers.some((l) => l.id === sel.layer)) layerCard(pr.layers.find((l) => l.id === sel.layer), title, body);
     else projectCard(pr, title, body);
     // корзина — удалить то, что в карточке
     const del = sel.type === "block" ? t("removeBlock") : sel.type === "layer" ? t("removeLayer") : sel.type === "project" ? t("delete") : "";
