@@ -150,28 +150,17 @@ export function createCalculator(ctx, el) {
           }
         }
       }
-      // швы точки: «×» — разделить здесь; разрыв — выбрать (сюда встанет АВР, выключатель, автомат),
-      // выбранный разрыв — нажатие «&» собирает участки
+      // швы точки: наведение — «×», нажатие — выделить место; точка здесь замкнута,
+      // пока сюда не поставят секционный аппарат (провод — снова замкнуть)
       for (let c = 1; li && c < pr.cols; c++) {
         if (l.ties.some((x) => x.at === c)) continue;
-        const i = l.segs.findIndex((s) => s.from === c);
-        const on = i > 0 && sel.type === "gap" && sel.layer === l.id && sel.at === c;
-        const j = h("div", "joint" + (i > 0 ? " gap" : "") + (on ? " on" : ""), i > 0 ? "&" : "×");
-        j.style.left = colX(c) - 10 + "px";
+        const on = sel.type === "gap" && sel.layer === l.id && sel.at === c;
+        const j = h("div", "joint" + (on ? " on" : ""), on ? "" : "×");
+        j.style.left = colX(c) - 12 + "px";
         j.style.top = r.y + "px";
-        if (i > 0) {
-          j.dataset.li = li;
-          j.dataset.at = c;
-        }
-        j.onclick = () => {
-          if (on) M.mergeSeg(pr, li, l.segs[i - 1].id);
-          else if (i > 0) return ctx.select({ type: "gap", layer: l.id, at: c });
-          else {
-            M.splitSeg(pr, li, c, false);
-            ctx.sel = { type: "gap", layer: l.id, at: c };
-          }
-          ctx.change();
-        };
+        j.dataset.li = li;
+        j.dataset.at = c;
+        j.onclick = () => ctx.select({ type: "gap", layer: l.id, at: c });
         grid.append(j);
       }
       // секционные аппараты
@@ -344,9 +333,9 @@ export function createCalculator(ctx, el) {
     const e = document.elementFromPoint(x, y);
     const cell = e?.closest(".cell");
     const seg = e?.closest(".seg");
-    const gap = e?.closest(".joint.gap");
+    const gap = e?.closest(".joint");
     const f = payload.fam || p().blocks[payload.id]?.fam;
-    if (gap && payload.fam && TIE_FAMILIES.includes(f)) return gap;
+    if (gap && payload.fam && (f === "BUS" || TIE_FAMILIES.includes(f))) return gap;
     if (seg && payload.fam && HEADER_FAMILIES.includes(f)) return seg;
     if (cell && !ACCESSORIES.includes(f)) return cell;
     return null;
@@ -366,11 +355,7 @@ export function createCalculator(ctx, el) {
       setHeader(target.dataset.seg, payload.fam);
       return;
     }
-    if (target.dataset.at) {
-      const tb = M.addTie(pr, +target.dataset.li, +target.dataset.at, payload.fam);
-      if (tb) ctx.sel = { type: "block", id: tb.id };
-      return ctx.change();
-    }
+    if (target.dataset.at) return fillGap(pr, +target.dataset.li, +target.dataset.at, payload.fam);
     const col = +target.dataset.col;
     const li = grow(pr, +target.dataset.li);
     if (payload.kind === "move") {
@@ -415,6 +400,21 @@ export function createCalculator(ctx, el) {
     ACCESSORIES.forEach(add);
   }
 
+  // место в точке: провод — замкнуть (собрать участки), секционный аппарат — разделить и поставить его
+  function fillGap(pr, li, at, f) {
+    const l = pr.layers[li];
+    const i = l.segs.findIndex((s) => s.from === at);
+    if (f === "BUS") {
+      if (i > 0) M.mergeSeg(pr, li, l.segs[i - 1].id);
+      ctx.sel = { type: "layer", id: l.id };
+      return ctx.change();
+    }
+    if (i < 0) M.splitSeg(pr, li, at, false);
+    const tb = M.addTie(pr, li, at, f);
+    if (tb) ctx.sel = { type: "block", id: tb.id };
+    ctx.change();
+  }
+
   // нажатие по аппарату — поставить туда, что выбрано
   function place(f) {
     const pr = p();
@@ -422,10 +422,8 @@ export function createCalculator(ctx, el) {
     const sel = ctx.sel;
     const isAcc = ACCESSORIES.includes(f);
     if (sel.type === "gap") {
-      if (!TIE_FAMILIES.includes(f)) return ctx.toast(t("tieOnly"));
-      const tb = M.addTie(pr, M.layerIndex(pr, sel.layer), sel.at, f);
-      if (tb) ctx.sel = { type: "block", id: tb.id };
-      return ctx.change();
+      if (f !== "BUS" && !TIE_FAMILIES.includes(f)) return ctx.toast(t("tieOnly"));
+      return fillGap(pr, M.layerIndex(pr, sel.layer), sel.at, f);
     }
     if (sel.type === "block") {
       const b = pr.blocks[sel.id];

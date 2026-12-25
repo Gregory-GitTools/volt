@@ -916,20 +916,20 @@ body.no-side .fold-row {
   background: var(--wire);
 }
 
-/* шов точки: при наведении «×» — разделить, «&» — собрать */
+/* шов точки: при наведении «×», выделенный — пустой с пунктиром */
 .joint {
   position: absolute;
   z-index: 3;
-  width: 20px;
-  height: 26px;
+  width: 24px;
+  height: 28px;
   display: grid;
   place-items: center;
   border-radius: 6px;
-  font-size: 14px;
-  font-weight: 600;
+  font-size: 20px;
+  font-weight: 500;
+  line-height: 1;
   color: var(--accent);
   background: var(--panel);
-  box-shadow: var(--shadow);
   cursor: pointer;
   opacity: 0;
   transition: opacity 0.15s;

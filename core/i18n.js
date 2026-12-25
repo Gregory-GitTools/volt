@@ -1,7 +1,7 @@
 // Язык интерфейса. Русский — основной; English — для заказчиков; Eesti — позже.
 const DICT = {
   ru: {
-    search: "Поиск проекта", parts: "Аппаратура", sources: "Источники", switches: "Выключатели", tieOnly: "В разрыв точки — АВР, выключатель-разъединитель или автомат", calc: "Калькулятор", line: "Линейная схема", principal: "Принципиальная схема",
+    search: "Поиск проекта", parts: "Аппаратура", sources: "Источники", switches: "Выключатели", tieOnly: "В точку — провод, АВР, выключатель-разъединитель или автомат", calc: "Калькулятор", line: "Линейная схема", principal: "Принципиальная схема",
     control: "Схема управления", plc: "Логика PLC", chart: "График", settings: "Настройки", soon: "В разработке",
     phoneOnly: "На телефоне — только калькулятор и настройки", newProject: "Проект", projects: "Проекты", field: "Поле", foldAll: "Свернуть все", unfoldAll: "Развернуть все", customField: "Своё поле", customer: "Заказчик", customerAddr: "Адрес заказчика", customerContact: "Контакты заказчика", contractor: "Подрядчик", contractorAddr: "Адрес подрядчика", contractorContact: "Контакты подрядчика", siteAddr: "Адрес объекта", noProjects: "Проектов нет",
     share: "Поделиться", install: "Установить", language: "Язык интерфейса", panel: "Панель параметров",
@@ -21,7 +21,7 @@ const DICT = {
     blocks: "блоков", close: "Закрыть", off: "Выключить", power: "Мощность", cursor: "Курсор", time: "Время",
   },
   en: {
-    search: "Search project", parts: "Equipment", sources: "Sources", switches: "Switches", tieOnly: "Point gap takes an ATS, switch disconnector or breaker", calc: "Calculator", line: "Single-line diagram", principal: "Schematic",
+    search: "Search project", parts: "Equipment", sources: "Sources", switches: "Switches", tieOnly: "Point takes a wire, ATS, switch disconnector or breaker", calc: "Calculator", line: "Single-line diagram", principal: "Schematic",
     control: "Control circuit", plc: "PLC logic", chart: "Chart", settings: "Settings", soon: "In development",
     phoneOnly: "On phone: calculator and settings only", newProject: "Project", projects: "Projects", field: "Field", foldAll: "Collapse all", unfoldAll: "Expand all", customField: "Custom field", customer: "Customer", customerAddr: "Customer address", customerContact: "Customer contacts", contractor: "Contractor", contractorAddr: "Contractor address", contractorContact: "Contractor contacts", siteAddr: "Site address", noProjects: "No projects",
     share: "Share", install: "Install", language: "Interface language", panel: "Properties panel",
