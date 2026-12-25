@@ -904,16 +904,15 @@ body.no-side .fold-row {
   cursor: pointer;
 }
 
-/* поле — пустые области, куда можно поставить аппарат */
+/* пустая область, куда можно поставить аппарат, — видна только при наведении */
 .cell.empty::before {
   content: "";
   position: absolute;
   inset: 3px;
   border-radius: 6px;
-  background: rgba(60, 64, 67, 0.04);
 }
 
-.cell.empty:hover {
+.cell.empty:hover::before {
   background: var(--panel-hover);
 }
 

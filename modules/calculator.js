@@ -167,7 +167,6 @@ export function createCalculator(ctx, el) {
         const d = h("div", "tie" + (sel.type === "block" && sel.id === tie.id ? " on" : ""), small(b).replace('width="24" height="48"', 'width="13" height="26"'));
         d.style.left = colX(tie.at) + "px";
         d.style.top = r.y - 2 + "px";
-        d.title = `${tagOf(b)} ${famName(b.fam, getLang())}`;
         d.onclick = () => ctx.select({ type: "block", id: tie.id });
         grid.append(d);
       }
@@ -266,7 +265,6 @@ export function createCalculator(ctx, el) {
     } else {
       d.innerHTML = `<div class="sym" style="left:${WX - 14}px;top:${SMALL_TOP - 2}px${color ? ";color:" + color : ""}">${small(b)}</div><div class="txt" style="left:${WX + 18}px;right:4px;top:${SMALL_TOP - 4}px">${txt}</div>`;
     }
-    d.title = famName(b.fam, getLang());
     drag(d, { kind: "move", id: b.id }, () => ctx.select({ type: "block", id: b.id }));
     return d;
   }
