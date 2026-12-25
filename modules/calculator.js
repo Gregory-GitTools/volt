@@ -816,18 +816,25 @@ export function createCalculator(ctx, el) {
     location.reload();
   }
 
-  // ---------- шапка проекта: свёрнута — номер и название в строку; развёрнута — поля ----------
+  // ---------- шапка проекта — строка как слой: значок вида слева, нажатие — свернуть/развернуть ----------
+  // свёрнута — номер и название в строку; развёрнута — поля
   const INFO = ["customer", "customerAddr", "customerContact", "contractor", "contractorAddr", "contractorContact", "siteAddr"];
   function projectHead(pr) {
-    const shut = localStorage.getItem("volt.head") !== "open";
-    const box = h("div", "proj-head" + (shut ? " shut" : ""));
-    const top = h("button", "proj-line", `<b>${esc(pr.number)}</b><span>${esc(pr.name)}</span>${UI.chev}`);
-    top.onclick = () => {
-      localStorage.setItem("volt.head", shut ? "open" : "shut");
-      render();
+    const open = pr.head === "large";
+    const box = h("div", "proj-row");
+    const name = h("div", "lname", UI[open ? "largeView" : "collapsed"].replace(/width="24" height="24"/, 'width="14" height="14"'));
+    name.style.width = NAME_W - 8 + "px";
+    name.title = t(open ? "large" : "collapsed");
+    name.onclick = () => {
+      pr.head = open ? "collapsed" : "large";
+      ctx.change();
     };
-    box.append(top);
-    if (shut) return box;
+    const body = h("div", "proj-body");
+    box.append(name, body);
+    if (!open) {
+      body.innerHTML = `<div class="proj-line"><b>${esc(pr.number)}</b> ${esc(pr.name)}</div>`;
+      return box;
+    }
     const grid = h("div", "proj-fields");
     const field = (label, value, onChange, onRemove) => {
       const lab = typeof label === "string" ? h("span", "muted", esc(label)) : label;
@@ -862,14 +869,14 @@ export function createCalculator(ctx, el) {
         ctx.change();
       });
     });
-    box.append(grid);
+    body.append(grid);
     const add = select([["", t("addField")], ...INFO.filter((k) => !pr.info.some((f) => f.k === k)).map((k) => [k, t(k)]), ["custom", t("customField")]], "", (k) => {
       if (!k) return;
       pr.info.push({ k, label: "", v: "" });
       ctx.change();
     });
     add.classList.add("wide");
-    row(box, add);
+    row(body, add);
     return box;
   }
 

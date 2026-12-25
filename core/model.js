@@ -9,7 +9,7 @@ import { FAMILIES, DEFAULTS } from "./families.js";
 
 const uid = () => Math.random().toString(36).slice(2, 10);
 
-export function newProject(number = "001", name = "Новый проект") {
+export function newProject(number = "001", name = "Проект") {
   const p = { v: 1, id: uid(), number, name, cols: 1, layers: [], blocks: {}, attrs: [], info: [], created: Date.now() };
   addLayer(p, 0);
   return p;
@@ -31,8 +31,8 @@ function nextTag(p, letter) {
 }
 
 export const layerIndex = (p, id) => p.layers.findIndex((l) => l.id === id);
-// слой 0 — верхний ряд (вводы): без заголовка и без имени; дальше «Слой 1», «Слой 2»…
-export const layerName = (p, l, word = "Слой") => l.name || (p.layers.indexOf(l) ? `${word} ${p.layers.indexOf(l)}` : "");
+// слой 0 — верхний ряд (вводы): без заголовка и без имени; дальше «Точка 1», «Точка 2»…
+export const layerName = (p, l, word = "Точка") => l.name || (p.layers.indexOf(l) ? `${word} ${p.layers.indexOf(l)}` : "");
 
 export function addLayer(p, index) {
   const head = makeBlock(p, "BUS", { conn: "direct", head: true });
