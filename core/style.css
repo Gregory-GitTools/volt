@@ -667,11 +667,37 @@ body.no-side .work {
 }
 
 /* шапка проекта — строка как слой: значок вида в колонке имён, справа — номер и название или поля */
+/* свернуть все / развернуть все — на уровне строки поиска */
+.fold-row {
+  display: flex;
+  width: calc(var(--name-w, 84px) - 8px);
+  height: 40px;
+  margin: var(--gap) 0 0 16px;
+  align-items: center;
+}
+
+.fold-row > .lname {
+  position: static;
+  height: 32px;
+  border: none;
+  background: none;
+  font: inherit;
+}
+
+.fold-row > .lname:hover {
+  background: var(--panel-hover);
+}
+
+/* панель закрыта — слева вверху стрелка, кнопка уходит к правому краю колонки */
+body.no-side .fold-row {
+  justify-content: flex-end;
+}
+
 .proj-row {
   position: relative;
   display: flex;
   align-items: flex-start;
-  margin: 60px 70px 0 16px;
+  margin: 10px 70px 0 16px;
 }
 
 .proj-row > .lname {
@@ -687,6 +713,7 @@ body.no-side .work {
 }
 
 .proj-line {
+  font-weight: 600;
   height: 26px;
   line-height: 26px;
   font-size: 14px;
@@ -782,6 +809,38 @@ body.no-side .work {
   height: 4px;
   border-radius: 2px;
   background: var(--wire);
+}
+
+/* шов точки: при наведении «×» — разделить, «&» — собрать */
+.joint {
+  position: absolute;
+  z-index: 3;
+  width: 20px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  border-radius: 6px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--accent);
+  background: var(--panel);
+  box-shadow: var(--shadow);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+
+.joint:hover {
+  opacity: 1;
+}
+
+.lname.pale {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.lname.pale:hover {
+  background: none;
 }
 
 .seg.direct > .bar {
@@ -1050,7 +1109,8 @@ body.no-side .work {
   }
 
   .grid,
-  .proj-row {
+  .proj-row,
+  .fold-row {
     margin-left: 8px;
   }
 }

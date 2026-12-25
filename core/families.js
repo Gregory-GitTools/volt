@@ -7,7 +7,7 @@
 
 export const FAMILIES = {
   SRC: { ru: "Ввод", en: "Supply", letter: "G", kind: "source", on: ["TAG1", "DESC1", "UN", "IK"] },
-  BUS: { ru: "Шина", en: "Busbar", letter: "W", kind: "header", on: ["TAG1", "DESC1", "IN", "COLOR"] },
+  BUS: { ru: "Провод", en: "Wire", letter: "W", kind: "header", on: ["TAG1", "DESC1", "IN", "COLOR"] },
   ATS: { ru: "АВР", en: "ATS", letter: "Q", kind: "header", on: ["TAG1", "DESC1", "MFG", "CAT", "IN", "POLES"] },
   CB: { ru: "Автоматический выключатель", en: "Circuit breaker", letter: "Q", chart: "cb", on: ["TAG1", "DESC1", "MFG", "CAT", "IN", "CURVE", "POLES", "ICU"] },
   MS: { ru: "Автомат защиты двигателя", en: "Motor protection breaker", letter: "Q", chart: "ms", on: ["TAG1", "DESC1", "MFG", "CAT", "IN", "IR", "POLES"] },

@@ -82,7 +82,6 @@ export function large(b) {
 // значок семейства для перечня аппаратуры
 export function icon(fam) {
   const g = WHOLE[fam] || POLE[fam] || POLE.BUS;
-  if (fam === "BUS") return `<svg viewBox="0 0 24 48" width="14" height="28"><g ${S} stroke-width="3"><path d="M0 24H24"/></g></svg>`;
   return `<svg viewBox="0 0 24 48" width="14" height="28"><g ${S} stroke-width="2">${g}</g></svg>`;
 }
 
@@ -108,6 +107,8 @@ export const UI = {
   largeView: I('<rect x="3" y="4" width="8" height="16" rx="1"/><rect x="13" y="4" width="8" height="16" rx="1"/>'),
   up: I('<path d="M12 19V5M6 11l6-6 6 6"/>'),
   down: I('<path d="M12 5v14M6 13l6 6 6-6"/>'),
+  fold: I('<path d="M7 4l5 5 5-5M7 20l5-5 5 5"/>'),
+  unfold: I('<path d="M7 9l5-5 5 5M7 15l5 5 5-5"/>'),
   chev: I('<path d="M6 9l6 6 6-6"/>'),
   share: I('<circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="5.5" r="2.5"/><circle cx="18" cy="18.5" r="2.5"/><path d="M8.2 10.8l7.6-4M8.2 13.2l7.6 4"/>'),
   install: I('<path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v3h16v-3"/>'),

@@ -37,20 +37,27 @@ export function createCalculator(ctx, el) {
   const tagOf = (b) => (b.of && p().blocks[b.of] ? p().blocks[b.of].attrs.TAG1 : b.attrs.TAG1) || "";
   const colX = (c) => NAME_W + c * COL_W;
 
+  // нажатие мимо блоков и клеток — выбор снимается
+  el.addEventListener("click", (e) => {
+    if (!p() || ctx.sel.type === "project") return;
+    if (e.target.closest(".cell, .block, .seg, .tie, .joint, .lname, .proj-row")) return;
+    ctx.select({ type: "project" });
+  });
+
   // ---------- геометрия ----------
   // пустые области вокруг схемы: ряд сверху, столбец справа, слой снизу — появляются с первым аппаратом
   const hasBlocks = (pr) => Object.values(pr.blocks).some((b) => !b.head);
   function layout(pr) {
     const rows = [];
     const margin = hasBlocks(pr);
-    let y = margin ? ROW.small + 6 : 0;
+    let y = margin ? ROW.small + 6 + HEAD_H : 0;
     pr.layers.forEach((l, li) => {
       const hgt = ROW[l.view] ?? ROW.small;
       const head = li ? HEAD_H : 0; // над верхним рядом слоя нет
       rows.push({ l, y, cy: y + head, hgt, bus: y + head / 2 });
       y += head + hgt + 6;
     });
-    return { rows, h: y, margin, bottom: y + HEAD_H, end: margin ? y + HEAD_H + ROW.small : y };
+    return { rows, h: y, margin, strip: y, bottom: y + HEAD_H, end: margin ? y + HEAD_H + ROW.small : y };
   }
 
   // где у блока вход и выход провода
@@ -140,6 +147,20 @@ export function createCalculator(ctx, el) {
           }
         }
       }
+      // швы точки: наведение — «×» разделить здесь или «&» собрать соседние участки
+      for (let c = 1; li && c < pr.cols; c++) {
+        if (l.ties.some((x) => x.at === c)) continue;
+        const i = l.segs.findIndex((s) => s.from === c);
+        const j = h("div", "joint", i > 0 ? "&" : "×");
+        j.style.left = colX(c) - 10 + "px";
+        j.style.top = r.y + "px";
+        j.onclick = () => {
+          if (i > 0) M.mergeSeg(pr, li, l.segs[i - 1].id);
+          else M.splitSeg(pr, li, c, false);
+          ctx.change();
+        };
+        grid.append(j);
+      }
       // секционные аппараты
       for (const tie of li ? l.ties : []) {
         const b = pr.blocks[tie.id];
@@ -214,8 +235,19 @@ export function createCalculator(ctx, el) {
       };
       edge("top", -1, 0);
       edge("bottom", pr.layers.length, geo.bottom);
+      // точка под последним рядом — видна сразу, становится настоящей, когда ниже ставят аппарат
+      const name = h("div", "lname pale", `${UI.smallView.replace(/width="24" height="24"/, 'width="14" height="14"')}<span>${esc(t("layer"))} ${pr.layers.length}</span>`);
+      name.style.top = geo.strip + "px";
+      name.style.height = HEAD_H + "px";
+      name.style.width = NAME_W - 8 + "px";
+      const bar = h("div", "seg direct", '<div class="bar"></div>');
+      bar.style.left = colX(0) + 4 + "px";
+      bar.style.top = geo.strip + "px";
+      bar.style.width = pr.cols * COL_W - 8 + "px";
+      bar.style.pointerEvents = "none";
+      grid.append(name, bar);
     }
-    el.append(projectHead(pr), grid);
+    el.append(foldRow(pr), projectHead(pr), grid);
   }
 
   function blockEl(b, view) {
@@ -376,6 +408,10 @@ export function createCalculator(ctx, el) {
         return ctx.change();
       }
       if ((b.head || b.tie) && HEADER_FAMILIES.includes(f)) return setHeader(b.id, f);
+      if (!b.head && !b.tie && isAcc === (fam(b).kind === "acc")) {
+        M.changeFamily(pr, b.id, f);
+        return ctx.change();
+      }
     }
     if (isAcc) return ctx.toast(t("accessories"));
     let li = 0, col = pr.cols;
@@ -816,13 +852,29 @@ export function createCalculator(ctx, el) {
     location.reload();
   }
 
-  // ---------- шапка проекта — строка как слой: значок вида слева, нажатие — свернуть/развернуть ----------
+  // ---------- над шапкой, на уровне строки поиска: свернуть все / развернуть все ----------
+  function foldRow(pr) {
+    const shut = pr.head !== "large" && pr.layers.every((l) => l.view === "collapsed");
+    const box = h("div", "fold-row");
+    const b = h("button", "lname", UI[shut ? "unfold" : "fold"].replace(/width="24" height="24"/, 'width="18" height="18"'));
+    b.title = t(shut ? "unfoldAll" : "foldAll");
+    b.onclick = () => {
+      pr.head = shut ? "large" : "collapsed";
+      for (const l of pr.layers) l.view = shut ? "small" : "collapsed";
+      ctx.change();
+    };
+    box.append(b);
+    return box;
+  }
+
+  // ---------- шапка проекта — строка как точка: значок вида и «Проект» слева, нажатие — свернуть/развернуть ----------
   // свёрнута — номер и название в строку; развёрнута — поля
   const INFO = ["customer", "customerAddr", "customerContact", "contractor", "contractorAddr", "contractorContact", "siteAddr"];
+  let fieldMenu = false;
   function projectHead(pr) {
     const open = pr.head === "large";
     const box = h("div", "proj-row");
-    const name = h("div", "lname", UI[open ? "largeView" : "collapsed"].replace(/width="24" height="24"/, 'width="14" height="14"'));
+    const name = h("div", "lname", `${UI[open ? "largeView" : "collapsed"].replace(/width="24" height="24"/, 'width="14" height="14"')}<span>${t("project")}</span>`);
     name.style.width = NAME_W - 8 + "px";
     name.title = t(open ? "large" : "collapsed");
     name.onclick = () => {
@@ -832,7 +884,7 @@ export function createCalculator(ctx, el) {
     const body = h("div", "proj-body");
     box.append(name, body);
     if (!open) {
-      body.innerHTML = `<div class="proj-line"><b>${esc(pr.number)}</b> ${esc(pr.name)}</div>`;
+      body.innerHTML = `<div class="proj-line">${esc(pr.number)} ${esc(pr.name)}</div>`;
       return box;
     }
     const grid = h("div", "proj-fields");
@@ -870,13 +922,22 @@ export function createCalculator(ctx, el) {
       });
     });
     body.append(grid);
-    const add = select([["", t("addField")], ...INFO.filter((k) => !pr.info.some((f) => f.k === k)).map((k) => [k, t(k)]), ["custom", t("customField")]], "", (k) => {
-      if (!k) return;
-      pr.info.push({ k, label: "", v: "" });
-      ctx.change();
-    });
-    add.classList.add("wide");
-    row(body, add);
+    // «Поле +» — под полями; нажатие — какие поля можно добавить
+    const add = h("button", "tbtn" + (fieldMenu ? " on" : ""), `<span>${t("field")}</span>${UI.plus}`);
+    add.onclick = () => {
+      fieldMenu = !fieldMenu;
+      render();
+    };
+    const r = row(body, add);
+    if (fieldMenu) {
+      for (const k of [...INFO.filter((k) => !pr.info.some((f) => f.k === k)), "custom"]) {
+        r.append(tbtn(null, t(k === "custom" ? "customField" : k), () => {
+          pr.info.push({ k, label: "", v: "" });
+          fieldMenu = false;
+          ctx.change();
+        }));
+      }
+    }
     return box;
   }
 

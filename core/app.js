@@ -355,9 +355,11 @@ function renderSide() {
   projectList($("side-body"));
 }
 
-// Delete — удалить выбранное (не при вводе текста)
+// Delete — удалить выбранное, Esc — снять выбор (не при вводе текста)
 addEventListener("keydown", (e) => {
-  if (e.key !== "Delete" || e.target.closest?.("input, select, textarea, [contenteditable]")) return;
+  if (e.target.closest?.("input, select, textarea, [contenteditable]")) return;
+  if (e.key === "Escape" && ctx.p && ctx.sel.type !== "project") ctx.select({ type: "project" });
+  if (e.key !== "Delete") return;
   calc.removeSelected();
 });
 
