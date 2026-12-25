@@ -742,10 +742,6 @@ body.no-side .fold-row {
   visibility: hidden;
 }
 
-.proj-body > .row {
-  padding-top: 6px;
-}
-
 .wires {
   position: absolute;
   left: 0;

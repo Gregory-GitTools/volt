@@ -870,7 +870,6 @@ export function createCalculator(ctx, el) {
   // ---------- шапка проекта — строка как точка: значок вида и «Проект» слева, нажатие — свернуть/развернуть ----------
   // свёрнута — номер и название в строку; развёрнута — поля
   const INFO = ["customer", "customerAddr", "customerContact", "contractor", "contractorAddr", "contractorContact", "siteAddr"];
-  let fieldMenu = false;
   function projectHead(pr) {
     const open = pr.head === "large";
     const box = h("div", "proj-row");
@@ -921,23 +920,16 @@ export function createCalculator(ctx, el) {
         ctx.change();
       });
     });
+    // «Поле +» — строка как остальные: подпись и список полей, которые можно добавить
+    const add = select([["", ""], ...INFO.filter((k) => !pr.info.some((f) => f.k === k)).map((k) => [k, t(k)]), ["custom", t("customField")]], "", (k) => {
+      if (!k) return;
+      pr.info.push({ k, label: "", v: "" });
+      ctx.change();
+    });
+    const x = h("button", "ibtn");
+    x.disabled = true;
+    grid.append(h("span", "muted", `${esc(t("field"))} +`), add, x);
     body.append(grid);
-    // «Поле +» — под полями; нажатие — какие поля можно добавить
-    const add = h("button", "tbtn" + (fieldMenu ? " on" : ""), `<span>${t("field")}</span>${UI.plus}`);
-    add.onclick = () => {
-      fieldMenu = !fieldMenu;
-      render();
-    };
-    const r = row(body, add);
-    if (fieldMenu) {
-      for (const k of [...INFO.filter((k) => !pr.info.some((f) => f.k === k)), "custom"]) {
-        r.append(tbtn(null, t(k === "custom" ? "customField" : k), () => {
-          pr.info.push({ k, label: "", v: "" });
-          fieldMenu = false;
-          ctx.change();
-        }));
-      }
-    }
     return box;
   }
 
