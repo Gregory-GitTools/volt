@@ -409,7 +409,7 @@ export function createCalculator(ctx, el) {
       }
       if ((b.head || b.tie) && HEADER_FAMILIES.includes(f)) return setHeader(b.id, f);
       if (!b.head && !b.tie && isAcc === (fam(b).kind === "acc")) {
-        M.changeFamily(pr, b.id, f);
+        M.replaceBlock(pr, b.id, f);
         return ctx.change();
       }
     }

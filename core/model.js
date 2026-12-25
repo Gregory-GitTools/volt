@@ -102,6 +102,22 @@ export function removeBlock(p, id) {
   delete p.blocks[id];
 }
 
+// поставить другой аппарат на место блока: свои параметры, обозначение — новое, если другая буква, аксессуары старого уходят;
+// остаются место, связи и назначение (DESC1)
+export function replaceBlock(p, id, fam) {
+  const b = p.blocks[id];
+  const f = FAMILIES[fam];
+  for (const o of Object.values(p.blocks)) if (o.owner === id) removeBlock(p, o.id);
+  const { DESC1: desc, TAG1: tag } = b.attrs;
+  const same = FAMILIES[b.fam].letter === f.letter;
+  b.fam = fam;
+  b.attrs = { ...(DEFAULTS[fam] || {}) };
+  b.attrs.TAG1 = same ? tag : nextTag(p, f.letter);
+  if (desc) b.attrs.DESC1 = desc;
+  b.on = [...f.on];
+  b.chart = !!f.chart;
+}
+
 // заменить семейство блока, сохранив место, обозначение и совпадающие атрибуты
 export function changeFamily(p, id, fam) {
   const b = p.blocks[id];
