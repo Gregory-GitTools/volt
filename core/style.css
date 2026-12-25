@@ -229,6 +229,16 @@ svg {
   color: var(--muted);
 }
 
+/* лупа и аппаратура — на подложке, чтобы отличались от кнопок барабана */
+.rail > .main > .btn {
+  background: var(--panel);
+  box-shadow: var(--shadow);
+}
+
+.rail > .main > .btn:hover {
+  background: var(--panel-hover);
+}
+
 /* подпись при наведении — как подписи барабана, без рамки */
 .tip {
   position: fixed;

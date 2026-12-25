@@ -135,6 +135,7 @@ const PARTS = [...PALETTE, ...ACCESSORIES];
 modesDrum.el.hidden = partsDrum.el.hidden = true; // первый показ — с подписями
 const searchBtn = document.createElement("span");
 const partsBtn = document.createElement("span");
+searchBtn.className = partsBtn.className = "main";
 $("rail").append(searchBtn, modesDrum.el, partsBtn, partsDrum.el);
 
 // высота барабана: все кнопки без повторов, если хватает места; иначе — сколько влезет, по кругу
