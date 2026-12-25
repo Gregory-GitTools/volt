@@ -231,6 +231,7 @@ svg {
 
 /* лупа и аппаратура — на подложке, чтобы отличались от кнопок барабана */
 .rail > .main > .btn {
+  border-radius: var(--radius);
   background: var(--panel);
   box-shadow: var(--shadow);
 }
@@ -239,7 +240,11 @@ svg {
   background: var(--panel-hover);
 }
 
-/* подпись при наведении — как подписи барабана, без рамки */
+/* подпись при наведении — как подписи барабана, без рамки; у кнопок справа — слева от кнопки */
+.tip.side-left {
+  font-size: 14px;
+}
+
 .tip {
   position: fixed;
   z-index: 100;
@@ -257,14 +262,17 @@ svg {
   opacity: 1;
 }
 
-/* строка поиска — слева от лупы */
+/* строка поиска — от кнопки «свернуть все» до лупы: начало совпадает с первым столбцом схемы */
 .search {
   position: fixed;
   top: var(--gap);
+  left: calc(var(--side) + 16px + var(--name-w, 84px));
   right: calc(2 * var(--gap) + var(--button));
   z-index: 31; /* список поиска поверх подписей барабана */
-  width: 420px;
-  max-width: calc(100vw - 3 * var(--gap) - var(--button));
+}
+
+body.no-side .search {
+  left: calc(16px + var(--name-w, 84px));
 }
 
 .search[hidden] {
@@ -1135,5 +1143,10 @@ body.no-side .fold-row {
   .proj-row,
   .fold-row {
     margin-left: 8px;
+  }
+
+  .search,
+  body.no-side .search {
+    left: calc(8px + var(--name-w, 84px));
   }
 }

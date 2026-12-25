@@ -423,8 +423,15 @@ addEventListener("pointerover", (e) => {
     if (!el.isConnected || !el.matches(":hover")) return;
     tip.textContent = el.dataset.tip;
     const r = el.getBoundingClientRect();
-    tip.style.left = Math.min(r.left, innerWidth - tip.offsetWidth - 8) + "px";
-    tip.style.top = (r.bottom + 30 > innerHeight ? r.top - 26 : r.bottom + 4) + "px";
+    const left = !!el.closest(".rail");
+    tip.classList.toggle("side-left", left);
+    if (left) {
+      tip.style.left = r.left - 10 - tip.offsetWidth + "px";
+      tip.style.top = r.top + (r.height - tip.offsetHeight) / 2 + "px";
+    } else {
+      tip.style.left = Math.min(r.left, innerWidth - tip.offsetWidth - 8) + "px";
+      tip.style.top = (r.bottom + 30 > innerHeight ? r.top - 26 : r.bottom + 4) + "px";
+    }
     tip.classList.add("on");
   }, 500);
 });
