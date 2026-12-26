@@ -16,7 +16,9 @@ const WX = 40; // ось провода внутри столбца
 const LK = 0.75; // масштаб крупных символов
 const SMALL_TOP = 16;
 const VIEWS = ["collapsed", "small", "large"];
-const VIEW_ICON = { collapsed: "collapsed", small: "smallView", large: "largeView" };
+const VIEW_ICON = { collapsed: "collapsed", small: "lineView", large: "principalView" };
+const VIEW_NAME = { collapsed: "viewCollapsed", small: "viewLine", large: "viewPrincipal" };
+const mini = (k) => UI[k].replace(/width="24" height="24"/, 'width="14" height="14"');
 const LARGE_TOP = 6;
 
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -116,8 +118,10 @@ export function createCalculator(ctx, el) {
       name.style.top = r.y + "px";
       name.style.height = HEAD_H + "px";
       name.style.width = NAME_W - 8 + "px";
-      name.innerHTML = `${UI[VIEW_ICON[l.view] || "smallView"].replace(/width="24" height="24"/, 'width="14" height="14"')}<span>${esc(M.layerName(pr, l, t("layer")))}</span>`;
-      name.title = t(l.view === "large" ? "large" : l.view === "collapsed" ? "collapsed" : "small");
+      // при наведении поверх значка проступает мираж следующего вида
+      const view = VIEWS.includes(l.view) ? l.view : "small", next = VIEWS[(VIEWS.indexOf(view) + 1) % VIEWS.length];
+      name.innerHTML = `<span class="vi">${mini(VIEW_ICON[view])}${mini(VIEW_ICON[next]).replace("<svg ", '<svg class="mirage" ')}</span><span>${esc(M.layerName(pr, l, t("layer")))}</span>`;
+      name.title = t(VIEW_NAME[view]);
       if (!li) name.style.top = r.cy + "px";
       // нажатие по слою — вид по кругу: свёрнут → мелко → крупно
       name.onclick = () => {
@@ -238,7 +242,7 @@ export function createCalculator(ctx, el) {
       edge("top", -1, 0);
       edge("bottom", pr.layers.length, geo.bottom);
       // точка под последним рядом — видна сразу, становится настоящей, когда ниже ставят аппарат
-      const name = h("div", "lname pale", `${UI.smallView.replace(/width="24" height="24"/, 'width="14" height="14"')}<span>${esc(t("layer"))} ${pr.layers.length}</span>`);
+      const name = h("div", "lname pale", `${mini("lineView")}<span>${esc(t("layer"))} ${pr.layers.length}</span>`);
       name.style.top = geo.strip + "px";
       name.style.height = HEAD_H + "px";
       name.style.width = NAME_W - 8 + "px";
@@ -779,7 +783,7 @@ export function createCalculator(ctx, el) {
     const pr = p();
     const li = pr.layers.indexOf(l);
     const lang = getLang();
-    title.innerHTML = `${UI[VIEW_ICON[l.view] || "smallView"]}<span>${esc(M.layerName(pr, l, t("layer")))}</span>`;
+    title.innerHTML = `${UI[VIEW_ICON[l.view] || "lineView"]}<span>${esc(M.layerName(pr, l, t("layer")))}</span>`;
     renameTitle(title, M.layerName(pr, l, t("layer")), (v) => {
       // пусто или как по умолчанию — снова порядковый номер
       l.name = v === M.layerName(pr, { ...l, name: "" }, t("layer")) ? "" : v;

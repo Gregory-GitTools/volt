@@ -121,7 +121,9 @@ export const UI = {
   plus: I('<path d="M12 5v14M5 12h14"/>'),
   trash: I('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>'),
   collapsed: I('<path d="M4 12h16"/>'),
-  smallView: I('<path d="M6 4v16M12 4v16M18 4v16"/><rect x="4.5" y="9" width="3" height="4"/><rect x="10.5" y="9" width="3" height="4"/><rect x="16.5" y="9" width="3" height="4"/>'),
+  // виды точки: линейная — один выключатель, принципиальная — три параллельно
+  lineView: I('<path d="M12 3v5"/><path d="M12 21v-6l-4.5-6"/>'),
+  principalView: I('<path d="M5 3v5M12 3v5M19 3v5"/><path d="M5 21v-6l-3-5.5M12 21v-6l-3-5.5M19 21v-6l-3-5.5"/>'),
   largeView: I('<rect x="3" y="4" width="8" height="16" rx="1"/><rect x="13" y="4" width="8" height="16" rx="1"/>'),
   up: I('<path d="M12 19V5M6 11l6-6 6 6"/>'),
   down: I('<path d="M12 5v14M6 13l6 6 6-6"/>'),
