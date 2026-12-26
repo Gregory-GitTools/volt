@@ -118,9 +118,8 @@ export function createCalculator(ctx, el) {
       name.style.top = r.y + "px";
       name.style.height = HEAD_H + "px";
       name.style.width = NAME_W - 8 + "px";
-      // при наведении поверх значка проступает мираж следующего вида
-      const view = VIEWS.includes(l.view) ? l.view : "small", next = VIEWS[(VIEWS.indexOf(view) + 1) % VIEWS.length];
-      name.innerHTML = `<span class="vi">${mini(VIEW_ICON[view])}${mini(VIEW_ICON[next]).replace("<svg ", '<svg class="mirage" ')}</span><span>${esc(M.layerName(pr, l, t("layer")))}</span>`;
+      const view = VIEWS.includes(l.view) ? l.view : "small";
+      name.innerHTML = `${mini(VIEW_ICON[view])}<span>${esc(M.layerName(pr, l, t("layer")))}</span>`;
       name.title = t(VIEW_NAME[view]);
       if (!li) name.style.top = r.cy + "px";
       // нажатие по слою — вид по кругу: свёрнут → мелко → крупно

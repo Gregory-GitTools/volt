@@ -877,29 +877,6 @@ body.no-side .fold-row {
   overflow: visible;
 }
 
-/* значок вида точки; при наведении — мираж следующего вида поверх */
-.lname > .vi {
-  display: grid;
-  flex: none;
-}
-
-.lname > .vi > svg {
-  grid-area: 1 / 1;
-  transition: opacity 0.35s cubic-bezier(0.22, 0.61, 0.36, 1);
-}
-
-.lname > .vi > .mirage {
-  opacity: 0;
-}
-
-.lname:hover > .vi > svg {
-  opacity: 0.3;
-}
-
-.lname:hover > .vi > .mirage {
-  opacity: 0.85;
-}
-
 .lname {
   position: absolute;
   left: 0;
