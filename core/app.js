@@ -153,10 +153,10 @@ document.body.append(subDrum.el);
 let subItems = [], subOwner = null;
 
 // ---------- движение: с оттяжкой и инерцией, появление и угасание нелинейные ----------
-const SPRING = "cubic-bezier(.34, 1.56, .64, 1)"; // с перелётом и возвратом
+const EASE_OUT = "cubic-bezier(.16, 1, .3, 1)"; // быстро трогается, плавно замедляется к остановке
 const EASE_IN = "cubic-bezier(.6, 0, .8, .3)"; // медленно трогается, быстро уходит
 const showDrum = (el) => {
-  el.animate([{ opacity: 0, transform: "translateX(34px) scale(.94)" }, { opacity: 1, transform: "none" }], { duration: 520, easing: SPRING });
+  el.animate([{ opacity: 0, transform: "translateX(34px) scale(.94)" }, { opacity: 1, transform: "none" }], { duration: 520, easing: EASE_OUT });
   followThreads(560);
 };
 const hideDrum = (el, done) => {
@@ -339,7 +339,7 @@ function slide(change) {
   change();
   [modeBtn, partsBtn].forEach((m, i) => {
     const dy = before[i] - m.getBoundingClientRect().top;
-    if (Math.abs(dy) > 1) m.animate([{ transform: `translateY(${dy}px)` }, { transform: "none" }], { duration: 620, easing: SPRING });
+    if (Math.abs(dy) > 1) m.animate([{ transform: `translateY(${dy}px)` }, { transform: "none" }], { duration: 620, easing: EASE_OUT });
   });
   followThreads(660);
 }
