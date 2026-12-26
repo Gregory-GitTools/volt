@@ -57,8 +57,9 @@ export function createCalculator(ctx, el) {
     const margin = hasBlocks(pr);
     let y = margin ? edgeH(pr) + 6 + HEAD_H : 0;
     pr.layers.forEach((l, li) => {
-      const hgt = ROW[l.view] ?? ROW.small;
       const head = li ? HEAD_H : 0; // над верхним рядом слоя нет
+      // свёрнутый верхний ряд — высотой со своё имя, иначе оно ложится на имя точки ниже
+      const hgt = !li && l.view === "collapsed" ? HEAD_H : ROW[l.view] ?? ROW.small;
       rows.push({ l, y, cy: y + head, hgt, bus: y + head / 2 });
       y += head + hgt + 6;
     });
@@ -119,7 +120,7 @@ export function createCalculator(ctx, el) {
       name.style.height = HEAD_H + "px";
       name.style.width = NAME_W - 8 + "px";
       const view = VIEWS.includes(l.view) ? l.view : "small";
-      name.innerHTML = `${mini(VIEW_ICON[view])}<span>${esc(M.layerName(pr, l, t("layer")))}</span>`;
+      name.innerHTML = `${mini(VIEW_ICON[view])}<span>${esc(M.layerName(pr, l, t("layer")) || t("inputs"))}</span>`; // у верхнего ряда своё имя, без него свёрнутый значок висит сам по себе
       name.title = t(VIEW_NAME[view]);
       if (!li) name.style.top = r.cy + "px";
       // нажатие по слою — вид по кругу: свёрнут → мелко → крупно
