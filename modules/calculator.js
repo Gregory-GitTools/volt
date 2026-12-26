@@ -17,7 +17,6 @@ const LK = 0.75; // масштаб крупных символов
 const SMALL_TOP = 16;
 const VIEWS = ["collapsed", "small", "large"];
 const VIEW_ICON = { collapsed: "collapsed", small: "lineView", large: "principalView" };
-const VIEW_NAME = { collapsed: "viewCollapsed", small: "viewLine", large: "viewPrincipal" };
 const mini = (k) => UI[k].replace(/width="24" height="24"/, 'width="14" height="14"');
 const LARGE_TOP = 6;
 
@@ -121,7 +120,6 @@ export function createCalculator(ctx, el) {
       name.style.width = NAME_W - 8 + "px";
       const view = VIEWS.includes(l.view) ? l.view : "small";
       name.innerHTML = `${mini(VIEW_ICON[view])}<span>${esc(M.layerName(pr, l, t("layer")) || t("inputs"))}</span>`; // у верхнего ряда своё имя, без него свёрнутый значок висит сам по себе
-      name.title = t(VIEW_NAME[view]);
       if (!li) name.style.top = r.cy + "px";
       // нажатие по слою — вид по кругу: свёрнут → мелко → крупно
       name.onclick = () => {
@@ -903,7 +901,6 @@ export function createCalculator(ctx, el) {
     const box = h("div", "proj-row");
     const name = h("div", "lname", `${UI[open ? "largeView" : "collapsed"].replace(/width="24" height="24"/, 'width="14" height="14"')}<span>${t("project")}</span>`);
     name.style.width = NAME_W - 8 + "px";
-    name.title = t(open ? "large" : "collapsed");
     name.onclick = () => {
       pr.head = open ? "collapsed" : "large";
       ctx.change();
