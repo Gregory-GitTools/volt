@@ -49,6 +49,18 @@ export function removeLayer(p, index) {
   p.layers.splice(index, 1);
 }
 
+// крайний ряд опустел — убрать его: сверху источником становится следующая точка, снизу — предыдущая;
+// заголовок, который при этом пропадает, должен быть пустым — аппараты в нём молча не теряем
+const rowEmpty = (p, l) => !Object.values(p.blocks).some((b) => b.layer === l.id && !b.head);
+const plainHead = (p, l) => !l.ties.length && l.segs.every((s) => p.blocks[s.id]?.fam === "BUS" && p.blocks[s.id].conn === "direct");
+export function trimEdges(p) {
+  while (p.layers.length > 1 && rowEmpty(p, p.layers[0]) && plainHead(p, p.layers[1])) {
+    const l = p.layers.shift();
+    for (const b of Object.values(p.blocks)) if (b.layer === l.id) removeBlock(p, b.id);
+  }
+  while (p.layers.length > 1 && rowEmpty(p, p.layers.at(-1)) && plainHead(p, p.layers.at(-1))) removeLayer(p, p.layers.length - 1);
+}
+
 export const cellBlock = (p, li, col) => {
   const id = p.layers[li]?.id;
   return Object.values(p.blocks).find((b) => b.layer === id && b.col === col && !b.head);

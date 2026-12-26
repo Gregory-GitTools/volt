@@ -364,6 +364,7 @@ export function createCalculator(ctx, el) {
       const b = pr.blocks[payload.id];
       if (b.layer === pr.layers[li].id && b.col === col) return;
       M.moveBlock(pr, payload.id, li, col);
+      M.trimEdges(pr);
       ctx.sel = { type: "block", id: payload.id };
     } else {
       const b = M.addBlock(pr, payload.fam, li, col);
@@ -470,10 +471,13 @@ export function createCalculator(ctx, el) {
         b.on = [];
         M.changeFamily(pr, b.id, "BUS");
         b.conn = "direct";
+        M.trimEdges(pr);
+        if (!pr.blocks[b.id]) ctx.sel = { type: "project" };
       } else {
         const owner = b.owner;
         if (b.tie) for (const l of pr.layers) l.ties = l.ties.filter((x) => x.id !== b.id);
         M.removeBlock(pr, b.id);
+        M.trimEdges(pr);
         ctx.sel = owner ? { type: "block", id: owner } : { type: "project" };
       }
       return ctx.change();
