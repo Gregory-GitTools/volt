@@ -636,11 +636,12 @@ if (!store.list().length) store.demo();
 restoreSession();
 renderPanel();
 
-// подписи при наведении — свои, без рамки браузера: title переносится в data-tip
+// подписи при наведении — свои, без рамки браузера: title переносится в data-tip;
+// бледная, справа от элемента, видна 1 с, появляется и гаснет плавно
 const tip = document.createElement("div");
 tip.className = "tip";
 document.body.append(tip);
-let tipTimer = 0;
+let tipTimer = 0, tipOff = 0;
 addEventListener("pointerover", (e) => {
   if (e.pointerType !== "mouse") return;
   const el = e.target.closest?.("[title], [data-tip]");
@@ -654,13 +655,17 @@ addEventListener("pointerover", (e) => {
     if (!el.isConnected || !el.matches(":hover")) return;
     tip.textContent = el.dataset.tip;
     const r = el.getBoundingClientRect();
-    tip.style.left = Math.min(r.left, innerWidth - tip.offsetWidth - 8) + "px";
-    tip.style.top = (r.bottom + 30 > innerHeight ? r.top - 26 : r.bottom + 4) + "px";
+    const right = r.right + 8 + tip.offsetWidth < innerWidth - 8;
+    tip.style.left = (right ? r.right + 8 : r.left - 8 - tip.offsetWidth) + "px";
+    tip.style.top = r.top + r.height / 2 - tip.offsetHeight / 2 + "px";
     tip.classList.add("on");
+    clearTimeout(tipOff);
+    tipOff = setTimeout(() => tip.classList.remove("on"), LABELS_MS);
   }, 500);
 });
 const hideTip = () => {
   clearTimeout(tipTimer);
+  clearTimeout(tipOff);
   tip.classList.remove("on");
 };
 addEventListener("pointerout", (e) => e.target.closest?.("[data-tip]") && hideTip());

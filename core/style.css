@@ -325,18 +325,19 @@ svg {
 .tip {
   position: fixed;
   z-index: 100;
-  color: var(--text);
-  font-size: 13px;
+  color: var(--muted);
+  font-size: 12px;
   font-weight: 600;
   text-shadow: 0 0 2px var(--panel), 0 0 2px var(--panel), 0 0 3px var(--panel);
   white-space: nowrap;
   pointer-events: none;
   opacity: 0;
-  transition: opacity 0.2s;
+  transition: opacity 0.6s cubic-bezier(0.6, 0, 0.8, 0.3); /* гаснет: медленно трогается, быстро уходит */
 }
 
 .tip.on {
-  opacity: 1;
+  opacity: 0.85;
+  transition: opacity 0.45s cubic-bezier(0.16, 1, 0.3, 1); /* нарастает быстро, дотягивает плавно */
 }
 
 /* строка поиска — от кнопки «свернуть все» до лупы: начало совпадает с первым столбцом схемы */
