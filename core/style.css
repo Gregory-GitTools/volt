@@ -17,7 +17,7 @@
   --button: 40px;
   --gap: 10px;
   --side: 320px;
-  --name-w: 130px; /* колонка имён точек — NAME_W в calculator.js */
+  --name-w: 104px; /* колонка имён точек — NAME_W в calculator.js */
   --shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
   --pale: 0.4;
 }
@@ -350,9 +350,10 @@ svg {
   z-index: 31; /* список поиска поверх подписей барабана */
 }
 
+/* панель закрыта — слева стрелка, кнопка «свернуть» и строка поиска сдвигаются на её ширину */
 body.no-side .search {
-  left: calc(16px + var(--name-w));
-  max-width: calc(100vw - 16px - var(--name-w) - 3 * var(--gap) - var(--button));
+  left: calc(16px + var(--name-w) + 44px);
+  max-width: calc(100vw - 16px - var(--name-w) - 44px - 3 * var(--gap) - var(--button));
 }
 
 .search[hidden] {
@@ -816,8 +817,9 @@ body.no-side .work {
   background: var(--panel-hover);
 }
 
-/* панель закрыта — слева вверху стрелка, кнопка уходит к правому краю колонки */
+/* панель закрыта — слева вверху стрелка, кнопка встаёт за ней */
 body.no-side .fold-row {
+  width: calc(var(--name-w) - 8px + 44px);
   padding-left: 44px;
 }
 
@@ -1242,8 +1244,11 @@ body.no-side .fold-row {
 
   .grid,
   .proj-row,
-  .fold-row {
+  .fold-row,
+  body.no-side .fold-row {
+    width: calc(var(--name-w) - 8px);
     margin-left: 8px;
+    padding-left: 0; /* стрелка на телефоне внизу */
   }
 
   .search,
