@@ -1,9 +1,10 @@
 // Барабан — как в Atlas: кнопки по дуге, в центре промежутки больше, к краям меньше, кнопки темнеют и уходят за край.
 // Крутится колёсиком мыши или пальцем, по кругу; после прокрутки встаёт ближайшей кнопкой в центр.
+// Меньше четырёх кнопок — не крутится, все кнопки видны.
 // Подписи слева от кнопок: видны при открытии, пока крутят и пока по барабану водят мышью; через 1 с покоя гаснут.
 // onDragOut(i, e) — кнопку потянули влево из барабана (перечень аппаратуры: поставить блок на поле).
 // onLayout() — кнопки сдвинулись (нарисовать нити к ним).
-const GAP = 50, DETENT = 0.7, BTN = 40;
+const GAP = 50, DETENT = 0.7, BTN = 40, SPIN_FROM = 4;
 export const LABELS_MS = 1000;
 
 export function createDrum({ onDragOut = null, onLayout = null } = {}) {
@@ -12,6 +13,7 @@ export function createDrum({ onDragOut = null, onLayout = null } = {}) {
   let cells = [];
   let raw = 0, target = 0, frame = 0, onArrive = null;
   const n = () => cells.length;
+  const still = () => n() < SPIN_FROM;
 
   // ---------- подписи ----------
   let labelTimer = 0, moving = false;
@@ -50,7 +52,7 @@ export function createDrum({ onDragOut = null, onLayout = null } = {}) {
     const { radius, step } = geom();
     const off = shownAt(raw);
     cells.forEach((cell, i) => {
-      const a = wrap(i - off) * step;
+      const a = (still() ? i - (n() - 1) / 2 : wrap(i - off)) * step;
       if (Math.abs(a) >= Math.PI / 2) {
         cell.hidden = true;
         return;
@@ -97,6 +99,7 @@ export function createDrum({ onDragOut = null, onLayout = null } = {}) {
   el.addEventListener("wheel", (e) => {
     e.preventDefault();
     talk();
+    if (still()) return;
     target += e.deltaY / (e.deltaMode === 1 ? 3 : 100);
     onArrive = null;
     animate();
@@ -126,7 +129,7 @@ export function createDrum({ onDragOut = null, onLayout = null } = {}) {
         onDragOut(i, e);
         return;
       }
-      if (Math.abs(dy) < 6) return;
+      if (Math.abs(dy) < 6 || still()) return;
       drag.moved = true;
       el.setPointerCapture(e.pointerId);
       onArrive = null;
@@ -161,7 +164,7 @@ export function createDrum({ onDragOut = null, onLayout = null } = {}) {
     }
     // нажали не центральную — докрутить её в центр, действие — сразу
     const i = cells.indexOf(e.target.closest(".drum-cell"));
-    if (i >= 0 && i !== centerIndex()) spinTo(i);
+    if (i >= 0 && !still() && i !== centerIndex()) spinTo(i);
   }, true);
 
   return {

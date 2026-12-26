@@ -108,7 +108,6 @@ const modeReady = (m) => m.ready && (!phone.matches || m.phone);
 function btn(svg, title, on, onClick, opts = {}) {
   const b = document.createElement("button");
   b.className = "btn" + (on ? " on" : "") + (opts.pale ? " pale" : "") + (opts.cls ? " " + opts.cls : "");
-  if (!opts.label) b.title = title; // со своей подписью слева — без всплывающей
   b.innerHTML = svg;
   if (opts.tone) b.style.setProperty("--tone", opts.tone);
   if (opts.label) {
@@ -121,7 +120,6 @@ function btn(svg, title, on, onClick, opts = {}) {
   if (on && opts.off) {
     const x = document.createElement("span");
     x.className = "x";
-    x.title = t("off");
     x.onclick = (e) => {
       e.stopPropagation();
       opts.off();
@@ -502,7 +500,6 @@ function renderPanel() {
   $("panel").hidden = !panel;
   if (!panel) return;
   $("panel-close").innerHTML = UI.close;
-  $("panel-close").title = t("close");
   $("panel-close").onclick = () => togglePanel(panel);
   $("panel-title").innerHTML = `${UI[panel]}<span>${t(panel)}</span>`;
   const body = $("panel-body");
@@ -584,8 +581,6 @@ $("side-show").onclick = () => showSide(true);
 
 function renderSide() {
   applySide();
-  $("side-hide").title = t("hidePanel");
-  $("side-show").title = t("showPanel");
   if (ctx.p) return calc.side($("side-title"), $("side-body"), $("side-tools"));
   $("side-title").innerHTML = `${UI.file}<span>${t("projects")}</span>`;
   $("side-tools").innerHTML = "";

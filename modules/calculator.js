@@ -511,7 +511,6 @@ export function createCalculator(ctx, el) {
     const del = sel.type === "block" ? t("removeBlock") : sel.type === "layer" ? t("removeLayer") : sel.type === "project" ? t("delete") : "";
     if (del) {
       const b = h("button", "ibtn", UI.trash);
-      b.title = del;
       b.onclick = () => (sel.type === "project" ? deleteProject() : removeSelected());
       tools.append(b);
     }
