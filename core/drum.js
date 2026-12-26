@@ -1,10 +1,10 @@
 // Барабан — как в Atlas: кнопки по дуге, в центре промежутки больше, к краям меньше, кнопки темнеют и уходят за край.
 // Крутится колёсиком мыши или пальцем, по кругу; после прокрутки встаёт ближайшей кнопкой в центр.
-// Подписи слева от кнопок: видны при открытии, пока крутят и пока над барабаном мышь; через 5 с после остановки гаснут.
+// Подписи слева от кнопок: видны при открытии, пока крутят и пока по барабану водят мышью; через 1 с покоя гаснут.
 // onDragOut(i, e) — кнопку потянули влево из барабана (перечень аппаратуры: поставить блок на поле).
 // onLayout() — кнопки сдвинулись (нарисовать нити к ним).
 const GAP = 50, DETENT = 0.7, BTN = 40;
-export const LABELS_MS = 5000;
+export const LABELS_MS = 1000;
 
 export function createDrum({ onDragOut = null, onLayout = null } = {}) {
   const el = document.createElement("div");
@@ -14,24 +14,19 @@ export function createDrum({ onDragOut = null, onLayout = null } = {}) {
   const n = () => cells.length;
 
   // ---------- подписи ----------
-  let labelTimer = 0, hover = false, moving = false;
+  let labelTimer = 0, moving = false;
   const talk = () => {
     clearTimeout(labelTimer);
     el.classList.add("talk");
   };
   const quiet = () => {
     clearTimeout(labelTimer);
-    if (hover || moving) return;
+    if (moving) return;
     labelTimer = setTimeout(() => el.classList.remove("talk"), LABELS_MS);
   };
-  el.addEventListener("pointerenter", (e) => {
+  el.addEventListener("pointermove", (e) => {
     if (e.pointerType !== "mouse") return;
-    hover = true;
     talk();
-  });
-  el.addEventListener("pointerleave", (e) => {
-    if (e.pointerType !== "mouse") return;
-    hover = false;
     quiet();
   });
 
@@ -189,7 +184,7 @@ export function createDrum({ onDragOut = null, onLayout = null } = {}) {
       return 2 * Math.min(GAP / Math.sin(step), 400) + BTN + 8;
     },
     layout,
-    // только что открыт — подписи видны, через 5 с гаснут
+    // только что открыт — подписи видны, через 1 с покоя гаснут
     intro() {
       talk();
       quiet();

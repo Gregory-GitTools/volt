@@ -1,4 +1,4 @@
-// Оболочка: кнопки справа вверху (лупа → строка поиска проекта и барабан режимов, аппаратура → барабан аппаратов),
+// Оболочка: кнопки справа вверху (лупа → строка поиска проекта, режим → барабан режимов, аппаратура → барабан аппаратов),
 // окно справа (настройки), левая панель, рабочее поле со схемой и графиком.
 import { t, getLang, setLang, LANGS, READY } from "./i18n.js";
 import { UI, icon } from "./symbols.js";
@@ -24,8 +24,10 @@ const MODES = [
   { key: "settings", ready: true, phone: true, tone: "#546e7a" },
 ];
 
-let searchOpen = false; // лупа: строка поиска и барабан режимов
+let searchOpen = false; // лупа: строка поиска
+let modesOpen = false; // барабан режимов
 let partsOpen = false; // барабан аппаратуры
+let mode = "calc"; // последний выбранный режим — значок его кнопки
 let panel = null; // "settings"
 let saveTimer = 0;
 
@@ -130,7 +132,11 @@ function btn(svg, title, on, onClick, opts = {}) {
 }
 
 const modesDrum = createDrum({ onLayout: () => drawThreads() });
-const partsDrum = createDrum({ onLayout: () => drawThreads(), onDragOut: (i, e) => typeof PARTS[i] === "string" && calc.startDrag({ kind: "new", fam: PARTS[i] }, e) });
+const partsDrum = createDrum({ onLayout: () => drawThreads(), onDragOut: (i, e) => {
+  if (typeof PARTS[i] !== "string") return;
+  dragOut();
+  calc.startDrag({ kind: "new", fam: PARTS[i] }, e);
+} });
 // перечень: сначала группы, потом аппараты не из групп, потом аксессуары
 const PARTS = [...GROUPS, ...PALETTE.filter((f) => !GROUPS.some((g) => g.items.includes(f))), ...ACCESSORIES];
 partsDrum.el.addEventListener("wheel", () => closeSub());
@@ -138,57 +144,103 @@ partsDrum.el.addEventListener("wheel", () => closeSub());
 // ---------- барабан группы: левее на шаг значка, нити — от кнопки группы ----------
 const SUB_STEP = 50;
 const subDrum = createDrum({ onLayout: () => drawThreads(), onDragOut: (i, e) => {
-  const f = subItems[i];
-  closeSub();
-  calc.startDrag({ kind: "new", fam: f }, e);
+  dragOut();
+  calc.startDrag({ kind: "new", fam: subItems[i] }, e);
 } });
 subDrum.el.classList.add("sub");
 subDrum.el.hidden = true;
 document.body.append(subDrum.el);
 let subItems = [], subOwner = null;
 
-// ---------- 5 с без движения над барабанами — схлопываются все открытые по очереди: группа, аппаратура, режимы ----------
-const FOLD_STEP = 280; // пауза между барабанами
-let foldTimer = 0, overRail = false;
-function idleSub() {
-  clearTimeout(foldTimer);
-  if (!overRail) foldTimer = setTimeout(foldAll, LABELS_MS);
+// ---------- движение: с оттяжкой и инерцией, появление и угасание нелинейные ----------
+const SPRING = "cubic-bezier(.34, 1.56, .64, 1)"; // с перелётом и возвратом
+const EASE_IN = "cubic-bezier(.6, 0, .8, .3)"; // медленно трогается, быстро уходит
+const showDrum = (el) => {
+  el.animate([{ opacity: 0, transform: "translateX(34px) scale(.94)" }, { opacity: 1, transform: "none" }], { duration: 520, easing: SPRING });
+  followThreads(560);
+};
+const hideDrum = (el, done) => {
+  const a = el.animate([{ opacity: 1, transform: "none" }, { opacity: 0, transform: "translateX(34px) scale(.94)" }], { duration: 340, easing: EASE_IN, fill: "forwards" });
+  followThreads(360);
+  setTimeout(() => {
+    done();
+    a.cancel();
+  }, 340);
+};
+// нити перерисовываются каждый кадр, пока что-то едет
+let threadsUntil = 0;
+function followThreads(ms) {
+  const busy = threadsUntil > performance.now();
+  threadsUntil = Math.max(threadsUntil, performance.now() + ms);
+  if (busy) return;
+  const loop = () => {
+    drawThreads();
+    if (performance.now() < threadsUntil) requestAnimationFrame(loop);
+  };
+  requestAnimationFrame(loop);
 }
-function foldAll() {
-  const steps = [];
-  if (subOwner) steps.push([subDrum.el, closeSub]);
-  if (partsOpen) steps.push([partsDrum.el, () => {
+
+// ---------- сворачивание: 5 с покоя; после выбора — через 1 с (успеть отменить или выбрать другое);
+// барабаны по очереди, материнский — ещё через 1 с, чтобы успеть его подхватить ----------
+const FOLD_MS = 5000, PICK_MS = 1000, CATCH_MS = 1000, CANCEL_STEP = 220;
+let foldTimer = 0, steps = [], picking = false;
+const anyOpen = () => modesOpen || partsOpen;
+function stopFold() {
+  clearTimeout(foldTimer);
+  steps.forEach(clearTimeout);
+  steps = [];
+}
+function idle(ms = FOLD_MS) {
+  stopFold();
+  if (anyOpen()) foldTimer = setTimeout(foldAll, ms);
+}
+// выбрана функция барабана
+function pick() {
+  picking = true;
+  idle(PICK_MS);
+}
+// кнопку вытянули на поле — поле снова живое, барабаны уходят как после выбора
+function dragOut() {
+  veil.classList.remove("on");
+  pick();
+}
+function foldAll(gap = CATCH_MS) {
+  stopFold();
+  picking = false;
+  const queue = [];
+  if (subOwner) queue.push(() => hideDrum(subDrum.el, closeSub));
+  if (partsOpen) queue.push(() => {
     partsOpen = false;
     renderRail();
-  }]);
-  // пока в строке поиска курсор — поиск не закрываем
-  if (searchOpen && !$("search").contains(document.activeElement)) steps.push([modesDrum.el, () => {
-    searchOpen = false;
+  });
+  if (modesOpen) queue.push(() => {
+    modesOpen = false;
     renderRail();
-    renderSearch();
-  }]);
-  steps.forEach(([el, close], i) => setTimeout(() => {
-    if (overRail) return;
-    el.classList.add("folding");
-    drawThreads();
-    setTimeout(() => {
-      el.classList.remove("folding");
-      if (!overRail) close();
-    }, FOLD_STEP - 60);
-  }, i * FOLD_STEP));
+  });
+  steps = queue.map((fold, i) => setTimeout(fold, i * gap));
 }
 for (const el of [$("rail"), subDrum.el]) {
-  el.addEventListener("pointerenter", (e) => {
+  el.addEventListener("pointermove", (e) => {
     if (e.pointerType !== "mouse") return;
-    overRail = true;
-    clearTimeout(foldTimer);
+    if (steps.length) return idle(); // подхватили материнский барабан
+    if (!picking) idle();
   });
-  el.addEventListener("pointerleave", () => {
-    overRail = false;
-    idleSub();
+  el.addEventListener("pointerdown", () => {
+    picking = false;
+    idle();
   });
-  el.addEventListener("pointerdown", idleSub);
+  el.addEventListener("wheel", () => {
+    picking = false;
+    idle();
+  }, { passive: true });
 }
+
+// пока крутят барабаны, окно проекта не активно; нажатие по нему — отмена
+const veil = document.createElement("div");
+veil.className = "veil";
+document.body.append(veil);
+veil.addEventListener("pointerdown", () => foldAll(CANCEL_STEP));
+
 function openSub(g, owner) {
   if (subOwner === owner) return closeSub();
   closeSub();
@@ -197,7 +249,7 @@ function openSub(g, owner) {
   owner.classList.add("on");
   subDrum.set(subItems.map((f) => btn(icon(f), famName(f, getLang()), false, () => {
     calc.place(f);
-    closeSub();
+    pick();
   }, { tone: famTone(f), label: true, cls: "fam" })));
   subDrum.el.hidden = false;
   partsDrum.el.classList.add("dim");
@@ -209,7 +261,8 @@ function openSub(g, owner) {
   subDrum.el.style.top = Math.max(10, Math.min(innerHeight - h - 10, r.top + r.height / 2 - h / 2)) + "px";
   subDrum.layout();
   subDrum.intro();
-  idleSub();
+  showDrum(subDrum.el);
+  idle();
 }
 function closeSub() {
   if (!subOwner) return;
@@ -220,53 +273,53 @@ function closeSub() {
   drawThreads();
 }
 
-// ---------- нити: S-образные, из точки у видимого края поля к каждой кнопке; у группы — от её кнопки ----------
+// ---------- нити: S-образные, из активной кнопки (она в центре своего барабана) к каждой кнопке барабана ----------
 const threads = document.createElementNS("http://www.w3.org/2000/svg", "svg");
 threads.classList.add("threads");
 document.body.append(threads);
 function drawThreads() {
   let out = "";
-  const branch = (drum, ax, ay, fan = 0) => {
+  const branch = (drum, from) => {
+    const o = from.getBoundingClientRect(), ax = o.left + 10, ay = o.top + o.height / 2;
+    const fade = +getComputedStyle(drum.el).opacity;
     for (const c of drum.el.children) {
       if (c.hidden) continue;
       const b = c.firstElementChild, r = b.getBoundingClientRect();
       const ex = r.right - 10, ey = r.top + r.height / 2, mx = (ax + ex) / 2;
-      const sy = ay + (ey - ay) * fan; // начала нитей разведены по вертикали
       const tone = b.style.getPropertyValue("--tone") || "#80868b";
-      out += `<path d="M${ax} ${sy}C${mx} ${sy} ${mx} ${ey} ${ex} ${ey}" stroke="${tone}" opacity="${((+c.style.opacity || 1) * 0.5).toFixed(2)}"/>`;
+      out += `<path d="M${ax} ${ay}C${mx} ${ay} ${mx} ${ey} ${ex} ${ey}" stroke="${tone}" opacity="${((+c.style.opacity || 1) * 0.5 * fade).toFixed(2)}"/>`;
     }
   };
-  for (const d of [modesDrum, partsDrum]) {
-    if (d.el.hidden || d.el.classList.contains("folding")) continue;
-    const r = d.el.getBoundingClientRect();
-    // край поля — левее полосы прокрутки, чтобы точку схождения было видно
-    const sc = $("scheme"), edge = sc.getBoundingClientRect().left + sc.clientWidth - 2;
-    branch(d, edge, r.top + r.height / 2);
-  }
-  if (subOwner && !subDrum.el.hidden && !subDrum.el.classList.contains("folding")) {
-    const r = subOwner.getBoundingClientRect();
-    branch(subDrum, r.left + 10, r.top + r.height / 2);
-  }
+  if (!modesDrum.el.hidden) branch(modesDrum, modeBtn);
+  if (!partsDrum.el.hidden) branch(partsDrum, partsBtn);
+  if (subOwner && !subDrum.el.hidden) branch(subDrum, subOwner);
   threads.innerHTML = out;
 }
 modesDrum.el.hidden = partsDrum.el.hidden = true; // первый показ — с подписями
 const searchBtn = document.createElement("span");
+const modeBtn = document.createElement("span");
 const partsBtn = document.createElement("span");
-searchBtn.className = partsBtn.className = "main";
-// подпись слева — как у барабана: при наведении сразу, после ухода курсора гаснет через 5 с
-for (const m of [searchBtn, partsBtn]) {
+searchBtn.className = modeBtn.className = partsBtn.className = "main";
+// подпись слева — как у барабана: при наведении сразу, через 1 с покоя гаснет
+for (const m of [searchBtn, modeBtn, partsBtn]) {
   let timer = 0;
-  m.addEventListener("pointerenter", (e) => {
+  const talk = (e) => {
     if (e.pointerType !== "mouse") return;
-    clearTimeout(timer);
     m.classList.add("talk");
-  });
-  m.addEventListener("pointerleave", () => {
     clearTimeout(timer);
     timer = setTimeout(() => m.classList.remove("talk"), LABELS_MS);
-  });
+  };
+  m.addEventListener("pointerenter", talk);
+  m.addEventListener("pointermove", talk);
 }
-$("rail").append(searchBtn, modesDrum.el, partsBtn, partsDrum.el);
+// кнопка барабана справа от него, по центру: открыт — кнопка встаёт в середину барабана
+const pair = (drum, main) => {
+  const g = document.createElement("div");
+  g.className = "pair";
+  g.append(drum.el, main);
+  return g;
+};
+$("rail").append(searchBtn, pair(modesDrum, modeBtn), pair(partsDrum, partsBtn));
 
 // высота барабана: все кнопки без повторов, если хватает места; иначе — сколько влезет, по кругу
 function sizeDrums() {
@@ -280,38 +333,80 @@ function sizeDrums() {
 }
 addEventListener("resize", sizeDrums);
 
+// кнопки барабанов доезжают до нового места с оттяжкой
+function slide(change) {
+  const before = [modeBtn, partsBtn].map((m) => m.getBoundingClientRect().top);
+  change();
+  [modeBtn, partsBtn].forEach((m, i) => {
+    const dy = before[i] - m.getBoundingClientRect().top;
+    if (Math.abs(dy) > 1) m.animate([{ transform: `translateY(${dy}px)` }, { transform: "none" }], { duration: 620, easing: SPRING });
+  });
+  followThreads(660);
+}
+
+// барабан показать или убрать; открыли другой — этот гаснет, потом кнопки съезжаются
+const fading = new Set();
+function showOrFold(drum, open, was) {
+  if (open) {
+    drum.el.hidden = false;
+    if (!was) showDrum(drum.el);
+    return;
+  }
+  if (!was || fading.has(drum)) return;
+  fading.add(drum);
+  hideDrum(drum.el, () => {
+    fading.delete(drum);
+    if (!(drum === modesDrum ? modesOpen : partsOpen)) slide(() => (drum.el.hidden = true));
+  });
+}
+
 function renderRail(intro = false) {
+  slide(() => fillRail(intro));
+}
+function fillRail(intro) {
   closeSub();
   searchBtn.replaceChildren(btn(UI.search, t("search"), searchOpen, () => {
     searchOpen = !searchOpen;
-    if (searchOpen) partsOpen = false;
-    renderRail(true);
+    renderRail();
     renderSearch();
+    if (searchOpen) $("search-input").focus();
   }, { label: true }));
-  const wasModes = !modesDrum.el.hidden, wasParts = !partsDrum.el.hidden;
-  modesDrum.el.hidden = !searchOpen;
+  const cur = MODES.find((m) => m.key === mode);
+  modeBtn.replaceChildren(btn(UI[mode], t(mode), modesOpen, () => {
+    modesOpen = !modesOpen;
+    if (modesOpen) partsOpen = false;
+    renderRail(true);
+  }, { tone: cur.tone, label: true }));
+  const wasModes = !modesDrum.el.hidden && !fading.has(modesDrum), wasParts = !partsDrum.el.hidden && !fading.has(partsDrum);
   modesDrum.set(MODES.map((m) => {
     const ready = modeReady(m);
-    return btn(UI[m.key], t(m.key), ready && modeOn(m.key), () => pickMode(m, ready), { pale: !ready, off: () => modeOff(m.key), tone: m.tone, label: true });
+    return btn(UI[m.key], t(m.key), ready && modeOn(m.key), () => {
+      pickMode(m, ready);
+      if (ready) pick();
+    }, { pale: !ready, off: () => modeOff(m.key), tone: m.tone, label: true });
   }), wasModes);
   partsBtn.replaceChildren(btn(UI.parts, t("parts"), partsOpen, () => {
     if (!ctx.p) return;
     partsOpen = !partsOpen;
-    if (partsOpen) searchOpen = false;
+    if (partsOpen) modesOpen = false;
     renderRail(true);
-    renderSearch();
   }, { pale: !ctx.p, tone: "#26a69a", label: true }));
-  partsDrum.el.hidden = !partsOpen;
   saveSession();
   partsDrum.set(PARTS.map((f) => {
-    if (typeof f === "string") return btn(icon(f), famName(f, getLang()), false, () => calc.place(f), { tone: famTone(f), label: true, cls: "fam" });
+    if (typeof f === "string") return btn(icon(f), famName(f, getLang()), false, () => {
+      calc.place(f);
+      pick();
+    }, { tone: famTone(f), label: true, cls: "fam" });
     const b = btn(icon(f.icon), t(f.key), false, () => openSub(f, b), { tone: famTone(f.icon), label: true, cls: "fam group" });
     return b;
   }), wasParts);
+  showOrFold(modesDrum, modesOpen, wasModes);
+  showOrFold(partsDrum, partsOpen, wasParts);
   sizeDrums();
-  if (intro && searchOpen && !wasModes) modesDrum.intro();
+  veil.classList.toggle("on", anyOpen());
+  if (intro && modesOpen && !wasModes) modesDrum.intro();
   if (intro && partsOpen && !wasParts) partsDrum.intro();
-  if (intro && (searchOpen || partsOpen)) idleSub();
+  if (intro && anyOpen()) idle();
 }
 
 // цвет значка аппарата по группе
@@ -326,7 +421,11 @@ function famTone(f) {
 
 function pickMode(m, ready) {
   if (!ready) return toast(m.ready ? t("phoneOnly") : t("soon"));
+  mode = m.key;
   if (m.key === "calc" && !ctx.p) {
+    searchOpen = true;
+    renderRail();
+    renderSearch();
     $("search-input").focus();
     return;
   }

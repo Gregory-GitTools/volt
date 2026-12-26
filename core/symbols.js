@@ -80,14 +80,24 @@ export function large(b) {
   return `<svg class="sym" viewBox="0 -4 ${w + extra} 56" width="${(w + extra) * 1.5}" height="84"><g ${S}>${s}${link}${coil}</g></svg>`;
 }
 
-// значки только для барабана (на схеме — с выводами): клемма — перечёркнутый кружок, группа источников — генератор без вывода
+// значки только для барабана (на схеме — с выводами): клемма — перечёркнутый кружок
 const ICON = {
   T0: '<circle cx="12" cy="24" r="6"/><path d="M7.5 28.5l9-9"/>',
-  SOURCES: '<circle cx="12" cy="24" r="10"/><path d="M7 24c2-4 3-4 5 0s3 4 5 0"/>',
+};
+// крупные значки барабана — без выводов, квадрат 24×24 вокруг середины
+const M = (y, size, s) => `<text x="12" y="${y}" font-size="${size}" text-anchor="middle" fill="currentColor" stroke="none">${s}</text>`;
+const WAVE = '<circle cx="12" cy="24" r="11"/><path d="M6 24c2-5 4-5 6 0s4 5 6 0"/>';
+const BIG = {
+  MO: '<circle cx="12" cy="24" r="11"/>' + M(25.5, 10, "M") + M(32.5, 6, "3~"),
+  DR: '<circle cx="12" cy="24" r="11"/>' + M(28, 12, "M"),
+  SRC: WAVE,
+  SOURCES: WAVE,
+  LINE: '<path d="M1 17h22M1 24h22M1 31h22"/><path d="M14.5 13l-5 10.5h5l-5 10.5"/>',
 };
 
 // значок семейства для перечня аппаратуры
 export function icon(fam) {
+  if (BIG[fam]) return `<svg class="big" viewBox="0 12 24 24" width="22" height="22"><g ${S} stroke-width="2">${BIG[fam]}</g></svg>`;
   const g = ICON[fam] || WHOLE[fam] || POLE[fam] || POLE.BUS;
   return `<svg viewBox="0 0 24 48" width="14" height="28"><g ${S} stroke-width="2">${g}</g></svg>`;
 }

@@ -98,6 +98,15 @@ svg {
   stroke-width: 2.2;
 }
 
+.btn.fam > svg.big {
+  width: 30px;
+  height: 30px;
+}
+
+.btn.fam > svg.big g {
+  stroke-width: 1.5;
+}
+
 .btn > .x {
   position: absolute;
   top: -3px;
@@ -182,18 +191,27 @@ svg {
   touch-action: none;
 }
 
-/* барабаны отступают от края: справа — ось, от неё нити к кнопкам */
-.rail > .drum {
-  margin-right: 22px;
+/* барабан и его кнопка: кнопка справа по центру барабана, от неё нити */
+.rail > .pair {
+  display: flex;
+  align-items: center;
+  gap: calc(50px - var(--button)); /* шаг значка, как у барабана группы */
 }
 
-/* схлопывание по очереди — барабан гаснет перед закрытием */
-.drum {
-  transition: opacity 0.2s;
-}
-
-.drum.folding {
+/* пока открыт барабан — окно проекта не активно */
+.veil {
+  position: fixed;
+  inset: 0;
+  z-index: 28;
+  background: color-mix(in srgb, var(--soft) 55%, transparent);
   opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.6s cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+
+.veil.on {
+  opacity: 1;
+  pointer-events: auto;
 }
 
 /* барабан группы — левее на шаг значка */
@@ -250,7 +268,7 @@ svg {
   white-space: nowrap;
   pointer-events: none;
   opacity: 0;
-  transition: opacity 0.4s;
+  transition: opacity 0.45s cubic-bezier(0.22, 0.61, 0.36, 1);
 }
 
 .drum-cell.edge .drum-label {
@@ -279,27 +297,27 @@ svg {
   color: var(--muted);
 }
 
-/* лупа и аппаратура — на подложке, чтобы отличались от кнопок барабана */
-.rail > .main > .btn {
+/* лупа, режим и аппаратура — на подложке, чтобы отличались от кнопок барабана */
+.rail .main > .btn {
   border-radius: var(--radius);
   background: var(--panel);
   box-shadow: var(--shadow);
 }
 
-.rail > .main > .btn:hover {
+.rail .main > .btn:hover {
   background: var(--panel-hover);
 }
 
-.rail > .main.talk .btn > .drum-label {
+.rail .main.talk .btn > .drum-label {
   opacity: 1;
 }
 
 /* поиск открыт — подпись лупы не лезет на строку поиска */
-.rail > .main .btn.on > .drum-label {
+.rail .main .btn.on > .drum-label {
   display: none;
 }
 
-.rail > .main.talk .btn.pale > .drum-label {
+.rail .main.talk .btn.pale > .drum-label {
   color: var(--muted);
 }
 
