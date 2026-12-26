@@ -17,7 +17,7 @@ const LK = 0.75; // масштаб крупных символов
 const SMALL_TOP = 16;
 const VIEWS = ["collapsed", "small", "large"];
 const VIEW_ICON = { collapsed: "collapsed", small: "lineView", large: "principalView" };
-const mini = (k) => UI[k].replace(/width="24" height="24"/, 'width="14" height="14"');
+const mini = (k) => UI[k].replace(/width="24" height="24"/, 'width="20" height="20"');
 const LARGE_TOP = 6;
 
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);

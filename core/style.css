@@ -902,6 +902,12 @@ body.no-side .fold-row {
   background: var(--panel-hover);
 }
 
+/* значок вида у имени точки — крупный; пустые поля рисунка по краям съедаем, чтобы колонка не росла */
+.grid .lname > svg {
+  flex: none;
+  margin: 0 -2px 0 -3px;
+}
+
 .lname.on {
   background: var(--active);
   color: var(--text);
