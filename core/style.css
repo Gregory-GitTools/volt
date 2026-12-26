@@ -17,7 +17,8 @@
   --button: 40px;
   --gap: 10px;
   --side: 320px;
-  --name-w: 104px; /* колонка имён точек — NAME_W в calculator.js */
+  --name-w: 94px; /* колонка имён точек — NAME_W в calculator.js */
+  --fold-w: 104px; /* кнопка «Свернуть/Развернуть» и начало строки поиска — шире колонки имён */
   --shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
   --pale: 0.4;
 }
@@ -344,16 +345,16 @@ svg {
 .search {
   position: fixed;
   top: var(--gap);
-  left: calc(var(--side) + 16px + var(--name-w));
+  left: calc(var(--side) + 16px + var(--fold-w));
   width: 440px; /* как поля шапки проекта */
-  max-width: calc(100vw - var(--side) - 16px - var(--name-w) - 3 * var(--gap) - var(--button));
+  max-width: calc(100vw - var(--side) - 16px - var(--fold-w) - 3 * var(--gap) - var(--button));
   z-index: 31; /* список поиска поверх подписей барабана */
 }
 
 /* панель закрыта — слева стрелка, кнопка «свернуть» и строка поиска сдвигаются на её ширину */
 body.no-side .search {
-  left: calc(16px + var(--name-w) + 44px);
-  max-width: calc(100vw - 16px - var(--name-w) - 44px - 3 * var(--gap) - var(--button));
+  left: calc(16px + var(--fold-w) + 44px);
+  max-width: calc(100vw - 16px - var(--fold-w) - 44px - 3 * var(--gap) - var(--button));
 }
 
 .search[hidden] {
@@ -788,7 +789,7 @@ body.no-side .work {
 .fold-row {
   display: flex;
   box-sizing: border-box;
-  width: calc(var(--name-w) - 8px);
+  width: calc(var(--fold-w) - 8px);
   height: 40px;
   margin: var(--gap) 0 0 16px;
   align-items: center;
@@ -819,7 +820,7 @@ body.no-side .work {
 
 /* панель закрыта — слева вверху стрелка, кнопка встаёт за ней */
 body.no-side .fold-row {
-  width: calc(var(--name-w) - 8px + 44px);
+  width: calc(var(--fold-w) - 8px + 44px);
   padding-left: 44px;
 }
 
@@ -1246,14 +1247,14 @@ body.no-side .fold-row {
   .proj-row,
   .fold-row,
   body.no-side .fold-row {
-    width: calc(var(--name-w) - 8px);
+    width: calc(var(--fold-w) - 8px);
     margin-left: 8px;
     padding-left: 0; /* стрелка на телефоне внизу */
   }
 
   .search,
   body.no-side .search {
-    left: calc(8px + var(--name-w));
-    max-width: calc(100vw - 8px - var(--name-w) - 3 * var(--gap) - var(--button));
+    left: calc(8px + var(--fold-w));
+    max-width: calc(100vw - 8px - var(--fold-w) - 3 * var(--gap) - var(--button));
   }
 }

@@ -8,7 +8,7 @@ import { t, getLang } from "../core/i18n.js";
 import * as store from "../core/store.js";
 
 const COL_W = 150;
-const NAME_W = 104; // слева — имена точек; то же, что --name-w в style.css
+const NAME_W = 94; // слева — имена точек; то же, что --name-w в style.css
 const HEAD_H = 26; // полоса заголовка слоя
 const ROW = { collapsed: 0, small: 84, large: 150 };
 const EDGE_SHUT = 24; // пустой ряд сверху/снизу в свёрнутом виде — узкая полоса
