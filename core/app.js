@@ -250,7 +250,7 @@ function dragTab(e, tab, k) {
   if (e.button !== 0 || e.target.closest(".tab-x")) return;
   if (solo) return dragWindow(e, tab, k);
   const bar = $("tabs"), x0 = e.clientX, y0 = e.clientY, r0 = tab.getBoundingClientRect();
-  let moved = false, out = false, ghost = null;
+  let moved = false, out = false, ghost = null, win = null;
   tab.setPointerCapture(e.pointerId);
   tab.onpointermove = (m) => {
     if (!moved && Math.hypot(m.clientX - x0, m.clientY - y0) < 6) return;
@@ -265,6 +265,11 @@ function dragTab(e, tab, k) {
     }
     const b = bar.getBoundingClientRect();
     out = m.clientY > b.bottom + 30 || m.clientY < 0 || m.clientX < 0 || m.clientX > innerWidth;
+    // утащили с полосы — сразу настоящее окно, оно едет за указателем и за пределами программы, на другой монитор;
+    // окно открывается одно на одно нажатие, поэтому над полосой оно не закрывается, а ждёт: отпустили здесь — закроется
+    if (out && !win) win = openView(k, m.screenX, m.screenY);
+    if (win) win.moveTo(Math.round(m.screenX - 60), Math.round(m.screenY - 15));
+    ghost.hidden = !!win && out;
     ghost.classList.toggle("out", out);
     ghost.style.left = r0.left + m.clientX - x0 + "px";
     ghost.style.top = (out ? r0.top + m.clientY - y0 : r0.top) + "px";
@@ -274,6 +279,8 @@ function dragTab(e, tab, k) {
     ghost?.remove();
     tab.classList.remove("drag");
     if (!moved) return showView(k);
+    if (win && out) return detached(k, win);
+    win?.close();
     if (out) return detach(k, m.screenX, m.screenY);
     dropAt(k, m.clientX);
   };
@@ -316,15 +323,30 @@ function tellHome() {
 addEventListener("blur", tellHome);
 addEventListener("resize", tellHome);
 tellHome();
-function detach(k, sx, sy) {
+function openView(k, sx, sy) {
   const w = Math.round(outerWidth * 0.75), hh = Math.round(outerHeight * 0.75);
-  const win = window.open(`${location.pathname}?view=${k}&p=${ctx.p.id}`, "_blank", `popup,left=${Math.round(sx - 60)},top=${Math.round(sy - 20)},width=${w},height=${hh}`);
+  return window.open(`${location.pathname}?view=${k}&p=${ctx.p.id}`, "_blank", `popup,left=${Math.round(sx - 60)},top=${Math.round(sy - 15)},width=${w},height=${hh}`);
+}
+// окно не открылось, пока тянули (браузер не дал), — ещё раз при отпускании
+function detach(k, sx, sy) {
+  const win = openView(k, sx, sy);
   if (!win) {
     renderTabs();
     return toast(t("popupBlocked"));
   }
+  detached(k, win);
+}
+function detached(k, win) {
+  win.focus();
+  allowScreens();
   if (tabs.length > 1) closeTab(k);
   else renderTabs();
+}
+// окна на другие мониторы браузер ставит только с разрешением «Управление окнами» — спросить один раз
+function allowScreens() {
+  if (!("getScreenDetails" in window) || localStorage.getItem("volt-screens")) return;
+  localStorage.setItem("volt-screens", "1");
+  getScreenDetails().catch(() => {});
 }
 // другое окно сохранило этот проект — взять его версию
 addEventListener("storage", (e) => {
