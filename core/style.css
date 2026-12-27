@@ -345,59 +345,95 @@ svg {
   transition: opacity 0.45s cubic-bezier(0.16, 1, 0.3, 1); /* нарастает быстро, дотягивает плавно */
 }
 
-/* строка поиска — от кнопки «свернуть все» до лупы: начало совпадает с первым столбцом схемы */
-.search {
-  position: fixed;
-  top: calc(var(--tabs) + var(--gap));
-  left: calc(var(--side) + 16px + var(--fold-w));
-  width: 440px; /* как поля шапки проекта */
-  max-width: calc(100vw - var(--side) - 16px - var(--fold-w) - 3 * var(--gap) - var(--button));
-  z-index: 31; /* список поиска поверх подписей барабана */
-}
-
-/* панель закрыта — слева стрелка, кнопка «свернуть» и строка поиска сдвигаются на её ширину */
-body.no-side .search {
-  left: calc(16px + var(--fold-w) + 44px);
-  max-width: calc(100vw - 16px - var(--fold-w) - 44px - 3 * var(--gap) - var(--button));
-}
-
-.search[hidden] {
-  display: none;
-}
-
-.search-box {
+/* поле проекта в диспетчере: имя и лупа; лупа — строка поиска, ниже список найденного */
+.pm-field {
+  position: relative;
   display: flex;
   align-items: center;
-  height: 40px;
-  padding: 0 4px 0 16px;
-  background: var(--panel);
-  border-radius: 20px;
-  box-shadow: var(--shadow);
+  padding: 0 0 0 6px;
 }
 
-.search-box input {
+.pm-field > span {
   flex: 1;
   min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.pm-field > input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
   border: none;
   outline: none;
   background: none;
-  font-size: 16px;
+  font: inherit;
+  color: inherit;
 }
 
-.search-list {
-  margin-top: 6px;
+.pm-field.finding {
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}
+
+.pm-find {
+  width: calc(var(--row) + 3px);
+  height: calc(var(--row) + 3px);
+  padding: 0;
+  border: none;
+  border-left: 1px solid var(--line);
+  background: transparent;
+  color: var(--muted);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  flex: none;
+}
+
+.pm-find:hover,
+.pm-field.finding .pm-find {
+  color: var(--text);
+}
+
+.pm-find > svg {
+  width: 14px;
+  height: 14px;
+}
+
+.pm-list {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 100%;
+  z-index: 20;
   max-height: 60vh;
   overflow-y: auto;
+  padding: 2px;
   background: var(--panel);
-  border-radius: var(--radius);
   box-shadow: var(--shadow);
-  padding: 4px;
 }
 
-/* список — только пока в строке поиска фокус */
-.search:not(:focus-within) .search-list,
-.search-list:empty {
+.pm-list:empty {
   display: none;
+}
+
+.pm-list .search-item {
+  padding: 4px 6px;
+  gap: 8px;
+}
+
+.pm-list .search-item > svg {
+  width: 16px;
+  height: 16px;
+}
+
+.pm-list .search-item small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 55%;
 }
 
 .search-item {
@@ -1035,6 +1071,61 @@ body.no-side .work {
   left: 0;
 }
 
+/* команды вида: прозрачный слой над полем, рамка, масштаб в процентах */
+.view-layer {
+  position: fixed;
+  z-index: 27;
+  touch-action: none;
+}
+
+.view-layer[hidden],
+.view-box[hidden] {
+  display: none;
+}
+
+.view-layer.zHand {
+  cursor: grab;
+}
+
+.view-layer.zHand.grab {
+  cursor: grabbing;
+}
+
+.view-layer.zRealtime {
+  cursor: ns-resize;
+}
+
+.view-layer.zWindow,
+.view-layer.zCenter,
+.view-layer.zDynamic {
+  cursor: crosshair;
+}
+
+.view-box {
+  position: fixed;
+  z-index: 27;
+  border: 1px dashed var(--accent);
+  background: rgba(26, 115, 232, 0.08);
+  pointer-events: none;
+}
+
+.view-ask {
+  position: fixed;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: #3b4453;
+  box-shadow: var(--shadow);
+  transform: translateX(-50%);
+}
+
+.view-ask > .inp {
+  width: 80px;
+}
+
 /* закладки видов — как вкладки документов AutoCAD; утащить с полосы — вид в своём окне */
 .tabs {
   flex: none;
@@ -1090,14 +1181,31 @@ body.no-side .work {
 }
 
 .tab.drag {
-  position: relative;
-  z-index: 40;
-  box-shadow: var(--shadow);
+  opacity: 0.4;
 }
 
-.tab.out {
-  opacity: 0.6;
-  outline: 1px dashed var(--accent);
+/* перетаскиваемая закладка — над всем окном; ниже полосы — с рамкой будущего окна */
+.tab-ghost {
+  position: fixed;
+  z-index: 60;
+  box-shadow: var(--shadow);
+  pointer-events: none;
+}
+
+.tab-ghost.out {
+  border-radius: 4px;
+  outline: 1px solid var(--accent);
+}
+
+.tab-ghost.out::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 100%;
+  width: 320px;
+  height: 200px;
+  border: 1px dashed var(--accent);
+  background: rgba(26, 115, 232, 0.08);
 }
 
 .tab-x,

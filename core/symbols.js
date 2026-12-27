@@ -127,6 +127,17 @@ export function icon(fam) {
 const I = (d) => `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 export const UI = {
   search: I('<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/>'),
+  // команды вида
+  zHand: I('<path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V12M11 11V4a1.5 1.5 0 0 1 3 0v7M14 11V5.5a1.5 1.5 0 0 1 3 0V13M17 9.5a1.5 1.5 0 0 1 3 0V15a7 7 0 0 1-7 7h-1a7 7 0 0 1-5.6-2.8l-2.1-3.3a1.6 1.6 0 0 1 2.6-1.8L8 16"/>'),
+  zExtents: I('<path d="M3 8V3h5M3 3l5 5M21 8V3h-5M21 3l-5 5M3 16v5h5M3 21l4-4"/><circle cx="14" cy="14" r="4"/><path d="M17 17l4 4"/>'),
+  zWindow: I('<path d="M3 3h13v8M3 3v11h6" stroke-dasharray="2.5 2"/><circle cx="14" cy="14" r="4"/><path d="M17 17l4 4"/>'),
+  zPrev: I('<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/><path d="M13.5 10.5h-6M10 8l-2.5 2.5L10 13"/>'),
+  zRealtime: I('<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/><path d="M7.5 9h4M9.5 7v4M10 13h4"/>'),
+  zAll: I('<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/><rect x="7.5" y="7.5" width="6" height="6"/>'),
+  zDynamic: I('<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/><rect x="7" y="8" width="7" height="5" stroke-dasharray="2 1.5"/>'),
+  zScale: I('<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/><path d="M8 13l2.5-5M13 13l-2.5-5M8.8 11.5h3.4"/>'),
+  zCenter: I('<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/><circle cx="10.5" cy="10.5" r="1.4" fill="currentColor"/>'),
+  zObject: I('<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/><rect x="8" y="8" width="5" height="5" fill="currentColor"/>'),
   parts: I('<rect x="3" y="3" width="7.5" height="7.5" rx="1"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1"/><path d="M17.25 14v6.5M14 17.25h6.5"/>'),
   calc: I('<rect x="5" y="2.5" width="14" height="19" rx="2"/><path d="M8 6.5h8"/><path d="M8.5 11h.01M12 11h.01M15.5 11h.01M8.5 14.5h.01M12 14.5h.01M15.5 14.5h.01M8.5 18h.01M12 18h.01M15.5 18h.01" stroke-width="2.6"/>'),
   line: I('<path d="M12 2v4M12 18v4"/><rect x="9" y="6" width="6" height="5"/><path d="M12 11v2"/><circle cx="12" cy="15.5" r="2.5"/>'),

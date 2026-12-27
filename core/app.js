@@ -7,6 +7,7 @@ import { createDrum, LABELS_MS } from "./drum.js";
 import * as store from "./store.js";
 import { newProject, mergeProject, upgrade } from "./model.js";
 import * as catalog from "./catalog.js";
+import { createView, VIEW_CMDS, needsField } from "./view.js";
 import { createCalculator } from "../modules/calculator.js";
 import { createSheet } from "../modules/sheet.js";
 import { createChart } from "../modules/chart.js";
@@ -26,9 +27,10 @@ const MODES = [
   { key: "settings", ready: true, phone: true, tone: "#546e7a" },
 ];
 
-let searchOpen = false; // лупа: строка поиска
 let modesOpen = false; // барабан режимов
 let partsOpen = false; // барабан аппаратуры
+let viewOpen = false; // барабан «Вид»
+let viewCmd = localStorage.getItem("volt-view-cmd") || "zExtents"; // последняя команда вида — значок его кнопки
 let mode = "calc"; // последний выбранный режим — значок его кнопки
 let panel = null; // "settings" или "catalog"
 // закладки рабочего поля — открытые виды; окно, вынесенное из закладки, открыто с ?view=…&p=… и помнит только себя
@@ -79,7 +81,7 @@ const onSheet = () => !!ctx.p && SHEETS.includes(ctx.view);
 
 // масштаб рабочего поля, а не браузера: Ctrl+колесо (и щипок тачпада), Ctrl+плюс/минус/0, два пальца на экране.
 // У калькулятора и каждого листа свой масштаб, точка под курсором остаётся на месте
-const ZOOM_MIN = 0.3, ZOOM_MAX = 4;
+const ZOOM_MIN = 0.1, ZOOM_MAX = 4;
 const zooms = JSON.parse(localStorage.getItem("volt-zoom") || "{}");
 const zoomKey = () => (onSheet() ? ctx.view : "calc");
 const zoomEl = (k) => (k === "calc" ? calcEl : sheets[k].el);
@@ -108,6 +110,7 @@ const zoomNow = () => +zoomEl(zoomKey()).style.zoom || 1;
 $("scheme").addEventListener("wheel", (e) => {
   if (!e.ctrlKey && !e.metaKey) return;
   e.preventDefault();
+  view.wheel();
   zoomTo(zoomNow() * Math.exp(-e.deltaY * (e.deltaMode ? 0.05 : 0.002)), e.clientX, e.clientY);
 }, { passive: false });
 addEventListener("keydown", (e) => {
@@ -132,6 +135,7 @@ $("scheme").addEventListener("touchend", (e) => {
   if (e.touches.length < 2) pinch.d = 0;
 });
 const sheet = () => (onSheet() ? sheets[ctx.view].mod : calc); // куда ставить и что удалять
+const view = createView({ scheme: $("scheme"), el: () => zoomEl(zoomKey()), key: zoomKey, zoom: zoomNow, zoomTo, onTool: () => renderRail() });
 const chart = createChart(ctx, $("chart"));
 
 // ---------- отмена (Ctrl+Z) и возврат (Ctrl+Y): снимок модели после каждого изменения; набор в поле — одним шагом ----------
@@ -194,6 +198,7 @@ function renderTabs() {
   for (const k of tabs) {
     const tab = document.createElement("div");
     tab.className = "tab" + (k === ctx.view ? " on" : "");
+    tab.dataset.k = k;
     tab.innerHTML = `${UI[k]}<span></span><button class="tab-x">${UI.close}</button>`;
     tab.children[1].textContent = t(k);
     tab.lastChild.onclick = () => closeTab(k);
@@ -243,31 +248,74 @@ function closeTab(k) {
 }
 function dragTab(e, tab, k) {
   if (e.button !== 0 || e.target.closest(".tab-x")) return;
-  const bar = $("tabs"), x0 = e.clientX, y0 = e.clientY;
-  let moved = false, out = false;
+  if (solo) return dragWindow(e, tab, k);
+  const bar = $("tabs"), x0 = e.clientX, y0 = e.clientY, r0 = tab.getBoundingClientRect();
+  let moved = false, out = false, ghost = null;
   tab.setPointerCapture(e.pointerId);
   tab.onpointermove = (m) => {
     if (!moved && Math.hypot(m.clientX - x0, m.clientY - y0) < 6) return;
     moved = true;
+    // закладка едет за указателем над всем окном; ниже полосы — уже окно
+    if (!ghost) {
+      ghost = tab.cloneNode(true);
+      ghost.className = "tab tab-ghost on";
+      ghost.style.width = r0.width + "px";
+      document.body.append(ghost);
+      tab.classList.add("drag");
+    }
     const b = bar.getBoundingClientRect();
     out = m.clientY > b.bottom + 30 || m.clientY < 0 || m.clientX < 0 || m.clientX > innerWidth;
-    tab.classList.add("drag");
-    tab.classList.toggle("out", out);
-    tab.style.transform = `translate(${m.clientX - x0}px, ${out ? m.clientY - y0 : 0}px)`;
+    ghost.classList.toggle("out", out);
+    ghost.style.left = r0.left + m.clientX - x0 + "px";
+    ghost.style.top = (out ? r0.top + m.clientY - y0 : r0.top) + "px";
   };
-  tab.onpointerup = (m) => {
-    tab.onpointermove = tab.onpointerup = null;
+  tab.onpointerup = tab.onpointercancel = (m) => {
+    tab.onpointermove = tab.onpointerup = tab.onpointercancel = null;
+    ghost?.remove();
+    tab.classList.remove("drag");
     if (!moved) return showView(k);
     if (out) return detach(k, m.screenX, m.screenY);
-    // новое место — по центрам соседних закладок
-    const others = [...bar.querySelectorAll(".tab")].filter((x) => x !== tab);
-    const at = others.filter((x) => { const r = x.getBoundingClientRect(); return r.left + r.width / 2 < m.clientX; }).length;
-    tabs = tabs.filter((x) => x !== k);
-    tabs.splice(at, 0, k);
-    saveSession();
-    renderTabs();
+    dropAt(k, m.clientX);
   };
 }
+// новое место закладки — по центрам остальных
+function dropAt(k, x) {
+  const others = [...$("tabs").querySelectorAll(".tab")].filter((t) => t.dataset.k !== k);
+  const at = others.filter((t) => { const r = t.getBoundingClientRect(); return r.left + r.width / 2 < x; }).length;
+  tabs = tabs.filter((t) => t !== k);
+  tabs.splice(at, 0, k);
+  saveSession();
+  renderTabs();
+}
+// вынесенное окно: тянуть закладку — тянуть окно; отпустить над полосой закладок главного окна — вид возвращается туда
+function dragWindow(e, tab, k) {
+  const sx = e.screenX, sy = e.screenY, wx = screenX, wy = screenY;
+  let moved = false;
+  tab.setPointerCapture(e.pointerId);
+  tab.onpointermove = (m) => {
+    if (!moved && Math.hypot(m.screenX - sx, m.screenY - sy) < 6) return;
+    moved = true;
+    moveTo(wx + m.screenX - sx, wy + m.screenY - sy);
+  };
+  tab.onpointerup = tab.onpointercancel = (m) => {
+    tab.onpointermove = tab.onpointerup = tab.onpointercancel = null;
+    const home = JSON.parse(localStorage.getItem("volt.home") || "null");
+    if (!moved || !home) return;
+    const over = m.screenX >= home.x && m.screenX <= home.x + home.w && m.screenY >= home.y - 20 && m.screenY <= home.y + home.h + 30;
+    if (!over) return;
+    localStorage.setItem("volt.dock", JSON.stringify({ p: ctx.p.id, view: k, x: m.screenX - home.x, t: Date.now() }));
+    close();
+  };
+}
+// главное окно сообщает, где на экране его полоса закладок, — когда уходят в другое окно
+function tellHome() {
+  if (solo || phone.matches) return;
+  const r = $("tabs").getBoundingClientRect(), dx = (outerWidth - innerWidth) / 2, dy = outerHeight - innerHeight - dx;
+  localStorage.setItem("volt.home", JSON.stringify({ x: screenX + dx + r.left, y: screenY + dy + r.top, w: r.width, h: r.height }));
+}
+addEventListener("blur", tellHome);
+addEventListener("resize", tellHome);
+tellHome();
 function detach(k, sx, sy) {
   const w = Math.round(outerWidth * 0.75), hh = Math.round(outerHeight * 0.75);
   const win = window.open(`${location.pathname}?view=${k}&p=${ctx.p.id}`, "_blank", `popup,left=${Math.round(sx - 60)},top=${Math.round(sy - 20)},width=${w},height=${hh}`);
@@ -280,6 +328,16 @@ function detach(k, sx, sy) {
 }
 // другое окно сохранило этот проект — взять его версию
 addEventListener("storage", (e) => {
+  // вид вернули из своего окна
+  if (e.key === "volt.dock" && e.newValue && !solo) {
+    const d = JSON.parse(e.newValue);
+    if (!ctx.p || d.p !== ctx.p.id) return;
+    tabs = tabs.filter((x) => x !== d.view);
+    tabs.push(d.view);
+    showView(d.view);
+    dropAt(d.view, $("tabs").getBoundingClientRect().left + d.x);
+    return focus();
+  }
   if (!ctx.p || e.key !== `volt.p.${ctx.p.id}` || !e.newValue) return;
   clearTimeout(saveTimer);
   ctx.p = upgrade(JSON.parse(e.newValue));
@@ -313,19 +371,22 @@ function restoreSession() {
   sideWanted = !!s.side;
   partsOpen = !!s.parts;
   renderRail(true);
-  renderSearch();
   renderAll();
 }
 
 // ---------- открыть проект ----------
 function open(p) {
+  // прежний проект — сохранить сразу, не дожидаясь паузы
+  if (saveTimer && ctx.p) {
+    clearTimeout(saveTimer);
+    store.save(ctx.p);
+  }
+  saveTimer = 0;
   ctx.p = p;
   tabs = [];
   ctx.sel = { type: "project" };
-  searchOpen = false;
   if (!p) partsOpen = false;
   renderRail(true);
-  renderSearch();
   renderAll();
 }
 
@@ -365,6 +426,7 @@ function btn(svg, title, on, onClick, opts = {}) {
 }
 
 const modesDrum = createDrum({ onLayout: () => drawThreads() });
+const viewDrum = createDrum({ onLayout: () => drawThreads() });
 const partsDrum = createDrum({ onLayout: () => drawThreads(), onDragOut: (i, e) => {
   if (typeof parts()[i] !== "string") return false;
   dragOut();
@@ -446,7 +508,7 @@ function followThreads(ms) {
 // барабаны по очереди, материнский — ещё через 1 с, чтобы успеть его подхватить ----------
 const FOLD_MS = 5000, PICK_MS = 1000, CATCH_MS = 1000, CANCEL_STEP = 220;
 let foldTimer = 0, steps = [], picking = false;
-const anyOpen = () => modesOpen || partsOpen;
+const anyOpen = () => modesOpen || partsOpen || viewOpen;
 function stopFold() {
   clearTimeout(foldTimer);
   steps.forEach(clearTimeout);
@@ -477,6 +539,10 @@ function foldAll(gap = CATCH_MS) {
   });
   if (modesOpen) queue.push(() => {
     modesOpen = false;
+    renderRail();
+  });
+  if (viewOpen) queue.push(() => {
+    viewOpen = false;
     renderRail();
   });
   steps = queue.map((fold, i) => setTimeout(fold, i * gap));
@@ -561,18 +627,19 @@ function drawThreads() {
       out += `<path d="M${ax} ${ay}C${mx} ${ay} ${mx} ${ey} ${ex} ${ey}" stroke="${tone}" opacity="${((+c.style.opacity || 1) * 0.5 * fade).toFixed(2)}"/>`;
     }
   };
+  if (!viewDrum.el.hidden) branch(viewDrum, viewBtn);
   if (!modesDrum.el.hidden) branch(modesDrum, modeBtn);
   if (!partsDrum.el.hidden) branch(partsDrum, partsBtn);
   for (const L of levels) if (L.owner && !L.drum.el.hidden) branch(L.drum, L.owner);
   threads.innerHTML = out;
 }
-modesDrum.el.hidden = partsDrum.el.hidden = true; // первый показ — с подписями
-const searchBtn = document.createElement("span");
+modesDrum.el.hidden = partsDrum.el.hidden = viewDrum.el.hidden = true; // первый показ — с подписями
+const viewBtn = document.createElement("span");
 const modeBtn = document.createElement("span");
 const partsBtn = document.createElement("span");
-searchBtn.className = modeBtn.className = partsBtn.className = "main";
+viewBtn.className = modeBtn.className = partsBtn.className = "main";
 // подпись слева — как у барабана: при наведении сразу, через 1 с покоя гаснет
-for (const m of [searchBtn, modeBtn, partsBtn]) {
+for (const m of [viewBtn, modeBtn, partsBtn]) {
   let timer = 0;
   const talk = (e) => {
     if (e.pointerType !== "mouse") return;
@@ -590,25 +657,25 @@ const pair = (drum, main) => {
   g.append(drum.el, main);
   return g;
 };
-$("rail").append(searchBtn, pair(modesDrum, modeBtn), pair(partsDrum, partsBtn));
+$("rail").append(pair(viewDrum, viewBtn), pair(modesDrum, modeBtn), pair(partsDrum, partsBtn));
 
 // высота барабана: все кнопки без повторов, если хватает места; иначе — сколько влезет, по кругу
 function sizeDrums() {
   const B = 40, G = 10;
-  const room = innerHeight - (G + B + G) - (B + G) - G;
-  modesDrum.el.style.height = Math.min(modesDrum.need(), room) + "px";
-  partsDrum.el.style.height = Math.min(partsDrum.need(), room) + "px";
-  modesDrum.layout();
-  partsDrum.layout();
+  const room = innerHeight - $("tabs").offsetHeight - (G + B + G) - (B + G) - G;
+  for (const d of [viewDrum, modesDrum, partsDrum]) {
+    d.el.style.height = Math.min(d.need(), room) + "px";
+    d.layout();
+  }
   drawThreads();
 }
 addEventListener("resize", sizeDrums);
 
 // кнопки барабанов доезжают до нового места с оттяжкой
 function slide(change) {
-  const before = [modeBtn, partsBtn].map((m) => m.getBoundingClientRect().top);
+  const before = [viewBtn, modeBtn, partsBtn].map((m) => m.getBoundingClientRect().top);
   change();
-  [modeBtn, partsBtn].forEach((m, i) => {
+  [viewBtn, modeBtn, partsBtn].forEach((m, i) => {
     const dy = before[i] - m.getBoundingClientRect().top;
     if (Math.abs(dy) > 1) m.animate([{ transform: `translateY(${dy}px)` }, { transform: "none" }], { duration: 620, easing: EASE_OUT });
   });
@@ -627,7 +694,7 @@ function showOrFold(drum, open, was) {
   fading.add(drum);
   hideDrum(drum.el, () => {
     fading.delete(drum);
-    if (!(drum === modesDrum ? modesOpen : partsOpen)) slide(() => (drum.el.hidden = true));
+    if (!(drum === modesDrum ? modesOpen : drum === viewDrum ? viewOpen : partsOpen)) slide(() => (drum.el.hidden = true));
   });
 }
 
@@ -636,16 +703,30 @@ function renderRail(intro = false) {
 }
 function fillRail(intro) {
   closeSub();
-  searchBtn.replaceChildren(btn(UI.search, t("search"), searchOpen, () => {
-    searchOpen = !searchOpen;
-    renderRail();
-    renderSearch();
-    if (searchOpen) $("search-input").focus();
-  }, { label: true }));
+  // вид: рука и показать — до границ, рамкой, предыдущий…; значок — последняя команда
+  viewBtn.replaceChildren(btn(UI[viewCmd], t(viewCmd), viewOpen, () => {
+    if (!ctx.p) return;
+    viewOpen = !viewOpen;
+    if (viewOpen) modesOpen = partsOpen = false;
+    renderRail(true);
+  }, { pale: !ctx.p, tone: VIEW_TONE, label: true }));
+  const wasView = !viewDrum.el.hidden && !fading.has(viewDrum);
+  viewDrum.set(VIEW_CMDS.map((k) => {
+    const ready = !!ctx.p && (k !== "zPrev" || view.hasPrev()) && (k !== "zObject" || view.hasSelected());
+    return btn(UI[k], t(k), view.tool() === k, () => {
+      if (!ready) return;
+      viewCmd = k;
+      localStorage.setItem("volt-view-cmd", k);
+      if (needsField(k)) dragOut(); // поле нужно сразу — барабаны уходят, поле живое
+      else pick();
+      view.run(k);
+      renderRail();
+    }, { pale: !ready, off: () => view.stop(), tone: VIEW_TONE, label: true });
+  }), wasView);
   const cur = MODES.find((m) => m.key === mode);
   modeBtn.replaceChildren(btn(UI[mode], t(mode), modesOpen, () => {
     modesOpen = !modesOpen;
-    if (modesOpen) partsOpen = false;
+    if (modesOpen) partsOpen = viewOpen = false;
     renderRail(true);
   }, { tone: cur.tone, label: true }));
   const wasModes = !modesDrum.el.hidden && !fading.has(modesDrum), wasParts = !partsDrum.el.hidden && !fading.has(partsDrum);
@@ -659,19 +740,23 @@ function fillRail(intro) {
   partsBtn.replaceChildren(btn(UI.parts, t("parts"), partsOpen, () => {
     if (!ctx.p) return;
     partsOpen = !partsOpen;
-    if (partsOpen) modesOpen = false;
+    if (partsOpen) modesOpen = viewOpen = false;
     renderRail(true);
   }, { pale: !ctx.p, tone: "#26a69a", label: true }));
   saveSession();
   partsDrum.set(parts().map((f) => partBtn(f, 0)), wasParts);
+  showOrFold(viewDrum, viewOpen, wasView);
   showOrFold(modesDrum, modesOpen, wasModes);
   showOrFold(partsDrum, partsOpen, wasParts);
   sizeDrums();
   veil.classList.toggle("on", anyOpen());
+  if (intro && viewOpen && !wasView) viewDrum.intro();
   if (intro && modesOpen && !wasModes) modesDrum.intro();
   if (intro && partsOpen && !wasParts) partsDrum.intro();
   if (intro && anyOpen()) idle();
 }
+
+const VIEW_TONE = "#5c6bc0";
 
 // цвет значка аппарата по группе
 // исполнение лампы или кнопки — значок цвета линзы
@@ -697,11 +782,8 @@ function pickMode(m, ready) {
   }
   if (field && !ctx.p) {
     ctx.view = m.key;
-    searchOpen = true;
     renderRail();
-    renderSearch();
-    $("search-input").focus();
-    return;
+    return findProject();
   }
   if (m.key === "chart") {
     ctx.chart = !ctx.chart;
@@ -734,17 +816,24 @@ function togglePanel(k) {
   renderPanel();
 }
 
-// ---------- строка поиска проекта ----------
-function renderSearch() {
-  $("search").hidden = !searchOpen;
-  if (!searchOpen) return;
-  const inp = $("search-input");
-  inp.placeholder = t("search");
-  projectList($("search-list"), inp.value);
+// список проектов: в выпадающем списке поиска диспетчера и в левой панели, пока проект не открыт;
+// ищется любая часть проекта — номер, имя, обозначения, описания, артикулы, имена линий
+const findText = new Map(); // id → [строки проекта], на время поиска
+function projectHit(x, q) {
+  if (`${x.number} ${x.name}`.toLowerCase().includes(q)) return "";
+  if (!findText.has(x.id)) {
+    const p = x.id === ctx.p?.id ? ctx.p : store.load(x.id);
+    const rows = [];
+    for (const b of Object.values(p?.blocks || {})) {
+      const vals = Object.entries(b.attrs || {}).filter(([k, v]) => k !== "TAG1" && v !== "" && v != null).map(([, v]) => String(v));
+      rows.push(...vals.map((v) => [b.attrs.TAG1 || famName(b.fam, getLang()), v]), [b.attrs.TAG1 || "", famName(b.fam, getLang())]);
+    }
+    for (const l of p?.layers || []) if (l.name) rows.push(["", l.name]);
+    findText.set(x.id, rows);
+  }
+  const r = findText.get(x.id).find(([tag, v]) => `${tag} ${v}`.toLowerCase().includes(q));
+  return r ? r.filter(Boolean).join(" · ") : null;
 }
-$("search-input").oninput = renderSearch;
-
-// список проектов: в выпадающем списке поиска и в левой панели, пока проект не открыт
 function projectList(list, query = "") {
   const q = query.trim().toLowerCase();
   list.innerHTML = "";
@@ -758,13 +847,11 @@ function projectList(list, query = "") {
     list.append(b);
   };
   for (const x of store.list()) {
-    if (q && !`${x.number} ${x.name}`.toLowerCase().includes(q)) continue;
-    item("file", `${x.number} ${x.name}`, new Date(x.updated).toLocaleDateString(getLang()), ctx.p?.id === x.id, () => open(store.load(x.id)));
+    const hit = q ? projectHit(x, q) : "";
+    if (hit == null) continue;
+    item("file", `${x.number} ${x.name}`, hit || new Date(x.updated).toLocaleDateString(getLang()), ctx.p?.id === x.id, () => open(store.load(x.id)));
   }
-  item("plus", t("newProject"), "", false, () => {
-    $("search-input").value = "";
-    create(query.trim());
-  });
+  item("plus", t("newProject"), "", false, () => create(query.trim()));
   item("open", t("import"), "", false, openFile);
 }
 
@@ -804,12 +891,44 @@ function renderPM() {
     ctx.change();
     toast(t("merged"));
   });
-  const sel = document.createElement("select");
-  sel.className = "inp";
-  if (!ctx.p) sel.append(new Option(t("nothing"), ""));
-  for (const x of store.list()) sel.append(new Option(`${x.number} ${x.name}`, x.id, false, x.id === ctx.p?.id));
-  sel.onchange = () => sel.value && open(store.load(sel.value));
-  pm.append(bar, sel);
+  const field = document.createElement("div");
+  field.className = "inp pm-field";
+  field.innerHTML = `<span></span><input type="text" autocomplete="off" hidden><button class="pm-find">${UI.search}</button><div class="pm-list"></div>`;
+  const [name, inp, find, list] = field.children;
+  name.textContent = ctx.p ? `${ctx.p.number} ${ctx.p.name}` : t("nothing");
+  find.title = t("search");
+  const show = () => projectList(list, inp.value);
+  const shut = () => {
+    field.classList.remove("finding");
+    inp.hidden = true;
+    name.hidden = false;
+    inp.value = "";
+    list.innerHTML = "";
+    findText.clear();
+  };
+  find.onclick = () => {
+    if (field.classList.contains("finding")) return shut();
+    field.classList.add("finding");
+    name.hidden = true;
+    inp.hidden = false;
+    inp.focus();
+    show();
+  };
+  name.onclick = find.onclick;
+  inp.oninput = show;
+  inp.onkeydown = (e) => {
+    if (e.key === "Escape") return shut();
+    if (e.key === "Enter") list.querySelector(".search-item")?.click();
+  };
+  // ушли из поля — список закрывается; нажатие в списке успевает сработать
+  field.addEventListener("focusout", () => setTimeout(() => !field.contains(document.activeElement) && field.isConnected && shut()));
+  pm.append(bar, field);
+}
+// найти проект — открыть панель и лупу диспетчера
+function findProject() {
+  if (!sideWanted) showSide(true);
+  if (SHUT.pm) $("pm-fold").click();
+  $("pm").querySelector(".pm-find").click();
 }
 
 // ---------- окно справа ----------
@@ -913,7 +1032,6 @@ function settings(body) {
       if (!READY.has(code)) return toast(t("soon"));
       setLang(code);
       renderRail();
-      renderSearch();
       renderPanel();
       renderAll();
     };
@@ -994,6 +1112,7 @@ function renderSide() {
 // Delete — удалить выбранное, Esc — снять выбор (не при вводе текста)
 addEventListener("keydown", (e) => {
   if (e.target.closest?.("input, select, textarea, [contenteditable]")) return;
+  if (e.key === "Escape" && view.stop()) return; // сначала — выйти из команды вида
   if (e.key === "Escape" && ctx.p && ctx.sel.type !== "project") ctx.select({ type: "project" });
   const k = e.code === "KeyZ" ? "z" : e.code === "KeyY" ? "y" : "";
   if ((e.ctrlKey || e.metaKey) && k && ctx.p) {

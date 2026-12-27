@@ -25,7 +25,7 @@ const DICT = {
     controlOnly: "На схему управления ставятся аппараты управления", powerOnly: "Аппараты управления — на схеме управления",
     notInCalc: "нет в калькуляторе",
     pm: "Диспетчер проектов", props: "Свойства", pmOpen: "Открыть", pmNew: "Создать", pmSave: "Сохранить", pmMerge: "Добавить (совместить)",
-    catalog: "База аппаратов", catalogEmpty: "Нет записей", catalogFind: "Поиск в базе", openView: "Открыть вид", popupBlocked: "Браузер не дал открыть окно — разрешите всплывающие окна для Volt", merged: "Проект добавлен справа",
+    catalog: "База аппаратов", catalogEmpty: "Нет записей", catalogFind: "Поиск в базе", openView: "Открыть вид", zHand: "Рука", zExtents: "Показать до границ", zWindow: "Показать рамкой", zPrev: "Показать предыдущий", zRealtime: "Показать в реальном времени", zAll: "Показать все", zDynamic: "Показать в динамике", zScale: "Показать с заданием масштаба", zCenter: "Показать с заданием центра", zObject: "Показать объект", popupBlocked: "Браузер не дал открыть окно — разрешите всплывающие окна для Volt", merged: "Проект добавлен справа",
   },
   en: {
     search: "Search project", parts: "Equipment", point: "Point", sources: "Source", switches: "Switch", fusesXf: "Fuse and transformer", motorCtl: "Motor control", ctlDev: "Control and signalling", colorWHITE: "White", colorRED: "Red", colorGREEN: "Green", colorYELLOW: "Yellow", colorBLUE: "Blue", colorORANGE: "Orange", socketINT: "Integrated", socketBA9S: "BA9s", ynYES: "Yes", ynNO: "No", pbStart: "Start", pbStop: "Stop", pbLit: "Illuminated", pos2: "2 positions", pos3: "3 positions", poles1: "1-pole", poles2: "2-pole", poles3: "3-pole", poles4: "4-pole", contactNO: "Normally open", contactNC: "Normally closed", contactCO: "Changeover", ph3: "Three-phase", ph1: "Single-phase", terminals: "Terminal and connector", accGroup: "Accessory", ptT0: "Terminal", ptBB: "Busbar", ptATS: "ATS", ptCB: "Breaker", ptDS: "Disconnector", pol1: "1 phase", pol2: "2 phases", pol3: "3 phases", pointOnly: "Select a point line or a gap between sections", tieOnly: "A point gap takes a busbar, wire, ATS, disconnector or breaker", calc: "Calculator", line: "Single-line diagram", principal: "Schematic", viewLine: "Single-line", viewPrincipal: "Schematic", wire: "Wire", shown: "Visible on the drawing", terminal: "Terminal",
@@ -52,7 +52,7 @@ const DICT = {
     controlOnly: "The control circuit takes control devices", powerOnly: "Control devices go to the control circuit",
     notInCalc: "not in calculator",
     pm: "Project manager", props: "Properties", pmOpen: "Open", pmNew: "New", pmSave: "Save", pmMerge: "Add (merge)",
-    catalog: "Device database", catalogEmpty: "No entries", catalogFind: "Search the database", openView: "Open view", popupBlocked: "The browser blocked the window — allow pop-ups for Volt", merged: "Project added on the right",
+    catalog: "Device database", catalogEmpty: "No entries", catalogFind: "Search the database", openView: "Open view", zHand: "Pan", zExtents: "Zoom extents", zWindow: "Zoom window", zPrev: "Zoom previous", zRealtime: "Zoom realtime", zAll: "Zoom all", zDynamic: "Zoom dynamic", zScale: "Zoom scale", zCenter: "Zoom center", zObject: "Zoom object", popupBlocked: "The browser blocked the window — allow pop-ups for Volt", merged: "Project added on the right",
   },
 };
 
