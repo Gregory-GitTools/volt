@@ -260,7 +260,9 @@ export function createCalculator(ctx, el) {
     d.title = famName(b.fam, getLang());
     const r = calc.res[b.id];
     const a = b.attrs;
-    const rating = a.IR ? `${a.IR} A` : a.IN ? `${a.IN} A${a.CURVE && fam(b).chart === "cb" ? " " + a.CURVE : ""}` : a.P ? `${a.P} kW` : a.SN ? `${a.SN} kVA` : a.SEC ? `${a.SEC} mm²` : a.UN ? `${a.UN} V` : "";
+    // аппарат управления: напряжение («24 DC» → «24 V DC»), цвет, контакт
+    const ctl = fam(b).kind === "ctl" && [a.UC ? String(a.UC).replace(" ", " V ") : "", a.LCOLOR ? t("color" + a.LCOLOR).toLowerCase() : "", a.CONTACT || ""].filter(Boolean).join(" ");
+    const rating = ctl ? ctl : a.IR ? `${a.IR} A` : a.IN ? `${a.IN} A${a.CURVE && fam(b).chart === "cb" ? " " + a.CURVE : ""}` : a.P ? `${a.P} kW` : a.SN ? `${a.SN} kVA` : a.SEC ? `${a.SEC} mm²` : a.UN ? `${a.UN} V` : "";
     const accs = Object.values(p().blocks).filter((x) => x.owner === b.id).length;
     const cur = r && r.I > 0 ? `<div class="${r.over ? "warn" : "muted"}">${fmt(r.I)} A</div>` : "";
     const txt = `<div><b>${esc(tagOf(b))}</b>${accs ? `<span class="acc">+${accs}</span>` : ""}</div><div>${esc(rating)}</div><div class="muted">${esc(a.DESC1 || "")}</div>${cur}`;
@@ -736,7 +738,7 @@ export function createCalculator(ctx, el) {
         b.attrs[a.key] = a.type === "num" && v !== "" && !isNaN(+v.replace(",", ".")) ? +v.replace(",", ".") : v;
         ctx.change(a.key === "TAG1" || a.key === "POLES");
       };
-      if (a.type === "sel") inp = select([["", ""], ...a.opts.map((o) => [o, o])], b.attrs[a.key], set);
+      if (a.type === "sel") inp = select([["", ""], ...a.opts.map((o) => [o, a.say ? t(a.say + o) : o])], b.attrs[a.key], set);
       else if (a.type === "color") {
         inp = h("input", "inp");
         inp.type = "color";

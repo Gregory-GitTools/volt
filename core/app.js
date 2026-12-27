@@ -2,7 +2,7 @@
 // окно справа (настройки), левая панель, рабочее поле со схемой и графиком.
 import { t, getLang, setLang, LANGS, READY } from "./i18n.js";
 import { UI, icon } from "./symbols.js";
-import { PALETTE, ACCESSORIES, GROUPS, VARIANTS, famName } from "./families.js";
+import { PALETTE, ACCESSORIES, CONTROL, GROUPS, VARIANTS, famName } from "./families.js";
 import { createDrum, LABELS_MS } from "./drum.js";
 import * as store from "./store.js";
 import { newProject } from "./model.js";
@@ -163,14 +163,15 @@ function partBtn(it, next) {
   if (typeof it === "string" && VARIANTS[it]) it = { fam: it, items: VARIANTS[it].map((v) => ({ ...v, fam: it })) };
   const f = typeof it === "string" ? it : it.icon || it.fam;
   const label = typeof it === "string" ? famName(it, getLang()) : it.fam && !it.attrs ? famName(it.fam, getLang()) : t(it.key);
+  const tone = LENS[it.attrs?.LCOLOR] || famTone(f);
   if (it.items) {
-    const b = btn(icon(f), label, false, () => openSub(it, b, next), { tone: famTone(f), label: true, cls: "fam group" });
+    const b = btn(icon(f), label, false, () => openSub(it, b, next), { tone, label: true, cls: "fam group" });
     return b;
   }
   return btn(icon(f), label, false, () => {
     calc.place(f, it.attrs);
     pick();
-  }, { tone: famTone(f), label: true, cls: "fam" });
+  }, { tone, label: true, cls: "fam" });
 }
 
 // ---------- движение: с оттяжкой и инерцией, появление и угасание нелинейные ----------
@@ -428,8 +429,11 @@ function fillRail(intro) {
 }
 
 // цвет значка аппарата по группе
+// исполнение лампы или кнопки — значок цвета линзы
+const LENS = { WHITE: "#9aa0a6", RED: "#e53935", GREEN: "#43a047", YELLOW: "#f9a825", BLUE: "#1e88e5", ORANGE: "#fb8c00" };
 function famTone(f) {
   if (ACCESSORIES.includes(f)) return "#039be5";
+  if (CONTROL.includes(f)) return "#00897b";
   if (["CB", "MS", "FU", "OL"].includes(f)) return "#e53935";
   if (["ATS", "DS", "CR"].includes(f)) return "#fb8c00";
   if (["VF", "XF", "SRC", "LINE", "SOURCES"].includes(f)) return "#7c4dff";

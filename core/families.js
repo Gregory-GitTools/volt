@@ -2,7 +2,8 @@
 // code — значение FAMILY в логике AutoCAD Electrical (CB, FU, DS, CR, OL, MO, XF, W0, T0…);
 // где у AutoCAD Electrical своего кода нет (ввод, шина, АВР, нагрузка, ПЧ) — свой короткий код.
 // letter — буква класса по IEC 81346-2 для обозначения (Q1, K1, M1…).
-// kind: source — ввод, header — может стоять в заголовке слоя, load — потребитель, acc — аксессуар.
+// kind: source — ввод, header — может стоять в заголовке слоя, load — потребитель, acc — аксессуар,
+// ctl — аппарат цепей управления (пока ставится на поле как есть, в схему управления — следующим шагом).
 // chart — у блока есть время-токовая характеристика (галочка «на график»).
 
 export const FAMILIES = {
@@ -22,6 +23,13 @@ export const FAMILIES = {
   T0: { ru: "Клеммы", en: "Terminals", letter: "X", kind: "header", on: ["TAG1", "MFG", "CAT", "SEC"] },
   MO: { ru: "Двигатель", en: "Motor", letter: "M", kind: "load", on: ["TAG1", "DESC1", "P", "UN", "COS", "EFF", "KI"] },
   LD: { ru: "Нагрузка", en: "Load", letter: "E", kind: "load", on: ["TAG1", "DESC1", "P", "UN", "PH", "COS"] },
+  LT: { ru: "Сигнальная лампа", en: "Pilot light", letter: "P", kind: "ctl", on: ["TAG1", "DESC1", "MFG", "CAT", "UC", "SOCKET", "LED", "LCOLOR"] },
+  PB: { ru: "Кнопка", en: "Pushbutton", letter: "S", kind: "ctl", on: ["TAG1", "DESC1", "MFG", "CAT", "CONTACT", "LCOLOR", "LED"] },
+  ES: { ru: "Аварийный стоп", en: "Emergency stop", letter: "S", kind: "ctl", on: ["TAG1", "DESC1", "MFG", "CAT", "CONTACT"] },
+  SS: { ru: "Переключатель", en: "Selector switch", letter: "S", kind: "ctl", on: ["TAG1", "DESC1", "MFG", "CAT", "CONTACT", "POS"] },
+  KA: { ru: "Реле", en: "Relay", letter: "K", kind: "ctl", on: ["TAG1", "DESC1", "MFG", "CAT", "UC", "CONTACT"] },
+  LS: { ru: "Концевой выключатель", en: "Limit switch", letter: "B", kind: "ctl", on: ["TAG1", "DESC1", "MFG", "CAT", "CONTACT"] },
+  PW: { ru: "Блок питания", en: "Power supply", letter: "G", kind: "ctl", on: ["TAG1", "DESC1", "MFG", "CAT", "UN", "UC", "IN"] },
   AX: { ru: "Блок-контакт", en: "Auxiliary contact", letter: "B", kind: "acc", on: ["TAG1", "MFG", "CAT", "CONTACT"] },
   SX: { ru: "Сигнальный контакт", en: "Signal contact", letter: "B", kind: "acc", on: ["TAG1", "MFG", "CAT", "CONTACT"] },
   SH: { ru: "Расцепитель", en: "Release", letter: "B", kind: "acc", on: ["TAG1", "MFG", "CAT", "UC"] },
@@ -29,7 +37,8 @@ export const FAMILIES = {
 };
 
 // порядок в перечне аппаратуры
-export const PALETTE = ["LINE", "SRC", "BUS", "ATS", "DS", "CB", "MS", "FU", "CR", "OL", "VF", "XF", "W0", "T0", "MO", "LD"];
+export const CONTROL = ["PB", "ES", "SS", "LT", "KA", "LS", "PW"];
+export const PALETTE = ["LINE", "SRC", "BUS", "ATS", "DS", "CB", "MS", "FU", "CR", "OL", "VF", "XF", "W0", "T0", "MO", "LD", ...CONTROL];
 export const ACCESSORIES = ["AX", "SX", "SH", "DR"];
 // группы барабана аппаратуры — по образцу графического меню AutoCAD Electrical (IEC): кнопка группы раскрывает барабан левее
 export const GROUPS = [
@@ -38,12 +47,14 @@ export const GROUPS = [
   { key: "fusesXf", icon: "FU", items: ["FU", "XF"] },
   { key: "motorCtl", icon: "MO", items: ["MO", "CR", "OL", "VF"] },
   { key: "terminals", icon: "T0", items: ["T0", "W0", "BUS"] },
+  { key: "ctlDev", icon: "PB", items: CONTROL },
   { key: "accessories", icon: "AX", items: ["AX", "SX", "SH", "DR"] },
 ];
 // семейства, которые могут быть заголовком слоя (горизонтальным соединением)
 // третий уровень барабана — исполнения аппарата, как «1-, 2-, 3-полюсный» в меню AutoCAD Electrical;
 // исполнение — это готовые значения атрибутов, семейство то же
 const poles = (...n) => n.map((v) => ({ key: "poles" + v, attrs: { POLES: v } }));
+export const LAMP_COLORS = ["WHITE", "RED", "GREEN", "YELLOW", "BLUE", "ORANGE"];
 const contacts = ["NO", "NC", "CO"].map((v) => ({ key: "contact" + v, attrs: { CONTACT: v } }));
 export const VARIANTS = {
   CB: poles("1", "2", "3", "4"),
@@ -54,6 +65,15 @@ export const VARIANTS = {
   AX: contacts,
   SX: contacts,
   LD: [{ key: "ph3", attrs: { PH: "3" } }, { key: "ph1", attrs: { PH: "1" } }],
+  // лампа одна, меняется цвет линзы; напряжение, патрон и LED — в карточке
+  LT: LAMP_COLORS.map((v) => ({ key: "color" + v, attrs: { LCOLOR: v } })),
+  PB: [
+    { key: "pbStart", attrs: { CONTACT: "NO", LCOLOR: "GREEN", LED: "NO" } },
+    { key: "pbStop", attrs: { CONTACT: "NC", LCOLOR: "RED", LED: "NO" } },
+    { key: "pbLit", attrs: { CONTACT: "NO", LCOLOR: "GREEN", LED: "YES", UC: "24 DC" } },
+  ],
+  SS: [{ key: "pos2", attrs: { POS: "2" } }, { key: "pos3", attrs: { POS: "3" } }],
+  LS: contacts.slice(0, 2),
 };
 
 export const HEADER_FAMILIES = ["BUS", "ATS", "DS", "W0", "T0", "CB", "FU"];
@@ -89,6 +109,10 @@ export const ATTRS = [
   { key: "KS", ru: "Коэффициент спроса", en: "Demand factor", type: "num" },
   { key: "KI", ru: "Пусковой ток Iп/Iн", en: "Starting current Is/In", type: "num" },
   { key: "UC", ru: "Напряжение управления", en: "Control voltage", unit: "В", type: "text" },
+  { key: "SOCKET", ru: "Патрон", en: "Socket", type: "sel", opts: ["INT", "BA9S"], say: "socket" },
+  { key: "LED", ru: "Светодиод", en: "LED", type: "sel", opts: ["YES", "NO"], say: "led" },
+  { key: "LCOLOR", ru: "Цвет линзы", en: "Lens colour", type: "sel", opts: LAMP_COLORS, say: "color" },
+  { key: "POS", ru: "Положений", en: "Positions", type: "sel", opts: ["2", "3"] },
   { key: "CONTACT", ace: "CONTACT", ru: "Контакт", en: "Contact", type: "sel", opts: ["NO", "NC", "CO"] },
   { key: "SEC", ru: "Сечение", en: "Cross-section", unit: "мм²", type: "text" },
   { key: "LEN", ru: "Длина", en: "Length", unit: "м", type: "num" },
@@ -114,6 +138,13 @@ export const DEFAULTS = {
   T0: { SEC: "6" },
   MO: { P: 4, UN: 400, COS: 0.82, EFF: 0.87, KI: 7 },
   LD: { P: 3, UN: 400, PH: "3", COS: 0.95 },
+  LT: { UC: "24 DC", SOCKET: "INT", LED: "YES", LCOLOR: "WHITE" },
+  PB: { CONTACT: "NO", LCOLOR: "GREEN", LED: "NO" },
+  ES: { CONTACT: "NC" },
+  SS: { CONTACT: "NO", POS: "2" },
+  KA: { UC: "24 DC", CONTACT: "CO" },
+  LS: { CONTACT: "NC" },
+  PW: { UN: 230, UC: "24 DC", IN: 2.5 },
   AX: { CONTACT: "NO" },
   SX: { CONTACT: "NO" },
   SH: { UC: "230 AC" },
