@@ -947,9 +947,11 @@ async function importDxf(file) {
   (p.sheets ||= {}).control = { items: {}, links: [], dxf: { key: p.id, w: r.sheet.w, h: r.sheet.h, hits: r.sheet.hits } };
   store.save(p);
   lib.absorb(p);
+  // таблицы спецификации чертежа — в базу аппаратов
+  const toBase = lib.addMany(r.tables.flatMap((d) => lib.fromTable(d)));
   open(p);
   showView("control");
-  toast(`${t("dxfDone")}: ${t("dxfSheets")} ${r.sheets}, ${t("dxfBlocks")} ${r.blocks}, ${t("dxfLooks")} ${r.looks}`);
+  toast(`${t("dxfDone")}: ${t("dxfSheets")} ${r.sheets}, ${t("dxfBlocks")} ${r.blocks}, ${t("dxfLooks")} ${r.looks}, ${t("dxfBase")} ${toBase}`);
 }
 async function openFile() {
   const p = await store.importFile(DXF.keepTiles);

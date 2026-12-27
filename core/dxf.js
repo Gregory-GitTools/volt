@@ -230,12 +230,13 @@ function flatten(D) {
         return;
       }
       case "INSERT":
+      case "ACAD_TABLE":
       case "DIMENSION": {
         const B = D.blocks[get(e, 2, "").trim()];
         if (!B || depth > 12) return;
         const sx = e.type === "INSERT" ? num(e, 41, 1) : 1, sy = e.type === "INSERT" ? num(e, 42, 1) : 1;
         const a = e.type === "INSERT" ? (num(e, 50) * Math.PI) / 180 : 0;
-        const px = e.type === "INSERT" ? num(e, 10) : 0, py = e.type === "INSERT" ? num(e, 20) : 0;
+        const px = e.type === "DIMENSION" ? 0 : num(e, 10), py = e.type === "DIMENSION" ? 0 : num(e, 20);
         const L = [Math.cos(a) * sx, Math.sin(a) * sx, -Math.sin(a) * sy, Math.cos(a) * sy, px, py];
         const M2 = mul(M, mul(L, [1, 0, 0, 1, -B.x, -B.y]));
         const from = prims.length;
@@ -251,8 +252,25 @@ function flatten(D) {
     draw(e, ID, null, null, 0, (ins, B, from, to) => {
       const attrs = {};
       for (const a of ins.sub) if (a.type === "ATTRIB") attrs[get(a, 2, "").trim().toUpperCase()] = special(get(a, 1, "")).trim();
-      inserts.push({ name: B.name, attrs, from, to, x: num(ins, 10), y: num(ins, 20) });
+      inserts.push({ name: B.name, attrs, from, to, x: num(ins, 10), y: num(ins, 20), table: ins.type === "ACAD_TABLE" ? cells(ins, from, to) : null });
     });
+  // таблица AutoCAD: ячейка текста — по ширинам колонок и высотам строк от левого верхнего угла
+  function cells(ins, from, to) {
+    const X = num(ins, 10), Y = num(ins, 20), ws = all(ins, 142).map(Number), hs = all(ins, 141).map(Number);
+    const at = (d, list) => {
+      let s = 0;
+      for (let i = 0; i < list.length; i++) if (d < (s += list[i])) return i;
+      return -1;
+    };
+    const out = hs.map(() => ws.map(() => ""));
+    for (let i = from; i < to; i++) {
+      const q = prims[i];
+      if (q.t !== "text") continue;
+      const r = at(Y - q.y, hs), c = at(q.x - X, ws);
+      if (r >= 0 && c >= 0) out[r][c] = (out[r][c] ? out[r][c] + " " : "") + q.s.trim();
+    }
+    return out;
+  }
   return { prims, inserts };
 }
 
@@ -363,8 +381,8 @@ export function importInto(p, buf) {
 
   // Layout: посадочные места P_TAG1, иначе надпись-обозначение в наименьшем контуре
   p.looks ||= {};
-  const own = new Set(); // примитивы внутри вставок-аппаратов — не надписи Layout
-  for (const ins of [...tagged, ...inserts.filter((x) => x.attrs.TAG2)]) for (let i = ins.from; i < ins.to; i++) own.add(i);
+  const own = new Set(); // примитивы внутри вставок-аппаратов и таблиц — не надписи Layout
+  for (const ins of [...tagged, ...inserts.filter((x) => x.attrs.TAG2 || x.table)]) for (let i = ins.from; i < ins.to; i++) own.add(i);
   const looks = [];
   // посадочное место: P_TAG1 AutoCAD Electrical или NAME (подпись блока Layout) = обозначение аппарата
   const placeOf = (x) => (byTag.has(x.attrs.P_TAG1) && x.attrs.P_TAG1) || (!tagOf(x) && byTag.has(x.attrs.NAME) && x.attrs.NAME) || "";
@@ -376,7 +394,7 @@ export function importInto(p, buf) {
   prims.forEach((q, i) => q.t === "text" && !own.has(i) && byTag.has(q.s.trim()) && labels.push({ tag: q.s.trim(), x: q.x, y: q.y + q.h / 2 }));
   const shapes = [];
   prims.forEach((q, i) => q.t === "line" && q.closed && !own.has(i) && shapes.push(bboxOf(prims, i, i + 1)));
-  for (const ins of inserts) if (!tagOf(ins) && !ins.attrs.TAG2 && !placeOf(ins) && !("WD_TB" in ins.attrs) && !FRAME.test(ins.name)) shapes.push(bboxOf(prims, ins.from, ins.to));
+  for (const ins of inserts) if (!tagOf(ins) && !ins.attrs.TAG2 && !placeOf(ins) && !ins.table && !("WD_TB" in ins.attrs) && !FRAME.test(ins.name)) shapes.push(bboxOf(prims, ins.from, ins.to));
   const at = (b, l) => l.x >= b[0] && l.x <= b[2] && l.y >= b[1] && l.y <= b[3];
   for (const l of labels) {
     const b = byTag.get(l.tag);
@@ -429,7 +447,11 @@ export function importInto(p, buf) {
     .sort((a, b) => b.B[3] - a.B[3] || a.B[0] - b.B[0])
     .map((x) => ({ ...pos(x.B), svg: toSvg(x.prims, x.B, U) }));
   const sheet = { w: r2((W[2] - W[0]) * U), h: r2((W[3] - W[1]) * U), tiles: out, hits: hits.filter((x) => x.b[2] > x.b[0]).map((x) => ({ id: x.id, ...pos(x.b) })) };
-  return { sheet, blocks: byTag.size, looks: looks.length, sheets: frames.length + (rest.length ? 1 : 0) };
+  // таблицы чертежа — спецификации для базы; продолжение на другом листе с испорченной шапкой получает шапку первой
+  const tables = inserts.filter((x) => x.table?.length > 1).map((x) => x.table);
+  const head = tables.find((d) => d[0].some((c) => /manufacturer|изготовитель|производитель/i.test(c)))?.[0];
+  if (head) for (const d of tables) if (d[0] !== head && d[0].length === head.length && d[0].filter((c, i) => c === head[i]).length >= head.length - 1) d[0] = head;
+  return { sheet, tables, blocks: byTag.size, looks: looks.length, sheets: frames.length + (rest.length ? 1 : 0) };
 }
 
 // ---------- листы чертежа — в IndexedDB (в проекте они не помещаются) ----------

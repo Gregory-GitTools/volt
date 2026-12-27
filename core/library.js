@@ -356,10 +356,10 @@ export function absorb(p) {
 
 // ---------- спецификация (CSV / XLSX): строка заголовков ищется сама ----------
 const HEAD = {
-  CATALOG: /^(cat|catalog|catalogue|cat\.? ?(no|nr|number|#)|catalog ?(no|nr|number|#)|part ?(no|nr|number|#)?|article|art\.? ?(no|nr)?|артикул|каталожный номер|кат\.? ?номер|order ?(no|code|number)|type ?(no|code)|код( заказа)?|ordering code|item ?code)$/i,
+  CATALOG: /^(cat|catalog|catalogue|component ?code|cat\.? ?(no|nr|number|#)|catalog ?(no|nr|number|#)|part ?(no|nr|number|#)?|article|art\.? ?(no|nr)?|артикул|каталожный номер|кат\.? ?номер|order ?(no|code|number)|type ?(no|code)|код( заказа)?|ordering code|item ?code)$/i,
   MANUFACTURER: /^(mfg|mfr|manufacturer|maker|brand|vendor|производитель|изготовитель|фирма|завод)$/i,
   DESCRIPTION: /^(desc|description|desc1|catdesc|описание|наименование|name|designation|название|item description)$/i,
-  TAG: /^(tag|tags|tag1|item|обозначение|поз\.?|позиция|pos\.?|position|reference|ref\.?|device tag|des\.?)$/i,
+  TAG: /^(tag|tags|tag1|item|component ?name|обозначение|поз\.?|позиция|pos\.?|position|reference|ref\.?|device tag|des\.?)$/i,
   FAMILY: /^(family|семейство|класс)$/i,
 };
 // семейство по букве обозначения — по нашей практике
