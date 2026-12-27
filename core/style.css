@@ -881,7 +881,16 @@ svg {
   text-overflow: ellipsis;
 }
 
-.field-row input[type="checkbox"], .check input {
+/* галочка в настройках: строка во всю ширину, нажимается и подпись */
+.check-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: calc(var(--row) + 3px);
+  cursor: pointer;
+}
+
+.field-row input[type="checkbox"], .check input, .check-row input {
   width: 16px;
   height: 16px;
   margin: 0;

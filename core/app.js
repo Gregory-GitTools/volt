@@ -933,9 +933,23 @@ async function importDxf(file) {
   toast(`${t("dxfDone")}: ${t("dxfSheets")} ${r.sheets}, ${t("dxfBlocks")} ${r.blocks}, ${t("dxfLooks")} ${r.looks}`);
 }
 async function openFile() {
-  const p = await store.importFile();
+  const p = await store.importFile(DXF.keepTiles);
   if (p) open(p);
   else toast(t("importFail"));
+}
+
+// сохранить в файл; с исходным чертежом — если стоит галочка в настройках, и тогда каждый раз предупредить о размере
+const withSource = () => localStorage.getItem("volt-source") !== "0";
+async function saveFile() {
+  const p = ctx.p;
+  const keys = Object.values(p.sheets || {}).map((s) => s.dxf?.key).filter(Boolean);
+  if (!keys.length || !withSource()) return store.exportFile(p);
+  const source = {};
+  for (const k of keys) source[k] = await DXF.tiles(k);
+  const n = JSON.stringify(source).length / 1024;
+  const size = n < 1024 ? `${Math.ceil(n)} ${t("kb")}` : `${(n / 1024).toFixed(1)} ${t("mb")}`;
+  if (!confirm(`${t("sourceWarn")} ${size}`)) return;
+  store.exportFile(p, source);
 }
 
 // ---------- диспетчер проектов: открыть файл, создать, сохранить в файл, добавить (совместить) файл справа; проекты устройства ----------
@@ -954,7 +968,7 @@ function renderPM() {
   };
   b("open", "pmOpen", true, openFile);
   b("plus", "pmNew", true, () => create());
-  b("save", "pmSave", !!ctx.p, () => store.exportFile(ctx.p));
+  b("save", "pmSave", !!ctx.p, saveFile);
   b("merge", "pmMerge", !!ctx.p, async () => {
     const o = await store.readFile();
     if (!o) return toast(t("importFail"));
@@ -1262,6 +1276,12 @@ function settings(body) {
     langs.append(b);
   }
   body.append(langs);
+  sec("projectFile");
+  const src = document.createElement("label");
+  src.className = "check-row";
+  src.innerHTML = `<input type="checkbox"${withSource() ? " checked" : ""}><span>${t("withSource")}</span>`;
+  src.querySelector("input").onchange = (e) => localStorage.setItem("volt-source", e.target.checked ? "1" : "0");
+  body.append(src);
 }
 
 // ---------- левая панель: без проекта в ней список проектов ----------

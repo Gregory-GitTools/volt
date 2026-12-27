@@ -655,6 +655,8 @@ export function createSheet(ctx, el, calcMod, kind) {
       dxfEl.style.height = d.h + "px";
       DXF.tiles(d.key).then((list) => {
         if (dxfKey !== d.key) return;
+        // файл сохранён без исходного чертежа — нечего и выбирать
+        if (!list.length) for (const e of dxfEl.querySelectorAll(".dxf-hit")) e.remove();
         for (const x of list) {
           const tile = h("div", "dxf-sheet", x.svg);
           Object.assign(tile.style, { left: x.x + "px", top: x.y + "px", width: x.w + "px", height: x.h + "px" });

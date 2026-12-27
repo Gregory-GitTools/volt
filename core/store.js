@@ -24,8 +24,9 @@ export function remove(id) {
 
 export const fileName = (p) => `Volt_${p.number}_${p.name}`.replace(/[\\/:*?"<>|]+/g, "_") + ".volt";
 
-export async function exportFile(p) {
-  const text = JSON.stringify(p, null, 1);
+// source — листы исходного чертежа { ключ: плитки }: с ними файл самодостаточен и на другой машине
+export async function exportFile(p, source) {
+  const text = JSON.stringify(source ? { ...p, source } : p, null, 1);
   if (window.showSaveFilePicker) {
     try {
       const h = await showSaveFilePicker({ suggestedName: fileName(p), types: [{ description: "Volt", accept: { "application/json": [".volt"] } }] });
@@ -42,10 +43,15 @@ export async function exportFile(p) {
   URL.revokeObjectURL(a.href);
 }
 
-// открыть из файла — проект сохраняется на устройстве; readFile — только прочитать (для «Добавить (совместить)»)
-export async function importFile() {
+// открыть из файла — проект сохраняется на устройстве; readFile — только прочитать (для «Добавить (совместить)»);
+// листы исходного чертежа, если они в файле, — в хранилище чертежей этого браузера
+export async function importFile(keep) {
   const p = await readFile();
-  if (p) save(p);
+  if (!p) return p;
+  const src = p.source;
+  delete p.source;
+  if (src && keep) for (const [k, tiles] of Object.entries(src)) await keep(k, tiles);
+  save(p);
   return p;
 }
 
