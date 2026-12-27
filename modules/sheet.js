@@ -23,7 +23,7 @@ const BUS_STEP = 11; // шаг линий шины
 const PH_W = BUS_STEP; // шаг вертикальных фаз — такой же
 const LK = PH_W / (14 * 1.5); // масштаб крупных символов: шаг их полюсов (14 единиц по 1,5 px) равен шагу фаз
 const FAN = 10; // фазы сходятся к символу целиком (двигатель, нагрузка) и расходятся от него
-const LARGE_TOP = 6;
+const LARGE_TOP = 22; // над символом — место под маркировку выводов
 const PERWIRE = ["T0", "CB", "DS"]; // на точке — свой знак на каждом проводе, без линий шины
 // цвета проводников: N — синий, PE — жёлтый, ниже 230 В — красный; расхождение с калькулятором — красный пунктир
 const TONE = { N: "#1e88e5", PE: "#f9a825" };
@@ -47,6 +47,31 @@ function cond(b) {
 }
 // проводники на выходе: трансформатор на 250 В и ниже — два провода, правый — N
 const condOut = (b) => (b.fam === "XF" && +b.attrs.UN > 0 && +b.attrs.UN <= 250 ? ["L1", "N"] : cond(b));
+// маркировка выводов — как на нашем чертеже (ACE TERMnn): силовой полюс 1L1/2T1, полюс N — N/N, вспомогательная цепь 1/2;
+// двигатель U1 V1 W1, трансформатор 1U…/2U…, ПЧ L1…/U V W, лампа X1/X2, реле A1/A2, контакт 13/14 или 11/12.
+// top — выводы входа по фазам, bot — выхода; у источника нет входа, у нагрузки — выхода
+const one = (b) => (b.attrs.PH === "1" ? ["L", "N"] : ["L1", "L2", "L3"]);
+const CONTACT_TERMS = { NO: ["13", "14"], NC: ["11", "12"], CO: ["11", "14"] };
+function terms(b) {
+  if (!isWhole(b.fam)) {
+    const n = poles(b);
+    const pole = (i, k) => (n === 4 && i === 3 ? "N" : n >= 3 ? `${2 * i + k}${k === 1 ? "L" : "T"}${i + 1}` : String(2 * i + k));
+    const at = (k) => cond(b).map((_, i) => pole(i, k));
+    return { top: at(1), bot: at(2) };
+  }
+  const c = CONTACT_TERMS[b.attrs.CONTACT];
+  switch (b.fam) {
+    case "MO": return { top: b.attrs.PH === "1" ? ["U1", "U2"] : ["U1", "V1", "W1"], bot: [] };
+    case "LD": return { top: one(b), bot: [] };
+    case "SRC": case "LINE": return { top: [], bot: one(b) };
+    case "XF": return { top: ["1U", "1V", "1W"], bot: condOut(b).length === 2 ? ["2U", "2N"] : ["2U", "2V", "2W"] };
+    case "VF": return { top: one(b), bot: ["U", "V", "W"] };
+    case "LT": return { top: ["X1"], bot: ["X2"] };
+    case "KA": case "SH": return { top: ["A1"], bot: ["A2"] };
+    case "PW": return { top: ["L"], bot: ["+"] };
+    default: return { top: [c ? c[0] : "1"], bot: [c ? c[1] : "2"] };
+  }
+}
 const tone = (nm, U, base) => TONE[nm] || (U > 0 && U < 230 ? LOW : base);
 // линии шины: L1…Ln, N, PE
 const busLines = (a) => ["L1", "L2", "L3"].slice(0, +a.POL || 3).concat(a.NEUT === "NO" ? [] : ["N"], a.PE === "NO" ? [] : ["PE"]);
@@ -289,6 +314,7 @@ export function createSheet(ctx, el, calcMod, kind) {
       cell.dataset.c = it.c;
       cell.append(blockEl(b, on(id), pick));
       grid.append(cell);
+      if (MULTI) termLabels(it, b, wires);
       // символ целиком: фазы сходятся к его оси сверху и расходятся снизу — если на листе есть провод
       const e = ends(it, b);
       if (e.sym && !b.gone) {
@@ -314,6 +340,24 @@ export function createSheet(ctx, el, calcMod, kind) {
     });
     grid.insertAdjacentHTML("afterbegin", `<svg class="wires" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${wires.join("")}${[...marks.values()].join("")}</svg>`);
     el.append(h("div", "fold-row"), grid);
+  }
+
+  // маркировка выводов: вдоль провода слева от него, снизу вверх, как TERMnn вертикального символа ACE;
+  // входы — над выводом, выходы — под ним (у символа целиком — от точки, где фазы расходятся)
+  function termLabels(it, b, out) {
+    const r = rows[it.r], e = ends(it, b), u = 1.5 * LK; // пикселей в единице крупного символа
+    const x0 = colX(it.c) + WX;
+    const T = terms(b), names = cond(b), outs = condOut(b);
+    const text = (x, y, s, anchor, nm) =>
+      out.push(`<text x="${x - 2}" y="${y}" transform="rotate(-90 ${x - 2} ${y})" text-anchor="${anchor}"${TONE[nm] ? ` style="fill:${TONE[nm]}"` : ""}>${esc(s)}</text>`);
+    T.top.forEach((s, i) => text(x0 + i * PH_W, e.top - 2, s, "start", names[i]));
+    T.bot.forEach((s, i) => text(x0 + i * PH_W, e.bot + 2, s, "end", outs[i]));
+    // катушка контактора — A1 над ней, A2 под ней
+    if (b.fam === "CR") {
+      const cx = x0 + (poles(b) * 14 + 9 - 13) * u;
+      const y = (v) => r.y + LARGE_TOP + (v + 4) * u;
+      out.push(`<text x="${cx}" y="${y(16) - 2}" text-anchor="middle">A1</text><text x="${cx}" y="${y(28) + 9}" text-anchor="middle">A2</text>`);
+    }
   }
 
   function blockEl(b, on, pick) {
