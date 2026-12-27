@@ -89,8 +89,11 @@ export function large(b) {
 }
 
 // значки только для барабана (на схеме — с выводами): клемма — перечёркнутый кружок
+// шина — три линии, АВР — стрелка в обе стороны
 const ICON = {
   T0: '<circle cx="12" cy="24" r="6"/><path d="M7.5 28.5l9-9"/>',
+  BB: '<path d="M5 12V36M12 12V36M19 12V36"/>',
+  ATS: '<path d="M2 24h20M6 20l-4 4 4 4M18 20l4 4-4 4"/>',
 };
 // крупные значки барабана — без выводов, квадрат 24×24 вокруг середины
 const M = (y, size, s) => `<text x="12" y="${y}" font-size="${size}" text-anchor="middle" fill="currentColor" stroke="none">${s}</text>`;

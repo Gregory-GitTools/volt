@@ -10,6 +10,7 @@ export const FAMILIES = {
   SRC: { ru: "Генератор", en: "Generator", letter: "G", kind: "source", on: ["TAG1", "DESC1", "UN", "IK"] },
   LINE: { ru: "Линия", en: "Line", letter: "W", kind: "source", on: ["TAG1", "DESC1", "UN", "IK"] },
   BUS: { ru: "Провод", en: "Wire", letter: "W", kind: "header", on: ["TAG1", "DESC1", "IN", "COLOR"] },
+  BB: { ru: "Шина", en: "Busbar", letter: "W", kind: "header", on: ["TAG1", "DESC1", "IN", "POL", "NEUT", "PE", "COLOR"] },
   ATS: { ru: "АВР", en: "ATS", letter: "Q", kind: "header", on: ["TAG1", "DESC1", "MFG", "CAT", "IN", "POLES"] },
   CB: { ru: "Автоматический выключатель", en: "Circuit breaker", letter: "F", chart: "cb", on: ["TAG1", "DESC1", "MFG", "CAT", "IN", "CURVE", "POLES", "ICU"] },
   MS: { ru: "Автомат защиты двигателя", en: "Motor protection breaker", letter: "F", chart: "ms", on: ["TAG1", "DESC1", "MFG", "CAT", "IN", "IR", "POLES"] },
@@ -20,14 +21,14 @@ export const FAMILIES = {
   VF: { ru: "Преобразователь частоты", en: "Frequency converter", letter: "T", on: ["TAG1", "DESC1", "MFG", "CAT", "P", "IN"] },
   XF: { ru: "Трансформатор", en: "Transformer", letter: "T", on: ["TAG1", "DESC1", "MFG", "CAT", "SN", "UN", "UK"] },
   W0: { ru: "Кабель", en: "Cable", letter: "W", kind: "header", on: ["TAG1", "CAT", "SEC", "LEN", "MAT", "COLOR"] },
-  T0: { ru: "Клеммы", en: "Terminals", letter: "X", kind: "header", on: ["TAG1", "MFG", "CAT", "SEC"] },
+  T0: { ru: "Клемма", en: "Terminal", letter: "X", kind: "header", on: ["TAG1", "MFG", "CAT", "SEC"] },
   MO: { ru: "Двигатель", en: "Motor", letter: "M", kind: "load", on: ["TAG1", "DESC1", "P", "UN", "COS", "EFF", "KI"] },
   LD: { ru: "Нагрузка", en: "Load", letter: "E", kind: "load", on: ["TAG1", "DESC1", "P", "UN", "PH", "COS"] },
   LT: { ru: "Сигнальная лампа", en: "Pilot light", letter: "H", kind: "ctl", on: ["TAG1", "DESC1", "MFG", "CAT", "UC", "SOCKET", "LED", "LCOLOR"] },
   PB: { ru: "Кнопка", en: "Pushbutton", letter: "S", kind: "ctl", on: ["TAG1", "DESC1", "MFG", "CAT", "CONTACT", "LCOLOR", "LED"] },
   ES: { ru: "Аварийный стоп", en: "Emergency stop", letter: "S", kind: "ctl", on: ["TAG1", "DESC1", "MFG", "CAT", "CONTACT"] },
   SS: { ru: "Переключатель", en: "Selector switch", letter: "S", kind: "ctl", on: ["TAG1", "DESC1", "MFG", "CAT", "CONTACT", "POS"] },
-  KA: { ru: "Реле", en: "Relay", letter: "K", kind: "ctl", on: ["TAG1", "DESC1", "MFG", "CAT", "UC", "CONTACT"] },
+  KA: { ru: "Реле", en: "Relay", letter: "R", kind: "ctl", on: ["TAG1", "DESC1", "MFG", "CAT", "UC", "CONTACT"] },
   LS: { ru: "Концевой выключатель", en: "Limit switch", letter: "B", kind: "ctl", on: ["TAG1", "DESC1", "MFG", "CAT", "CONTACT"] },
   PW: { ru: "Блок питания", en: "Power supply", letter: "G", kind: "ctl", on: ["TAG1", "DESC1", "MFG", "CAT", "UN", "UC", "IN"] },
   AX: { ru: "Блок-контакт", en: "Auxiliary contact", letter: "B", kind: "acc", on: ["TAG1", "MFG", "CAT", "CONTACT"] },
@@ -41,14 +42,16 @@ export const CONTROL = ["PB", "ES", "SS", "LT", "KA", "LS", "PW"];
 export const PALETTE = ["LINE", "SRC", "BUS", "ATS", "DS", "CB", "MS", "FU", "CR", "OL", "VF", "XF", "W0", "T0", "MO", "LD", ...CONTROL];
 export const ACCESSORIES = ["AX", "SX", "SH", "DR"];
 // группы барабана аппаратуры — по образцу графического меню AutoCAD Electrical (IEC): кнопка группы раскрывает барабан левее
+// «Точка» — то, что встаёт поверх точки или в её разрыв; вертикальные провода это не меняет
 export const GROUPS = [
+  { key: "point", icon: "BB", point: true, items: ["T0", "BB", "ATS", "CB", "DS"] },
   { key: "sources", icon: "SOURCES", items: ["LINE", "SRC"] },
-  { key: "switches", icon: "CB", items: ["CB", "MS", "DS", "ATS"] },
+  { key: "switches", icon: "CB", items: ["CB", "MS", "DS"] },
   { key: "fusesXf", icon: "FU", items: ["FU", "XF"] },
   { key: "motorCtl", icon: "MO", items: ["MO", "CR", "OL", "VF"] },
   { key: "terminals", icon: "T0", items: ["T0", "W0", "BUS"] },
   { key: "ctlDev", icon: "PB", items: CONTROL },
-  { key: "accessories", icon: "AX", items: ["AX", "SX", "SH", "DR"] },
+  { key: "accGroup", icon: "AX", items: ["AX", "SX", "SH", "DR"] },
 ];
 // семейства, которые могут быть заголовком слоя (горизонтальным соединением)
 // третий уровень барабана — исполнения аппарата, как «1-, 2-, 3-полюсный» в меню AutoCAD Electrical;
@@ -76,7 +79,7 @@ export const VARIANTS = {
   LS: contacts.slice(0, 2),
 };
 
-export const HEADER_FAMILIES = ["BUS", "ATS", "DS", "W0", "T0", "CB", "FU"];
+export const HEADER_FAMILIES = ["BUS", "BB", "ATS", "DS", "W0", "T0", "CB", "FU"];
 // секционные аппараты — встают в разрыв точки
 export const TIE_FAMILIES = ["ATS", "DS", "CB"];
 
@@ -110,7 +113,10 @@ export const ATTRS = [
   { key: "KI", ru: "Пусковой ток Iп/Iн", en: "Starting current Is/In", type: "num" },
   { key: "UC", ru: "Напряжение управления", en: "Control voltage", unit: "В", type: "text" },
   { key: "SOCKET", ru: "Патрон", en: "Socket", type: "sel", opts: ["INT", "BA9S"], say: "socket" },
-  { key: "LED", ru: "Светодиод", en: "LED", type: "sel", opts: ["YES", "NO"], say: "led" },
+  { key: "LED", ru: "Светодиод", en: "LED", type: "sel", opts: ["YES", "NO"], say: "yn" },
+  { key: "POL", ru: "Полярность", en: "Phases", type: "sel", opts: ["1", "2", "3"], say: "pol" },
+  { key: "NEUT", ru: "N", en: "N", type: "sel", opts: ["YES", "NO"], say: "yn" },
+  { key: "PE", ru: "PE", en: "PE", type: "sel", opts: ["YES", "NO"], say: "yn" },
   { key: "LCOLOR", ru: "Цвет линзы", en: "Lens colour", type: "sel", opts: LAMP_COLORS, say: "color" },
   { key: "POS", ru: "Положений", en: "Positions", type: "sel", opts: ["2", "3"] },
   { key: "CONTACT", ace: "CONTACT", ru: "Контакт", en: "Contact", type: "sel", opts: ["NO", "NC", "CO"] },
@@ -125,6 +131,7 @@ export const DEFAULTS = {
   SRC: { UN: 400, IK: 10 },
   LINE: { UN: 400, IK: 10 },
   BUS: { IN: 250 },
+  BB: { IN: 250, POL: "3", NEUT: "YES", PE: "YES" },
   CB: { IN: 16, CURVE: "C", POLES: "3", ICU: 10 },
   MS: { IN: 10, IR: 8, POLES: "3" },
   FU: { IN: 16, POLES: "3" },

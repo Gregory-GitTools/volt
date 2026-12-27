@@ -1,6 +1,6 @@
 // Проекты хранятся только на этом устройстве (localStorage). Перенос — экспортом в файл и импортом:
 // один проект — один файл Volt_<номер>_<название>.volt (JSON).
-import { newProject, addLayer, addBlock } from "./model.js";
+import { newProject, addLayer, addBlock, upgrade } from "./model.js";
 
 const INDEX = "volt.index";
 const KEY = (id) => `volt.p.${id}`;
@@ -15,7 +15,7 @@ export function save(p) {
   localStorage.setItem(INDEX, JSON.stringify(idx));
 }
 
-export const load = (id) => JSON.parse(localStorage.getItem(KEY(id)) || "null");
+export const load = (id) => upgrade(JSON.parse(localStorage.getItem(KEY(id)) || "null"));
 
 export function remove(id) {
   localStorage.removeItem(KEY(id));
@@ -49,7 +49,7 @@ export function importFile() {
       const f = inp.files[0];
       if (!f) return resolve(null);
       try {
-        const p = JSON.parse(await f.text());
+        const p = upgrade(JSON.parse(await f.text()));
         if (!p.layers || !p.blocks) throw new Error("not a Volt project");
         save(p);
         resolve(p);

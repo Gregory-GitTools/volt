@@ -182,7 +182,7 @@ function level(i) {
     const it = L.items[k];
     if (it.items) return false; // группу не вытянуть — нажатие остаётся нажатием
     dragOut();
-    calc.startDrag({ kind: "new", fam: it.fam ?? it, attrs: it.attrs }, e);
+    calc.startDrag({ kind: "new", fam: it.fam ?? it, attrs: it.attrs, point: L.point }, e);
   } });
   L.drum.el.classList.add("sub");
   L.drum.el.hidden = true;
@@ -191,18 +191,20 @@ function level(i) {
   watch(L.drum.el);
   return (levels[i] = L);
 }
-// кнопка перечня: группа или аппарат с исполнениями раскрывает барабан уровня next, остальное — ставит аппарат
-function partBtn(it, next) {
-  if (typeof it === "string" && VARIANTS[it]) it = { fam: it, items: VARIANTS[it].map((v) => ({ ...v, fam: it })) };
+// кнопка перечня: группа или аппарат с исполнениями раскрывает барабан уровня next, остальное — ставит аппарат;
+// point — внутри группы «Точка»: короткие имена, ставится только на точку
+function partBtn(it, next, point = false) {
+  if (typeof it === "string" && VARIANTS[it]) it = { fam: it, items: VARIANTS[it].map((v) => ({ ...v, fam: it })), point };
   const f = typeof it === "string" ? it : it.icon || it.fam;
-  const label = typeof it === "string" ? famName(it, getLang()) : it.fam && !it.attrs ? famName(it.fam, getLang()) : t(it.key);
+  const name = (c) => (point && t("pt" + c) !== "pt" + c ? t("pt" + c) : famName(c, getLang()));
+  const label = typeof it === "string" ? name(it) : it.fam && !it.attrs ? name(it.fam) : t(it.key);
   const tone = LENS[it.attrs?.LCOLOR] || famTone(f);
   if (it.items) {
     const b = btn(icon(f), label, false, () => openSub(it, b, next), { tone, label: true, cls: "fam group" });
     return b;
   }
   return btn(icon(f), label, false, () => {
-    calc.place(f, it.attrs);
+    calc.place(f, it.attrs, point);
     pick();
   }, { tone, label: true, cls: "fam" });
 }
@@ -306,10 +308,11 @@ function openSub(g, owner, i) {
   closeSub(i);
   const L = level(i), parent = parentOf(i);
   L.items = g.items;
+  L.point = !!g.point;
   L.owner = owner;
   L.at = performance.now();
   owner.classList.add("on");
-  L.drum.set(g.items.map((it) => partBtn(it, i + 1)));
+  L.drum.set(g.items.map((it) => partBtn(it, i + 1, !!g.point)));
   L.drum.el.hidden = false;
   parent.el.classList.add("dim");
   // по центру барабана: нажатая кнопка докручивается туда

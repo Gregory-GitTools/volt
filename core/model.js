@@ -61,6 +61,17 @@ export function trimEdges(p) {
   while (p.layers.length > 1 && rowEmpty(p, p.layers.at(-1)) && plainHead(p, p.layers.at(-1))) removeLayer(p, p.layers.length - 1);
 }
 
+// старые проекты: заголовок «Провод» с общим соединением — это шина
+export function upgrade(p) {
+  for (const b of Object.values(p?.blocks || {})) {
+    if (!b.head || b.fam !== "BUS" || b.conn !== "bus") continue;
+    b.fam = "BB";
+    b.attrs = { ...DEFAULTS.BB, ...b.attrs };
+    b.on = [...new Set([...FAMILIES.BB.on, ...b.on])];
+  }
+  return p;
+}
+
 export const cellBlock = (p, li, col) => {
   const id = p.layers[li]?.id;
   return Object.values(p.blocks).find((b) => b.layer === id && b.col === col && !b.head);

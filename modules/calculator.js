@@ -138,7 +138,7 @@ export function createCalculator(ctx, el) {
         seg.style.top = r.y + "px";
         seg.style.width = (s.to - s.from + 1) * COL_W - 8 + "px";
         seg.dataset.seg = s.id;
-        const label = bus || b.fam !== "BUS" ? `${tagOf(b)} ${famName(b.fam, getLang())}${b.attrs.IN ? " " + b.attrs.IN + " A" : ""}` : "";
+        const label = bus || b.fam !== "BUS" ? `${tagOf(b)} ${famName(b.fam, getLang())}${b.attrs.IN ? " " + b.attrs.IN + " A" : ""}${b.fam === "BB" ? " " + busPol(b.attrs) : ""}` : "";
         seg.innerHTML = `<div class="bar"${bus && colorOf(s.id) ? ` style="background:${colorOf(s.id)}"` : ""}></div>${label ? `<div class="lab">${esc(label)}</div>` : ""}`;
         seg.onclick = () => ctx.select({ type: "block", id: s.id });
         grid.append(seg);
@@ -339,8 +339,9 @@ export function createCalculator(ctx, el) {
     const seg = e?.closest(".seg");
     const gap = e?.closest(".joint");
     const f = payload.fam || p().blocks[payload.id]?.fam;
-    if (gap && payload.fam && (f === "BUS" || TIE_FAMILIES.includes(f))) return gap;
+    if (gap && payload.fam && (f === "BUS" || f === "BB" || TIE_FAMILIES.includes(f))) return gap;
     if (seg && payload.fam && HEADER_FAMILIES.includes(f)) return seg;
+    if (payload.point || f === "BB") return null;
     if (cell && !ACCESSORIES.includes(f)) return cell;
     return null;
   }
@@ -385,10 +386,13 @@ export function createCalculator(ctx, el) {
     return Math.min(li, pr.layers.length - 1);
   }
 
+  // 3L+N+PE
+  const busPol = (a) => `${a.POL || 3}L${a.NEUT === "NO" ? "" : "+N"}${a.PE === "NO" ? "" : "+PE"}`;
+
   function setHeader(id, f) {
     const b = p().blocks[id];
     M.changeFamily(p(), id, f);
-    if (b.head) b.conn = "bus";
+    if (b.head) b.conn = f === "BUS" ? "direct" : "bus"; // провод — каждая ветка сама по себе
     ctx.sel = { type: "block", id };
     ctx.change();
   }
@@ -409,8 +413,13 @@ export function createCalculator(ctx, el) {
   function fillGap(pr, li, at, f) {
     const l = pr.layers[li];
     const i = l.segs.findIndex((s) => s.from === at);
-    if (f === "BUS") {
+    if (f === "BUS" || f === "BB") {
       if (i > 0) M.mergeSeg(pr, li, l.segs[i - 1].id);
+      // шина в разрыв — участки собраны в одну шину
+      if (f === "BB" && i > 0) {
+        M.changeFamily(pr, l.segs[i - 1].id, "BB");
+        pr.blocks[l.segs[i - 1].id].conn = "bus";
+      }
       ctx.sel = { type: "layer", id: l.id };
       return ctx.change();
     }
@@ -432,16 +441,19 @@ export function createCalculator(ctx, el) {
   }
 
   // нажатие по аппарату — поставить туда, что выбрано
-  function place(f, attrs) {
-    if (attrs) return withPreset(f, attrs, () => place(f));
+  // point — из группы «Точка»: только поверх точки (её участок) или в разрыв
+  function place(f, attrs, point = false) {
+    if (attrs) return withPreset(f, attrs, () => place(f, null, point));
     const pr = p();
     if (!pr) return;
     const sel = ctx.sel;
     const isAcc = ACCESSORIES.includes(f);
     if (sel.type === "gap") {
-      if (f !== "BUS" && !TIE_FAMILIES.includes(f)) return ctx.toast(t("tieOnly"));
+      if (f !== "BUS" && f !== "BB" && !TIE_FAMILIES.includes(f)) return ctx.toast(t("tieOnly"));
       return fillGap(pr, M.layerIndex(pr, sel.layer), sel.at, f);
     }
+    const onPoint = sel.type === "block" && (pr.blocks[sel.id]?.head || pr.blocks[sel.id]?.tie);
+    if ((point || f === "BB") && !onPoint) return ctx.toast(t("pointOnly"));
     if (sel.type === "block") {
       const b = pr.blocks[sel.id];
       if (isAcc && !b.owner) {
@@ -455,15 +467,6 @@ export function createCalculator(ctx, el) {
       }
     }
     if (isAcc) return ctx.toast(t("accessories"));
-    // выделена точка, выбран провод — заголовок точки становится шиной по всей длине
-    if (sel.type === "layer" && f === "BUS" && M.layerIndex(pr, sel.id) > 0) {
-      const l = pr.layers.find((x) => x.id === sel.id);
-      for (const s of l.segs) {
-        M.changeFamily(pr, s.id, "BUS");
-        pr.blocks[s.id].conn = "bus";
-      }
-      return ctx.change();
-    }
     let li = 0, col = pr.cols;
     if (sel.type === "cell") {
       li = grow(pr, sel.layer === "top" ? -1 : sel.layer === "bottom" ? pr.layers.length : M.layerIndex(pr, sel.layer));
