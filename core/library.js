@@ -14,7 +14,7 @@ export const tableOf = (fam) => TABLE[fam] || "MISC_CAT";
 export const CATS = [
   ["AM", "Амперметры", "Ammeters"], ["AN", "Зуммеры, сирены, звонки", "Annunciators, buzzers, bells"], ["C0", "Соединители/выводы", "Connectors"],
   ["CA", "Конденсаторы", "Capacitors"], ["CB", "Автоматические выключатели", "Circuit breakers"], ["CR", "Реле управления", "Control relays"],
-  ["DI", "DIN-рейка", "DIN rail"], ["DN", "Сети устройств", "Device networks"], ["DO", "", ""], ["DR", "Приводные узлы", "Drives"],
+  ["DI", "DIN-рейка", "DIN rail"], ["DN", "Сети устройств", "Device networks"], ["DO", "Дискретные выходы", "Discrete outputs"], ["DR", "Приводные узлы", "Drives"],
   ["DS", "Выключатели", "Disconnects"], ["EN", "Шкафы/аппаратные средства", "Enclosures/hardware"], ["FM", "Частотомеры", "Frequency meters"],
   ["FS", "Датчики расхода", "Flow switches"], ["FT", "Педальные выключатели", "Foot switches"], ["FU", "Предохранители", "Fuses"],
   ["LR", "Реле с механической блокировкой", "Latching relays"], ["LS", "Концевые выключатели", "Limit switches"],
@@ -30,7 +30,7 @@ export const CATS = [
   ["PX", "Датчики приближения", "Proximity sensors"], ["RE", "Резисторы", "Resistors"], ["SS", "Переключатели", "Selector switches"],
   ["SU", "Интерфейсные модули", "Interface modules"], ["SW", "Датчики", "Sensors"], ["TD", "Реле времени", "Timers"],
   ["TRMS", "Клеммы", "Terminals"], ["TS", "Термодатчики", "Temperature switches"], ["VM", "Вольтметры", "Voltmeters"],
-  ["W0", "Кабели", "Cables"], ["WW", "", ""], ["XF", "Трансформаторы", "Transformers"],
+  ["W0", "Кабели", "Cables"], ["WW", "Кабельные короба", "Wireways"], ["XF", "Трансформаторы", "Transformers"],
 ];
 // категория записи и её подпись «AM (Амперметры)»
 export const catOf = (r) => r.table || tableOf(r.fam);
