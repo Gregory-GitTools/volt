@@ -4,7 +4,8 @@
 // разбитое на участки (segs). Участок — такой же блок, как все: шина, АВР, рубильник, кабель, клеммы;
 // conn: "bus" — соединяет ветки участка, "direct" — каждая ветка проходит напрямую (заголовка как бы нет).
 // Между участками может стоять секционный аппарат (ties) — тоже обычный блок.
-// Блок в клетке подключается к тому, что стоит над ним: шине своего слоя или ближайшему блоку выше в ветке.
+// Блок в клетке подключается к тому, что стоит над ним: шине своего слоя или ближайшему блоку выше в ветке;
+// шина — только к аппаратам прямо над её столбцами: пустой столбец ничего не соединяет.
 import { FAMILIES, DEFAULTS } from "./families.js";
 
 const uid = () => Math.random().toString(36).slice(2, 10);
@@ -36,7 +37,7 @@ export const layerName = (p, l, word = "Точка") => l.name || (p.layers.inde
 
 export function addLayer(p, index) {
   const head = makeBlock(p, "BUS", { conn: "direct", head: true });
-  const l = { id: uid(), name: "", view: "small", segs: [{ id: head.id, from: 0, to: p.cols - 1 }], ties: [] };
+  const l = { id: uid(), name: "", segs: [{ id: head.id, from: 0, to: p.cols - 1 }], ties: [] };
   head.layer = l.id;
   p.layers.splice(index, 0, l);
   return l;

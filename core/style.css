@@ -18,7 +18,7 @@
   --gap: 10px;
   --side: 320px;
   --name-w: 94px; /* колонка имён точек — NAME_W в calculator.js */
-  --fold-w: 104px; /* кнопка «Свернуть/Развернуть» и начало строки поиска — шире колонки имён */
+  --fold-w: 140px; /* кнопка «Свернуть/Развернуть» и начало строки поиска — шире колонки имён */
   --shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
   --pale: 0.4;
 }
@@ -280,13 +280,14 @@ svg {
   opacity: 1;
 }
 
-/* кнопка группы — у неё свой барабан: подпись на подложке */
-.btn.group > .drum-label {
-  padding: 3px 10px;
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--tone) 14%, var(--panel));
-  color: var(--tone);
-  text-shadow: none;
+/* кнопка группы — у неё свой барабан: круглая подложка с тенью, как квадратные кнопки слева */
+.btn.group {
+  background: var(--panel);
+  box-shadow: var(--shadow);
+}
+
+.btn.group:hover {
+  background: var(--panel-hover);
 }
 
 .btn.pale > .drum-label {
@@ -881,6 +882,34 @@ body.no-side .fold-row {
   overflow: visible;
 }
 
+/* вертикальный провод — нажать, чтобы задать его параметры; поверх клеток, ловит только полоску у линии */
+.hits {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.hits .hit {
+  pointer-events: all;
+  fill: transparent;
+  cursor: pointer;
+}
+
+.hits .hit:hover {
+  fill: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+.hits .hit.on {
+  fill: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+.wires text {
+  font: 9px system-ui, sans-serif;
+  fill: var(--muted);
+}
+
 .lname {
   position: absolute;
   left: 0;
@@ -983,6 +1012,15 @@ body.no-side .fold-row {
 
 .lname.pale:hover {
   background: none;
+}
+
+/* принципиальная схема: линии шины и клеммы рисуются по фазам, подпись — над ними */
+.seg.multi > .bar {
+  display: none;
+}
+
+.seg.multi > .lab {
+  top: -12px;
 }
 
 .seg.direct > .bar {
@@ -1089,8 +1127,10 @@ body.no-side .fold-row {
   color: var(--wire);
 }
 
+/* обозначение и параметры — слева от аппарата */
 .block .txt {
   position: absolute;
+  text-align: right;
   line-height: 14px;
   font-size: 11px;
   white-space: nowrap;

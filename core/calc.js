@@ -1,6 +1,6 @@
 // Связи и расчёт нагрузок.
 // Связи выводятся из положения: блок в клетке питается от шины своего слоя или от ближайшего блока выше в ветке;
-// шина — от всего, что стоит над её столбцами, и через секционные аппараты — от соседних участков.
+// шина — от аппаратов прямо над её столбцами (пустой столбец ничего не соединяет) и через секционные аппараты — от соседних участков.
 // Нагрузка считается для каждого узла как сумма всего, что питается через него (худший случай:
 // при двух вводах или АВР каждый ввод несёт всю нагрузку шины).
 import { FAMILIES } from "./families.js";
@@ -8,11 +8,13 @@ import { cellBlock, segAt, isBus } from "./model.js";
 
 const num = (v, d = 0) => (v === "" || v == null || isNaN(+v) ? d : +v);
 
-// что стоит над клеткой (li, col), начиная со слоя li: блок клетки, затем шина заголовка слоя, выше и т. д.
-export function above(p, li, col) {
+// что стоит над клеткой (li, col), начиная со слоя li: блок клетки, затем шина заголовка слоя, выше и т. д.;
+// near — только сама клетка: так шина ищет, что её питает
+export function above(p, li, col, near = false) {
   for (let k = li; k >= 0; k--) {
     const b = cellBlock(p, k, col);
     if (b) return [b.id];
+    if (near) return [];
     const s = segAt(p, k, col);
     if (isBus(p, s)) return [s.id];
   }
@@ -28,7 +30,7 @@ export function feeders(p, id) {
     const s = l.segs.find((x) => x.id === id);
     if (!s || b.conn !== "bus") return [];
     const out = new Set();
-    for (let c = s.from; c <= s.to; c++) above(p, li - 1, c).forEach((x) => out.add(x));
+    for (let c = s.from; c <= s.to; c++) above(p, li - 1, c, true).forEach((x) => out.add(x));
     for (const t of l.ties) if (t.at === s.from || t.at === s.to + 1) out.add(t.id);
     return [...out];
   }

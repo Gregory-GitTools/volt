@@ -120,6 +120,7 @@ export const ATTRS = [
   { key: "LCOLOR", ru: "Цвет линзы", en: "Lens colour", type: "sel", opts: LAMP_COLORS, say: "color" },
   { key: "POS", ru: "Положений", en: "Positions", type: "sel", opts: ["2", "3"] },
   { key: "CONTACT", ace: "CONTACT", ru: "Контакт", en: "Contact", type: "sel", opts: ["NO", "NC", "CO"] },
+  { key: "WIRENO", ace: "WIRENO", ru: "Номер провода", en: "Wire number", type: "text" },
   { key: "SEC", ru: "Сечение", en: "Cross-section", unit: "мм²", type: "text" },
   { key: "LEN", ru: "Длина", en: "Length", unit: "м", type: "num" },
   { key: "MAT", ru: "Материал", en: "Material", type: "sel", opts: ["Cu", "Al"] },
