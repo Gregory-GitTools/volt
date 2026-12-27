@@ -1082,6 +1082,17 @@ body.no-side .fold-row {
   border-radius: 8px;
 }
 
+/* схема управления: аппарат, удалённый в калькуляторе, — красный пунктир */
+.block.gone, .seg.gone, .tie.gone {
+  outline: 1.5px dashed #e53935;
+  outline-offset: -2px;
+}
+
+.acc-item.diff .tbtn {
+  margin-left: auto;
+  flex: none;
+}
+
 .cell.drop {
   background: var(--active);
 }

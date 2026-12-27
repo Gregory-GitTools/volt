@@ -7,6 +7,7 @@ import { createDrum, LABELS_MS } from "./drum.js";
 import * as store from "./store.js";
 import { newProject } from "./model.js";
 import { createCalculator } from "../modules/calculator.js";
+import { createControl } from "../modules/control.js";
 import { createChart } from "../modules/chart.js";
 
 const $ = (id) => document.getElementById(id);
@@ -18,7 +19,7 @@ const MODES = [
   { key: "calc", ready: true, phone: true, tone: "#1a73e8" },
   { key: "line", tone: "#43a047" },
   { key: "principal", tone: "#fb8c00" },
-  { key: "control", tone: "#7c4dff" },
+  { key: "control", ready: true, tone: "#7c4dff" },
   { key: "plc", tone: "#039be5" },
   { key: "chart", ready: true, tone: "#e53935" },
   { key: "settings", ready: true, phone: true, tone: "#546e7a" },
@@ -35,6 +36,7 @@ const ctx = {
   p: null,
   sel: { type: "project" },
   chart: localStorage.getItem("volt.chart") === "1",
+  view: "calc", // лист на поле: calc — калькулятор, control — схема управления
   // изменилась модель: сохранить и перерисовать; side=false — не трогать левую панель (идёт ввод)
   change(side = true) {
     commit(!side);
@@ -51,7 +53,12 @@ const ctx = {
   toast,
 };
 
-const calc = createCalculator(ctx, $("scheme"));
+// у каждого листа своё поле; калькулятор считается всегда — его расчёт и цвета нужны и другим листам
+const calcEl = document.createElement("div"), sheetEl = document.createElement("div");
+$("scheme").append(calcEl, sheetEl);
+const calc = createCalculator(ctx, calcEl);
+const control = createControl(ctx, sheetEl, calc);
+const sheet = () => (ctx.view === "control" && ctx.p ? control : calc); // куда ставить и что удалять
 const chart = createChart(ctx, $("chart"));
 
 // ---------- отмена (Ctrl+Z) и возврат (Ctrl+Y): снимок модели после каждого изменения; набор в поле — одним шагом ----------
@@ -89,6 +96,11 @@ function renderAll(side = true) {
   track();
   saveSession();
   calc.render();
+  const ctl = ctx.view === "control" && !!ctx.p;
+  calcEl.hidden = ctl;
+  sheetEl.hidden = !ctl;
+  if (ctl) control.render();
+  else sheetEl.innerHTML = "";
   if (side) renderSide();
   else calc.refreshSide();
   renderChartPane();
@@ -97,7 +109,7 @@ function renderAll(side = true) {
 // ---------- прошлое окно: открытый проект, выбранное, левая панель, барабан аппаратуры ----------
 function saveSession() {
   if (!ctx.p) return localStorage.removeItem("volt.session");
-  localStorage.setItem("volt.session", JSON.stringify({ id: ctx.p.id, sel: ctx.sel, side: sideWanted, parts: partsOpen }));
+  localStorage.setItem("volt.session", JSON.stringify({ id: ctx.p.id, sel: ctx.sel, side: sideWanted, parts: partsOpen, view: ctx.view }));
 }
 function restoreSession() {
   let s = null;
@@ -108,7 +120,9 @@ function restoreSession() {
   if (!p) return open(null);
   ctx.p = p;
   const sel = s.sel || {};
-  const ok = (sel.type === "block" && p.blocks[sel.id]) || (sel.type === "layer" && p.layers.some((l) => l.id === sel.id)) || sel.type === "cell" || (sel.type === "gap" && p.layers.some((l) => l.id === sel.layer));
+  ctx.view = s.view === "control" ? "control" : "calc";
+  if (ctx.view === "control") mode = "control";
+  const ok = (sel.type === "block" && p.blocks[sel.id]) || (sel.type === "item" && p.control?.items[sel.id]) || sel.type === "spot" || (sel.type === "layer" && p.layers.some((l) => l.id === sel.id)) || sel.type === "cell" || (sel.type === "gap" && p.layers.some((l) => l.id === sel.layer));
   ctx.sel = ok ? sel : { type: "project" };
   sideWanted = !!s.side;
   partsOpen = !!s.parts;
@@ -130,7 +144,8 @@ function open(p) {
 
 // ---------- кнопки справа вверху ----------
 function modeOn(k) {
-  if (k === "calc") return !!ctx.p;
+  if (k === "calc") return !!ctx.p && ctx.view === "calc";
+  if (k === "control") return !!ctx.p && ctx.view === "control";
   if (k === "chart") return ctx.chart;
   if (k === "settings") return panel === "settings";
   return false;
@@ -164,12 +179,15 @@ function btn(svg, title, on, onClick, opts = {}) {
 
 const modesDrum = createDrum({ onLayout: () => drawThreads() });
 const partsDrum = createDrum({ onLayout: () => drawThreads(), onDragOut: (i, e) => {
-  if (typeof PARTS[i] !== "string") return false;
+  if (typeof parts()[i] !== "string") return false;
   dragOut();
-  calc.startDrag({ kind: "new", fam: PARTS[i] }, e);
+  sheet().startDrag({ kind: "new", fam: parts()[i] }, e);
 } });
-// перечень: сначала группы, потом аппараты и аксессуары не из групп
-const PARTS = [...GROUPS, ...[...PALETTE, ...ACCESSORIES].filter((f) => !GROUPS.some((g) => g.items.includes(f)))];
+// у каждого листа своя библиотека: калькулятор — силовые группы, потом аппараты и аксессуары не из групп;
+// схема управления — аппараты управления
+const CALC_GROUPS = GROUPS.filter((g) => g.key !== "ctlDev");
+const PARTS = [...CALC_GROUPS, ...[...PALETTE, ...ACCESSORIES].filter((f) => !CONTROL.includes(f) && !GROUPS.some((g) => g.items.includes(f)))];
+const parts = () => (ctx.view === "control" && ctx.p ? CONTROL : PARTS);
 partsDrum.el.addEventListener("wheel", () => closeSub());
 
 // ---------- барабаны групп и исполнений: каждый следующий левее на шаг значка, нити — от нажатой кнопки ----------
@@ -182,7 +200,7 @@ function level(i) {
     const it = L.items[k];
     if (it.items) return false; // группу не вытянуть — нажатие остаётся нажатием
     dragOut();
-    calc.startDrag({ kind: "new", fam: it.fam ?? it, attrs: it.attrs, point: L.point }, e);
+    sheet().startDrag({ kind: "new", fam: it.fam ?? it, attrs: it.attrs, point: L.point }, e);
   } });
   L.drum.el.classList.add("sub");
   L.drum.el.hidden = true;
@@ -204,7 +222,7 @@ function partBtn(it, next, point = false) {
     return b;
   }
   return btn(icon(f), label, false, () => {
-    calc.place(f, it.attrs, point);
+    sheet().place(f, it.attrs, point);
     pick();
   }, { tone, label: true, cls: "fam" });
 }
@@ -458,7 +476,7 @@ function fillRail(intro) {
     renderRail(true);
   }, { pale: !ctx.p, tone: "#26a69a", label: true }));
   saveSession();
-  partsDrum.set(PARTS.map((f) => partBtn(f, 0)), wasParts);
+  partsDrum.set(parts().map((f) => partBtn(f, 0)), wasParts);
   showOrFold(modesDrum, modesOpen, wasModes);
   showOrFold(partsDrum, partsOpen, wasParts);
   sizeDrums();
@@ -484,7 +502,13 @@ function famTone(f) {
 function pickMode(m, ready) {
   if (!ready) return toast(m.ready ? t("phoneOnly") : t("soon"));
   mode = m.key;
-  if (m.key === "calc" && !ctx.p) {
+  if ((m.key === "calc" || m.key === "control") && ctx.p && ctx.view !== m.key) {
+    ctx.view = m.key;
+    ctx.sel = { type: "project" };
+    renderAll();
+  }
+  if ((m.key === "calc" || m.key === "control") && !ctx.p) {
+    ctx.view = m.key;
     searchOpen = true;
     renderRail();
     renderSearch();
@@ -502,6 +526,12 @@ function pickMode(m, ready) {
 
 function modeOff(k) {
   if (k === "calc") open(null);
+  if (k === "control") {
+    ctx.view = "calc";
+    mode = "calc";
+    ctx.sel = { type: "project" };
+    renderAll();
+  }
   if (k === "chart") {
     ctx.chart = false;
     localStorage.setItem("volt.chart", "0");
@@ -645,7 +675,7 @@ $("side-show").onclick = () => showSide(true);
 
 function renderSide() {
   applySide();
-  if (ctx.p) return calc.side($("side-title"), $("side-body"), $("side-tools"));
+  if (ctx.p) return sheet().side($("side-title"), $("side-body"), $("side-tools"));
   $("side-title").innerHTML = `${UI.file}<span>${t("projects")}</span>`;
   $("side-tools").innerHTML = "";
   projectList($("side-body"));
@@ -663,7 +693,7 @@ addEventListener("keydown", (e) => {
     return;
   }
   if (e.key !== "Delete") return;
-  calc.removeSelected();
+  sheet().removeSelected();
 });
 
 // ---------- график внизу поля: ползунок меняет долю схемы и графика ----------

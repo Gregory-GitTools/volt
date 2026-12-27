@@ -1,29 +1,19 @@
 // Калькулятор: поле со слоями и ветками, перетаскивание блоков, карточки левой панели, перечень аппаратуры.
 // Провода не трассируются: каждый блок соединяется вертикальной линией с тем, что его питает (core/calc.js).
+// Калькулятор всегда в линейном виде: одна линия на присоединение; все фазы — на своих листах (modules/control.js).
 import { FAMILIES, PALETTE, ACCESSORIES, HEADER_FAMILIES, TIE_FAMILIES, ATTRS, famName, attrName } from "../core/families.js";
 import * as M from "../core/model.js";
 import { loads, above } from "../core/calc.js";
-import { small, large, largeGeom, poles, isWhole, icon, UI } from "../core/symbols.js";
+import { small, icon, UI } from "../core/symbols.js";
 import { t, getLang } from "../core/i18n.js";
 import * as store from "../core/store.js";
 
 const NAME_W = 94; // слева — имена точек; то же, что --name-w в style.css
-// вид всей схемы, ничего не свёрнуто: линейная — одна линия на присоединение, принципиальная — все фазы, N и PE;
-// ось провода (wx) — справа в столбце, обозначение и параметры аппарата — слева от него
-// head — полоса заголовка слоя: в принципиальной в ней помещаются все линии шины
-const VIEWS = { line: { col: 150, row: 84, wx: 104, head: 26 }, principal: { col: 190, row: 116, wx: 120, head: 72 } };
-const VIEW_ICON = { line: "lineView", principal: "principalView" };
-let VIEW = "line", COL_W = 150, ROW_H = 84, WX = 104, HEAD_H = 26;
-const BUS_STEP = 11; // шаг линий шины
-const PH_W = BUS_STEP; // шаг вертикальных фаз — такой же
-const LK = PH_W / (14 * 1.5); // масштаб крупных символов: шаг их полюсов (14 единиц по 1,5 px) равен шагу фаз
-const FAN = 10; // фазы сходятся к символу целиком (двигатель, нагрузка) и расходятся от него
+// ось провода (WX) — справа в столбце, обозначение и параметры аппарата — слева от него; HEAD_H — полоса заголовка слоя
+const COL_W = 150, ROW_H = 84, WX = 104, HEAD_H = 26;
 const PERWIRE = ["T0", "CB", "DS"]; // на точке — свой знак на каждом проводе, без линий шины
-// цвета проводников: N — синий, PE — жёлтый, ниже 230 В — красный
-const TONE = { N: "#1e88e5", PE: "#f9a825" };
-const LOW = "#e53935";
+const LOW = "#e53935"; // провода ниже 230 В
 const SMALL_TOP = 16;
-const LARGE_TOP = 6;
 
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const fmt = (v, d = 1) => (v == null || isNaN(v) ? "—" : (+v).toLocaleString(getLang(), { maximumFractionDigits: d }));
@@ -73,37 +63,11 @@ export function createCalculator(ctx, el) {
     const r = geo.rows[li];
     if (!r) return null;
     if (b.head || b.tie) return { top: r.bus, bot: r.bus };
-    if (VIEW === "principal") {
-      const gm = largeGeom(b);
-      const top = r.cy + LARGE_TOP + gm.top * LK, bot = r.cy + LARGE_TOP + gm.bot * LK;
-      return isWhole(b.fam) ? { top: top - FAN, bot: bot + FAN, sym: [top, bot] } : { top, bot };
-    }
     return { top: r.cy + SMALL_TOP, bot: r.cy + SMALL_TOP + 48 };
   }
 
-  // проводники присоединения: полюсы аппарата (4-й — N); у символа целиком — фазы нагрузки, у управления — одна линия
-  function cond(b) {
-    if (!isWhole(b.fam)) return poles(b) === 4 ? ["L1", "L2", "L3", "N"] : ["L1", "L2", "L3"].slice(0, poles(b));
-    const k = fam(b).kind;
-    if (k === "ctl" || k === "acc") return ["L1"];
-    return b.attrs.PH === "1" ? ["L1", "N"] : ["L1", "L2", "L3"];
-  }
-  // проводники на выходе: трансформатор на 250 В и ниже — два провода, правый — N
-  const condOut = (b) => (b.fam === "XF" && +b.attrs.UN > 0 && +b.attrs.UN <= 250 ? ["L1", "N"] : cond(b));
-  // цвет проводника nm при напряжении U; base — свой цвет провода или того, что питает
-  const tone = (nm, U, base) => TONE[nm] || (U > 0 && U < 230 ? LOW : base);
-  // линии шины: L1…Ln, N, PE
-  const busLines = (a) => ["L1", "L2", "L3"].slice(0, +a.POL || 3).concat(a.NEUT === "NO" ? [] : ["N"], a.PE === "NO" ? [] : ["PE"]);
-  // линии общего участка точки: у шины — L1…Ln, N, PE; у аппарата на точке (АВР, автомат) — его полюсы; клеммы — без линий
-  const headLines = (b) => (b.fam === "BB" ? busLines(b.attrs) : PERWIRE.includes(b.fam) ? null : cond(b));
-  // высота линии nm в полосе заголовка; у остального — сама точка
-  function lineY(b, nm, def) {
-    const L = b.head && b.conn === "bus" ? headLines(b) : null;
-    if (!L) return def;
-    const k = L.indexOf(nm);
-    if (k < 0) return null;
-    return geo.rows[M.layerIndex(p(), b.layer)].bus + (k - (L.length - 1) / 2) * BUS_STEP;
-  }
+  // цвет провода: ниже 230 В — красный; base — свой цвет провода или того, что питает
+  const tone = (U, base) => (U > 0 && U < 230 ? LOW : base);
 
   // цвет провода: свой COLOR или цвет того, что питает
   function colorOf(id, seen = new Set()) {
@@ -124,8 +88,6 @@ export function createCalculator(ctx, el) {
     const pr = p();
     if (!pr) return;
     calc = loads(pr);
-    VIEW = VIEWS[pr.view] ? pr.view : "line";
-    ({ col: COL_W, row: ROW_H, wx: WX, head: HEAD_H } = VIEWS[VIEW]);
     geo = layout(pr);
     const W = colX(pr.cols + (geo.margin ? 1 : 0));
     const H = geo.end + 6;
@@ -134,7 +96,6 @@ export function createCalculator(ctx, el) {
     grid.style.height = H + "px";
 
     const wires = [], hits = [], marks = new Map(); // marks — знаки поверх линий: точки подключения, клеммы, автоматы на точке
-    const principal = VIEW === "principal";
     const line = (x1, y1, x2, y2, color, extra = "") =>
       wires.push(`<path d="M${x1} ${y1}L${x2} ${y2}" stroke="${color || "var(--wire)"}" stroke-width="1.2" fill="none" ${extra}/>`);
     // знак точки t0 на проводе в (x, y): клемма — кружок, автомат и разъединитель — свой символ, шина — точка подключения
@@ -142,41 +103,30 @@ export function createCalculator(ctx, el) {
       if (!t0.head || t0.conn !== "bus") return;
       const c = color || "var(--wire)";
       let m;
-      if (t0.fam === "T0") m = `<circle cx="${x}" cy="${y}" r="${principal ? 3.5 : 3}" fill="var(--soft)" stroke="${c}" stroke-width="1.2"/>`;
+      if (t0.fam === "T0") m = `<circle cx="${x}" cy="${y}" r="3" fill="var(--soft)" stroke="${c}" stroke-width="1.2"/>`;
       else if (PERWIRE.includes(t0.fam)) {
-        const hh = principal ? 36 : 20, ww = hh / 2;
+        const hh = 20, ww = hh / 2;
         m = `<rect x="${x - 3}" y="${y - hh / 2}" width="6" height="${hh}" fill="var(--soft)"/>` +
           small(t0).replace('class="sym"', `x="${x - ww / 2}" y="${y - hh / 2}" style="color:${c}"`).replace('width="24" height="48"', `width="${ww}" height="${hh}"`);
-      } else m = `<circle cx="${x}" cy="${y}" r="${principal ? 2.2 : 3}" fill="${c}"/>`;
+      } else m = `<circle cx="${x}" cy="${y}" r="3" fill="${c}"/>`;
       marks.set(x + "," + y, m);
     };
-    // вертикальный провод от u (выше) к b (ниже) в столбце c; в принципиальной — по проводнику на фазу,
-    // на шине — к своей линии, на клеммах — кружок на каждой фазе; ключ провода в pr.wires — «u>b»
+    // вертикальный провод от u (выше) к b (ниже) в столбце c; ключ провода в pr.wires — «u>b»
     const link = (u, b, c) => {
       const key = u.id + ">" + b.id;
       const w = pr.wires?.[key] || {};
       const on = ctx.sel.type === "wire" && ctx.sel.id === key;
       const U = calc.res[u.id]?.U ?? calc.res[b.id]?.U;
-      const color = (nm) => (on ? "var(--accent)" : w.COLOR || tone(nm, U, colorOf(u.id)));
+      const color = on ? "var(--accent)" : w.COLOR || tone(U, colorOf(u.id));
       const x = colX(c) + WX;
-      const y1 = ends(u).bot, y2 = ends(b).top;
-      const names = !principal ? ["L1"] : u.head ? cond(b) : b.head ? condOut(u) : cond(b).slice(0, condOut(u).length);
-      let lo = Infinity, hi = -Infinity, n = 0;
-      names.forEach((nm, i) => {
-        const xi = x + i * PH_W;
-        const ya = principal ? lineY(u, nm, y1) : y1, yb = principal ? lineY(b, nm, y2) : y2;
-        if (ya == null || yb == null) return;
-        line(xi, ya, xi, yb, color(nm), on ? 'stroke-width="2"' : "");
-        mark(u, xi, ya, color(nm));
-        mark(b, xi, yb, color(nm));
-        lo = Math.min(lo, ya);
-        hi = Math.max(hi, yb);
-        n = i + 1;
-      });
-      if (!n || hi - lo < 6) return;
+      const lo = ends(u).bot, hi = ends(b).top;
+      line(x, lo, x, hi, color, on ? 'stroke-width="2"' : "");
+      mark(u, x, lo, color);
+      mark(b, x, hi, color);
+      if (hi - lo < 6) return;
       const label = [w.WIRENO, w.SEC ? w.SEC + " mm²" : ""].filter(Boolean).join(" ");
       if (label) wires.push(`<text x="${x - 5}" y="${(lo + hi) / 2 + 3}" text-anchor="end">${esc(label)}</text>`);
-      hits.push(`<rect class="hit${on ? " on" : ""}" data-w="${key}" x="${x - 6}" y="${lo + 3}" width="${(n - 1) * PH_W + 12}" height="${hi - lo - 4}" rx="3"/>`);
+      hits.push(`<rect class="hit${on ? " on" : ""}" data-w="${key}" x="${x - 6}" y="${lo + 3}" width="12" height="${hi - lo - 4}" rx="3"/>`);
     };
 
     pr.layers.forEach((l, li) => {
@@ -196,7 +146,7 @@ export function createCalculator(ctx, el) {
       for (const s of li ? l.segs : []) {
         const b = pr.blocks[s.id];
         const bus = b.conn === "bus";
-        const multi = bus && (principal || PERWIRE.includes(b.fam));
+        const multi = bus && PERWIRE.includes(b.fam);
         const seg = h("div", "seg" + (bus ? "" : " direct") + (multi ? " multi" : "") + (sel.type === "block" && sel.id === s.id ? " on" : ""));
         seg.style.left = colX(s.from) + 4 + "px";
         seg.style.top = r.y + "px";
@@ -207,15 +157,6 @@ export function createCalculator(ctx, el) {
         seg.innerHTML = `<div class="bar"${bus && colorOf(s.id) ? ` style="background:${colorOf(s.id)}"` : ""}></div>${label ? `<div class="lab">${esc(label)}</div>` : ""}`;
         seg.onclick = () => ctx.select({ type: "block", id: s.id });
         grid.append(seg);
-        // принципиальная: шина — по линии на фазу, N и PE; имена линий — у левого торца
-        if (principal && bus && headLines(b))
-          for (const nm of headLines(b)) {
-            const y = lineY(b, nm);
-            const c = tone(nm, calc.res[s.id]?.U, colorOf(s.id));
-            // имена правее секционного аппарата: он стоит на границе столбцов
-            line(colX(s.from) + 40, y, colX(s.to) + COL_W - 10, y, c);
-            wires.push(`<text x="${colX(s.from) + 20}" y="${y + 3}"${TONE[nm] ? ` style="fill:${TONE[nm]}"` : ""}>${nm}</text>`);
-          }
         // провода к участку-шине сверху
         if (bus && li > 0) {
           for (let c = s.from; c <= s.to; c++) {
@@ -244,11 +185,7 @@ export function createCalculator(ctx, el) {
         const d = h("div", "tie" + (sel.type === "block" && sel.id === tie.id ? " on" : ""), small(b).replace('width="24" height="48"', 'width="13" height="26"'));
         d.title = `${tagOf(b)} ${famName(b.fam, getLang())}`;
         d.style.left = colX(tie.at) + "px";
-        // в принципиальной разрыв — на всю высоту шины
-        if (principal) {
-          d.style.top = r.y + "px";
-          d.style.height = HEAD_H + "px";
-        } else d.style.top = r.bus - 15 + "px";
+        d.style.top = r.bus - 15 + "px";
         d.onclick = () => ctx.select({ type: "block", id: tie.id });
         grid.append(d);
       }
@@ -279,13 +216,6 @@ export function createCalculator(ctx, el) {
       const e = ends(b);
       if (!e) continue;
       for (const f of calc.g.up[b.id] || []) link(pr.blocks[f], b, b.col);
-      // символ целиком в принципиальной: фазы сходятся к его оси сверху и расходятся снизу
-      if (e.sym) {
-        const x = colX(b.col) + WX, n = cond(b).length, cx = x + ((n - 1) * PH_W) / 2;
-        const up = calc.g.up[b.id] || [], Uin = calc.res[up[0]]?.U ?? calc.res[b.id]?.U;
-        if (up.length) cond(b).forEach((nm, i) => line(x + i * PH_W, e.top, cx, e.sym[0], tone(nm, Uin, colorOf(b.id))));
-        if (calc.g.down[b.id]?.length) condOut(b).forEach((nm, i) => line(cx, e.sym[1], x + i * PH_W, e.bot, tone(nm, calc.res[b.id]?.U, colorOf(b.id))));
-      }
     }
 
     const svg = `<svg class="wires" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${wires.join("")}${[...marks.values()].join("")}</svg>`;
@@ -322,7 +252,7 @@ export function createCalculator(ctx, el) {
     }
     grid.insertAdjacentHTML("beforeend", `<svg class="hits" width="${W}" height="${H}">${hits.join("")}</svg>`);
     grid.lastChild.onclick = (e) => e.target.dataset?.w && ctx.select({ type: "wire", id: e.target.dataset.w });
-    el.append(foldRow(pr), projectHead(pr), grid);
+    el.append(h("div", "fold-row"), projectHead(pr), grid); // пустая строка на уровне строки поиска
   }
 
   function blockEl(b) {
@@ -340,13 +270,7 @@ export function createCalculator(ctx, el) {
     const color = colorOf(b.id);
     // подпись — слева от оси провода, по правому краю
     const left = `left:4px;right:${COL_W - WX + 18}px`;
-    if (VIEW === "principal") {
-      const gm = largeGeom(b);
-      const off = isWhole(b.fam) ? ((cond(b).length - 1) * PH_W) / 2 : 0; // символ целиком — посередине фаз
-      d.innerHTML = `<div class="sym" style="left:${WX + off - gm.ax * LK - 2}px;top:${LARGE_TOP - 2}px;width:${gm.w * LK}px;height:${gm.h * LK}px${color ? ";color:" + color : ""}">${large(b).replace(/width="[\d.]+" height="[\d.]+"/, 'width="100%" height="100%"')}</div><div class="txt" style="${left};top:${LARGE_TOP + 18}px">${txt}</div>`;
-    } else {
-      d.innerHTML = `<div class="sym" style="left:${WX - 14}px;top:${SMALL_TOP - 2}px${color ? ";color:" + color : ""}">${small(b)}</div><div class="txt" style="${left};top:${SMALL_TOP - 4}px">${txt}</div>`;
-    }
+    d.innerHTML = `<div class="sym" style="left:${WX - 14}px;top:${SMALL_TOP - 2}px${color ? ";color:" + color : ""}">${small(b)}</div><div class="txt" style="${left};top:${SMALL_TOP - 4}px">${txt}</div>`;
     drag(d, { kind: "move", id: b.id }, () => ctx.select({ type: "block", id: b.id }));
     return d;
   }
@@ -889,7 +813,7 @@ export function createCalculator(ctx, el) {
     const pr = p();
     const li = pr.layers.indexOf(l);
     const lang = getLang();
-    title.innerHTML = `${UI[VIEW_ICON[VIEW]]}<span>${esc(M.layerName(pr, l, t("layer")))}</span>`;
+    title.innerHTML = `${UI.lineView}<span>${esc(M.layerName(pr, l, t("layer")))}</span>`;
     renameTitle(title, M.layerName(pr, l, t("layer")), (v) => {
       // пусто или как по умолчанию — снова порядковый номер
       l.name = v === M.layerName(pr, { ...l, name: "" }, t("layer")) ? "" : v;
@@ -1017,18 +941,6 @@ export function createCalculator(ctx, el) {
     location.reload();
   }
 
-  // ---------- над шапкой, на уровне строки поиска: вид всей схемы — кнопка переключает на другой ----------
-  function foldRow(pr) {
-    const next = VIEW === "principal" ? "line" : "principal";
-    const box = h("div", "fold-row");
-    const b = h("button", "lname", `${UI[VIEW_ICON[next]].replace(/width="24" height="24"/, 'width="14" height="14"')}<span>${t(next === "line" ? "viewLine" : "viewPrincipal")}</span>`);
-    b.onclick = () => {
-      pr.view = next;
-      ctx.change();
-    };
-    box.append(b);
-    return box;
-  }
 
   // ---------- шапка проекта — строка как точка: значок вида и «Проект» слева, нажатие — свернуть/развернуть ----------
   // свёрнута — номер и название в строку; развёрнута — поля
@@ -1106,5 +1018,5 @@ export function createCalculator(ctx, el) {
     }
   }
 
-  return { render, palette, place, startDrag, removeSelected, side, refreshSide };
+  return { render, palette, place, startDrag, removeSelected, side, refreshSide, colorOf: (id) => colorOf(id), results: () => calc };
 }

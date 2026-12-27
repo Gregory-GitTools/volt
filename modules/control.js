@@ -1,0 +1,510 @@
+// Схема управления — свой лист проекта: все фазы, N и PE, крупные символы.
+// Аппараты листа — те же блоки проекта (F1 здесь и в калькуляторе — один аппарат: параметры общие),
+// а расстановка и связи листа хранятся в pr.control и сами не перерисовываются. Что разошлось с калькулятором —
+// аппарат удалён, связь не та или не проведена — помечается на листе и собирается в список; аппараты калькулятора,
+// которых нет на листе, — в списке «Не нарисованы». Аппараты управления ставятся только сюда (block.sheet = "control").
+import { FAMILIES, DEFAULTS, CONTROL, famName } from "../core/families.js";
+import * as M from "../core/model.js";
+import { small, large, largeGeom, poles, isWhole, icon, UI } from "../core/symbols.js";
+import { t, getLang } from "../core/i18n.js";
+import * as store from "../core/store.js";
+
+const X0 = 16; // левое поле листа
+const COL_W = 190, WX = 120; // ширина столбца; ось первой фазы — справа в столбце, подпись — слева от неё
+const ROW_H = 116, HEAD_H = 72, GAP_H = 20; // ряд аппаратов, ряд шин, пустой ряд
+const BUS_STEP = 11; // шаг линий шины
+const PH_W = BUS_STEP; // шаг вертикальных фаз — такой же
+const LK = PH_W / (14 * 1.5); // масштаб крупных символов: шаг их полюсов (14 единиц по 1,5 px) равен шагу фаз
+const FAN = 10; // фазы сходятся к символу целиком (двигатель, нагрузка) и расходятся от него
+const LARGE_TOP = 6;
+const PERWIRE = ["T0", "CB", "DS"]; // на точке — свой знак на каждом проводе, без линий шины
+// цвета проводников: N — синий, PE — жёлтый, ниже 230 В — красный; расхождение с калькулятором — красный пунктир
+const TONE = { N: "#1e88e5", PE: "#f9a825" };
+const LOW = "#e53935";
+const BAD = "#e53935";
+
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const h = (tag, cls, html) => {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (html != null) e.innerHTML = html;
+  return e;
+};
+
+// проводники присоединения: полюсы аппарата (4-й — N); у символа целиком — фазы нагрузки, у управления — одна линия
+function cond(b) {
+  if (!isWhole(b.fam)) return poles(b) === 4 ? ["L1", "L2", "L3", "N"] : ["L1", "L2", "L3"].slice(0, poles(b));
+  const k = FAMILIES[b.fam]?.kind;
+  if (k === "ctl" || k === "acc") return ["L1"];
+  return b.attrs.PH === "1" ? ["L1", "N"] : ["L1", "L2", "L3"];
+}
+// проводники на выходе: трансформатор на 250 В и ниже — два провода, правый — N
+const condOut = (b) => (b.fam === "XF" && +b.attrs.UN > 0 && +b.attrs.UN <= 250 ? ["L1", "N"] : cond(b));
+const tone = (nm, U, base) => TONE[nm] || (U > 0 && U < 230 ? LOW : base);
+// линии шины: L1…Ln, N, PE
+const busLines = (a) => ["L1", "L2", "L3"].slice(0, +a.POL || 3).concat(a.NEUT === "NO" ? [] : ["N"], a.PE === "NO" ? [] : ["PE"]);
+// линии точки: у шины — L1…Ln, N, PE; у аппарата на точке (АВР) — его полюсы; клеммы, автомат, выключатель — без линий
+const headLines = (b) => (b.fam === "BB" ? busLines(b.attrs) : PERWIRE.includes(b.fam) ? null : cond(b));
+
+// что из калькулятора рисуется на листе: аппараты, шины и точки с общим соединением, секционные аппараты; не аксессуары
+const drawable = (b) => !!b.layer && !b.owner && !(b.head && b.conn !== "bus") && !!FAMILIES[b.fam];
+
+// лист из калькулятора: расстановка как в нём, связи — как сейчас; точка слоя — свой ряд над рядом аппаратов
+export function sheetFrom(p, g) {
+  const items = {};
+  const put = (b, it) => (items[b.id] = { ...it, ...look(b) });
+  p.layers.forEach((l, li) => {
+    const head = 2 * li - 1, row = 2 * li;
+    for (const s of li ? l.segs : []) if (drawable(p.blocks[s.id])) put(p.blocks[s.id], { c: s.from, r: head, w: s.to - s.from + 1, head: true });
+    for (const x of li ? l.ties : []) put(p.blocks[x.id], { c: x.at, r: head, tie: true });
+    for (const b of Object.values(p.blocks)) if (b.layer === l.id && !b.head && !b.tie && b.col != null && drawable(b)) put(b, { c: b.col, r: row });
+  });
+  // пустые ряды точек сверху не нужны
+  const top = Math.min(...Object.values(items).map((it) => it.r), 0);
+  for (const it of Object.values(items)) it.r -= top;
+  return { items, links: calcLinks(p, g, items) };
+}
+
+// последний вид аппарата — лист помнит его на случай, если аппарат удалят в калькуляторе
+const look = (b) => ({ fam: b.fam, tag: b.attrs.TAG1 || "", attrs: { ...b.attrs } });
+
+// связи калькулятора между аппаратами листа: «кто питает>кого»
+function calcLinks(p, g, items) {
+  const out = [];
+  for (const [id, ups] of Object.entries(g.up)) {
+    if (!items[id] || !drawable(p.blocks[id])) continue;
+    for (const f of ups) if (items[f] && drawable(p.blocks[f])) out.push(f + ">" + id);
+  }
+  return out;
+}
+
+export function createControl(ctx, el, calcMod) {
+  let rows = [], cols = 0; // ряды листа: { y, h }; столбцов с запасом справа
+  let diff = null; // расхождения с калькулятором
+
+  const p = () => ctx.p;
+  const sheet = () => p().control;
+  const colX = (c) => X0 + c * COL_W;
+  const tagOf = (b) => (b.of && p().blocks[b.of] ? p().blocks[b.of].attrs.TAG1 : b.attrs.TAG1) || "";
+  // блок аппарата листа; удалённый в калькуляторе — по последнему виду, который запомнил лист
+  const blockOf = (id) => {
+    const b = p().blocks[id];
+    if (b) return b;
+    const it = sheet().items[id];
+    return { id, fam: it.fam, attrs: { ...(DEFAULTS[it.fam] || {}), ...it.attrs, TAG1: it.tag }, head: !!it.head, tie: !!it.tie, conn: "bus", gone: true };
+  };
+  const tagOfId = (id) => (p().blocks[id] ? tagOf(p().blocks[id]) : sheet().items[id]?.tag || "?");
+
+  el.addEventListener("click", (e) => {
+    if (!p() || ctx.sel.type === "project") return;
+    if (e.target.closest(".cell, .block, .seg, .tie")) return;
+    ctx.select({ type: "project" });
+  });
+
+  // ---------- сравнение с калькулятором ----------
+  function compare(pr, g) {
+    const s = pr.control;
+    const now = new Set(calcLinks(pr, g, s.items));
+    const have = new Set(s.links);
+    const calcOnly = (id) => pr.blocks[id] && pr.blocks[id].sheet !== "control";
+    return {
+      gone: Object.keys(s.items).filter((id) => !pr.blocks[id]),
+      undrawn: Object.values(pr.blocks).filter((b) => drawable(b) && !s.items[b.id]),
+      extra: s.links.filter((k) => !now.has(k) && k.split(">").every(calcOnly)),
+      missing: [...now].filter((k) => !have.has(k)),
+    };
+  }
+
+  // ---------- геометрия ----------
+  const spans = (it) => (it.head ? it.w || 1 : 1);
+  function layout(s) {
+    const its = Object.values(s.items);
+    const nr = Math.max(0, ...its.map((it) => it.r + 1)) + 1; // и пустой ряд снизу
+    cols = Math.max(1, ...its.map((it) => it.c + spans(it))) + 1;
+    rows = [];
+    let y = 0;
+    for (let r = 0; r < nr; r++) {
+      const here = its.filter((it) => it.r === r);
+      const hgt = here.some((it) => !it.head && !it.tie) || r === nr - 1 ? ROW_H : here.length ? HEAD_H : GAP_H;
+      rows.push({ y, h: hgt, mid: y + hgt / 2 });
+      y += hgt;
+    }
+    return y;
+  }
+  // занятые клетки: «ряд,столбец» → id
+  function occupied(s) {
+    const m = new Map();
+    for (const [id, it] of Object.entries(s.items)) if (!it.tie) for (let k = 0; k < spans(it); k++) m.set(it.r + "," + (it.c + k), id);
+    return m;
+  }
+  // где у аппарата вход и выход провода
+  function ends(it, b) {
+    const r = rows[it.r];
+    if (it.head || it.tie) return { top: r.mid, bot: r.mid };
+    const gm = largeGeom(b);
+    const top = r.y + LARGE_TOP + gm.top * LK, bot = r.y + LARGE_TOP + gm.bot * LK;
+    return isWhole(b.fam) ? { top: top - FAN, bot: bot + FAN, sym: [top, bot] } : { top, bot };
+  }
+  // высота линии nm шины; у остального — сама точка
+  function lineY(it, b, nm, def) {
+    const L = it.head && b.conn === "bus" ? headLines(b) : null;
+    if (!L) return def;
+    const k = L.indexOf(nm);
+    if (k < 0) return null;
+    return rows[it.r].mid + (k - (L.length - 1) / 2) * BUS_STEP;
+  }
+
+  // ---------- лист ----------
+  function render() {
+    el.innerHTML = "";
+    const pr = p();
+    if (!pr) return;
+    const calc = calcMod.results();
+    // первый раз — как в калькуляторе; дальше лист живёт сам
+    if (!pr.control) {
+      pr.control = sheetFrom(pr, calc.g);
+      store.save(pr);
+    }
+    const s = pr.control;
+    for (const [id, it] of Object.entries(s.items)) if (pr.blocks[id]) Object.assign(it, look(pr.blocks[id]));
+    diff = compare(pr, calc.g);
+    const H = layout(s) + 6;
+    const W = colX(cols);
+    const grid = h("div", "grid sheet");
+    grid.style.width = W + "px";
+    grid.style.height = H + "px";
+    const sel = ctx.sel;
+    const wires = [], marks = new Map();
+    const line = (d, color, extra = "") => wires.push(`<path d="${d}" stroke="${color || "var(--wire)"}" stroke-width="1.2" fill="none" ${extra}/>`);
+    const color = (id) => calcMod.colorOf(id);
+
+    // знак точки на проводе: клемма — кружок, автомат и выключатель — свой символ, шина — точка подключения
+    const mark = (it, b, x, y, c) => {
+      if (!it.head || b.conn !== "bus") return;
+      c ||= "var(--wire)";
+      let m;
+      if (b.fam === "T0") m = `<circle cx="${x}" cy="${y}" r="3.5" fill="var(--soft)" stroke="${c}" stroke-width="1.2"/>`;
+      else if (PERWIRE.includes(b.fam))
+        m = `<rect x="${x - 3}" y="${y - 18}" width="6" height="36" fill="var(--soft)"/>` +
+          small(b).replace('class="sym"', `x="${x - 9}" y="${y - 18}" style="color:${c}"`).replace('width="24" height="48"', 'width="18" height="36"');
+      else m = `<circle cx="${x}" cy="${y}" r="2.2" fill="${c}"/>`;
+      marks.set(x + "," + y, m);
+    };
+
+    // провод «a>b» листа: по проводнику на фазу; в другой столбец — вниз, вбок над аппаратом, снова вниз;
+    // bad — такой связи в калькуляторе нет
+    const wire = (key, bad) => {
+      const [ia, ib] = key.split(">");
+      const A = s.items[ia], B = s.items[ib];
+      if (!A || !B || A.tie || B.tie) return;
+      const a = blockOf(ia), b = blockOf(ib);
+      // к шине — в столбце того, что к ней подключено
+      const x1 = colX(A.head ? B.c : A.c) + WX, x2 = B.head ? x1 : colX(B.c) + WX;
+      const y1 = ends(A, a).bot, y2 = ends(B, b).top;
+      const names = A.head ? cond(b) : B.head ? condOut(a) : cond(b).slice(0, condOut(a).length);
+      const U = calcMod.results().res[ia]?.U ?? calcMod.results().res[ib]?.U;
+      const n = names.length;
+      names.forEach((nm, i) => {
+        const ya = lineY(A, a, nm, y1), yb = lineY(B, b, nm, y2);
+        if (ya == null || yb == null) return;
+        const xi = x1 + i * PH_W, xj = x2 + i * PH_W;
+        const c = bad ? BAD : pr.wires?.[key]?.COLOR || tone(nm, U, color(ia));
+        // жилы не пересекаются: при уходе вправо первой поворачивает правая
+        const ym = yb - 10 - (xj > xi ? i : n - 1 - i) * 4;
+        line(xi === xj ? `M${xi} ${ya}V${yb}` : `M${xi} ${ya}V${ym}H${xj}V${yb}`, c, bad ? 'stroke-dasharray="4 3"' : "");
+        if (!bad) {
+          mark(A, a, xi, ya, c);
+          mark(B, b, xj, yb, c);
+        }
+      });
+    };
+    const extra = new Set(diff.extra);
+    for (const k of s.links) wire(k, extra.has(k) || k.split(">").some((id) => !pr.blocks[id]));
+    // связь калькулятора, которой нет на листе, — тонкий красный пунктир от выхода к входу
+    for (const k of diff.missing) {
+      const [ia, ib] = k.split(">");
+      const A = s.items[ia], B = s.items[ib];
+      const xa = colX(A.head ? B.c : A.c) + WX, xb = B.head ? xa : colX(B.c) + WX;
+      line(`M${xa} ${ends(A, blockOf(ia)).bot}L${xb} ${ends(B, blockOf(ib)).top}`, BAD, 'stroke-dasharray="2 3" opacity=".8"');
+    }
+
+    const on = (id) => (sel.type === "block" || sel.type === "item") && sel.id === id;
+    const occ = occupied(s);
+    for (const [id, it] of Object.entries(s.items)) {
+      const b = blockOf(id);
+      const r = rows[it.r];
+      const pick = () => ctx.select(b.gone ? { type: "item", id } : { type: "block", id });
+      if (it.head) {
+        const d = h("div", "seg multi" + (on(id) ? " on" : "") + (b.gone ? " gone" : ""));
+        d.style.left = colX(it.c) + 4 + "px";
+        d.style.top = r.y + "px";
+        d.style.height = r.h + "px";
+        d.style.width = spans(it) * COL_W - 8 + "px";
+        const label = `${tagOf(b)} ${famName(b.fam, getLang())}${b.attrs.IN ? " " + b.attrs.IN + " A" : ""}`;
+        d.innerHTML = `<div class="bar"></div><div class="lab">${esc(label)}</div>`;
+        drag(d, id, pick);
+        grid.append(d);
+        // шина — по линии на фазу, имена линий у левого торца
+        for (const nm of headLines(b) || []) {
+          const y = lineY(it, b, nm);
+          line(`M${colX(it.c) + 40} ${y}H${colX(it.c + spans(it)) - 10}`, b.gone ? BAD : tone(nm, calcMod.results().res[id]?.U, color(id)), b.gone ? 'stroke-dasharray="4 3"' : "");
+          wires.push(`<text x="${colX(it.c) + 20}" y="${y + 3}"${TONE[nm] ? ` style="fill:${TONE[nm]}"` : ""}>${nm}</text>`);
+        }
+        continue;
+      }
+      if (it.tie) {
+        const d = h("div", "tie" + (on(id) ? " on" : "") + (b.gone ? " gone" : ""), small(b).replace('width="24" height="48"', 'width="13" height="26"'));
+        d.title = `${tagOf(b)} ${famName(b.fam, getLang())}`;
+        d.style.left = colX(it.c) + "px";
+        d.style.top = r.y + "px";
+        d.style.height = r.h + "px";
+        drag(d, id, pick);
+        grid.append(d);
+        continue;
+      }
+      const cell = h("div", "cell");
+      cell.style.left = colX(it.c) + "px";
+      cell.style.top = r.y + "px";
+      cell.style.width = COL_W + "px";
+      cell.style.height = r.h + "px";
+      cell.dataset.r = it.r;
+      cell.dataset.c = it.c;
+      cell.append(blockEl(b, on(id), pick));
+      grid.append(cell);
+      // символ целиком: фазы сходятся к его оси сверху и расходятся снизу — если на листе есть провод
+      const e = ends(it, b);
+      if (e.sym && !b.gone) {
+        const x = colX(it.c) + WX, cx = x + ((cond(b).length - 1) * PH_W) / 2;
+        if (s.links.some((k) => k.endsWith(">" + id))) cond(b).forEach((nm, i) => line(`M${x + i * PH_W} ${e.top}L${cx} ${e.sym[0]}`, tone(nm, 0, color(id))));
+        if (s.links.some((k) => k.startsWith(id + ">"))) condOut(b).forEach((nm, i) => line(`M${cx} ${e.sym[1]}L${x + i * PH_W} ${e.bot}`, tone(nm, calcMod.results().res[id]?.U, color(id))));
+      }
+    }
+    // пустые клетки: выбрать место или перетащить сюда
+    rows.forEach((r, ri) => {
+      for (let c = 0; c < cols; c++) {
+        if (occ.has(ri + "," + c)) continue;
+        const cell = h("div", "cell empty" + (sel.type === "spot" && sel.r === ri && sel.c === c ? " on" : ""));
+        cell.style.left = colX(c) + "px";
+        cell.style.top = r.y + "px";
+        cell.style.width = COL_W + "px";
+        cell.style.height = r.h + "px";
+        cell.dataset.r = ri;
+        cell.dataset.c = c;
+        cell.onclick = () => ctx.select({ type: "spot", r: ri, c });
+        grid.append(cell);
+      }
+    });
+    grid.insertAdjacentHTML("afterbegin", `<svg class="wires" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${wires.join("")}${[...marks.values()].join("")}</svg>`);
+    el.append(h("div", "fold-row"), grid);
+  }
+
+  function blockEl(b, on, pick) {
+    const d = h("div", "block" + (on ? " on" : "") + (b.gone ? " gone" : ""));
+    d.title = famName(b.fam, getLang());
+    const a = b.attrs;
+    const ctl = FAMILIES[b.fam]?.kind === "ctl" && [a.UC ? String(a.UC).replace(" ", " V ") : "", a.LCOLOR ? t("color" + a.LCOLOR).toLowerCase() : "", a.CONTACT || ""].filter(Boolean).join(" ");
+    const rating = ctl ? ctl : a.IR ? `${a.IR} A` : a.IN ? `${a.IN} A${a.CURVE && FAMILIES[b.fam]?.chart === "cb" ? " " + a.CURVE : ""}` : a.P ? `${a.P} kW` : a.SN ? `${a.SN} kVA` : a.SEC ? `${a.SEC} mm²` : a.UN ? `${a.UN} V` : "";
+    const txt = `<div><b>${esc(tagOf(b))}</b></div><div>${esc(rating)}</div><div class="muted">${esc(a.DESC1 || "")}</div>`;
+    const gm = largeGeom(b);
+    const off = isWhole(b.fam) ? ((cond(b).length - 1) * PH_W) / 2 : 0; // символ целиком — посередине фаз
+    const color = b.gone ? BAD : calcMod.colorOf(b.id);
+    d.innerHTML = `<div class="sym" style="left:${WX + off - gm.ax * LK - 2}px;top:${LARGE_TOP - 2}px;width:${gm.w * LK}px;height:${gm.h * LK}px${color ? ";color:" + color : ""}">${large(b).replace(/width="[\d.]+" height="[\d.]+"/, 'width="100%" height="100%"')}</div><div class="txt" style="left:4px;right:${COL_W - WX + 18}px;top:${LARGE_TOP + 18}px">${txt}</div>`;
+    drag(d, b.id, pick);
+    return d;
+  }
+
+  // ---------- перетаскивание: аппарат по листу, новый — из барабана ----------
+  function drag(node, id, onClick) {
+    node.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0) return;
+      const sx = e.clientX, sy = e.clientY;
+      const move = (m) => {
+        if (Math.hypot(m.clientX - sx, m.clientY - sy) < 6) return;
+        off();
+        startDrag({ id }, m);
+      };
+      const up = () => {
+        off();
+        onClick();
+      };
+      const off = () => {
+        removeEventListener("pointermove", move);
+        removeEventListener("pointerup", up);
+        removeEventListener("pointercancel", off);
+      };
+      addEventListener("pointermove", move);
+      addEventListener("pointerup", up);
+      addEventListener("pointercancel", off);
+    });
+  }
+
+  function startDrag(payload, e) {
+    const pr = p();
+    if (!pr?.control) return;
+    const f = payload.id ? blockOf(payload.id).fam : payload.fam;
+    const ghost = h("div", "ghost", `${icon(f)}<span>${esc(payload.id ? tagOfId(payload.id) : famName(f, getLang()))}</span>`);
+    document.body.append(ghost);
+    let target = null;
+    const move = (m) => {
+      ghost.style.left = m.clientX + 12 + "px";
+      ghost.style.top = m.clientY + 8 + "px";
+      target?.classList.remove("drop");
+      target = document.elementsFromPoint(m.clientX, m.clientY).find((n) => n.matches?.(".sheet .cell.empty")) || null;
+      target?.classList.add("drop");
+    };
+    const up = () => {
+      removeEventListener("pointermove", move);
+      removeEventListener("pointerup", up);
+      removeEventListener("pointercancel", up);
+      ghost.remove();
+      target?.classList.remove("drop");
+      if (!target) return;
+      const spot = { r: +target.dataset.r, c: +target.dataset.c };
+      if (payload.id) moveTo(payload.id, spot);
+      else add(payload.fam, payload.attrs, spot);
+    };
+    move(e);
+    addEventListener("pointermove", move);
+    addEventListener("pointerup", up);
+    addEventListener("pointercancel", up);
+  }
+
+  // переставить: шина помещается целиком, иначе укорачивается до свободного места
+  function moveTo(id, spot) {
+    const s = sheet(), it = s.items[id];
+    const occ = occupied(s);
+    if (it.head) {
+      let w = 0;
+      while (w < spans(it) && (!occ.has(spot.r + "," + (spot.c + w)) || occ.get(spot.r + "," + (spot.c + w)) === id)) w++;
+      it.w = Math.max(1, w);
+    }
+    Object.assign(it, spot);
+    ctx.change();
+  }
+
+  // свободная клетка: выбранная или первая в нижнем ряду аппаратов
+  function freeSpot() {
+    const s = sheet(), occ = occupied(s);
+    if (ctx.sel.type === "spot" && !occ.has(ctx.sel.r + "," + ctx.sel.c)) return { r: ctx.sel.r, c: ctx.sel.c };
+    const r = Math.max(0, rows.length - 1);
+    let c = 0;
+    while (occ.has(r + "," + c)) c++;
+    return { r, c };
+  }
+
+  // аппарат управления — только на этот лист
+  function add(f, attrs, spot = freeSpot()) {
+    const pr = p();
+    const b = M.makeBlock(pr, f, { sheet: "control" });
+    if (attrs) Object.assign(b.attrs, attrs);
+    pr.control.items[b.id] = { ...spot, ...look(b) };
+    ctx.sel = { type: "block", id: b.id };
+    ctx.change();
+  }
+  function place(f, attrs) {
+    if (!p()?.control) return;
+    if (!CONTROL.includes(f) && f !== "T0") return ctx.toast(t("controlOnly"));
+    if (ctx.sel.type === "block" && p().blocks[ctx.sel.id]?.sheet === "control" && FAMILIES[f].kind === "ctl") {
+      M.replaceBlock(p(), ctx.sel.id, f);
+      if (attrs) Object.assign(p().blocks[ctx.sel.id].attrs, attrs);
+      return ctx.change();
+    }
+    add(f, attrs);
+  }
+
+  // нарисовать аппарат калькулятора: на его место в калькуляторе, если там свободно; связи не проводятся
+  function draw(id) {
+    const pr = p(), s = sheet();
+    const from = sheetFrom(pr, calcMod.results().g).items[id];
+    const occ = occupied(s);
+    let spot = from && !occ.has(from.r + "," + from.c) ? { r: from.r, c: from.c } : freeSpot();
+    if (from?.tie) spot = { r: from.r, c: from.c };
+    s.items[id] = { ...from, ...spot };
+    if (from?.head) {
+      let w = 0;
+      while (w < from.w && !occupied(s).has(spot.r + "," + (spot.c + w))) w++;
+      s.items[id].w = Math.max(1, w);
+    }
+  }
+
+  // убрать со листа: аппарат калькулятора остаётся в проекте (уходит в «Не нарисованы»), аппарат управления — удаляется
+  function unplace(id) {
+    const pr = p(), s = sheet();
+    delete s.items[id];
+    s.links = s.links.filter((k) => !k.split(">").includes(id));
+    if (pr.blocks[id]?.sheet === "control") M.removeBlock(pr, id);
+  }
+  function removeSelected() {
+    const sel = ctx.sel;
+    if ((sel.type === "block" || sel.type === "item") && sheet()?.items[sel.id]) {
+      unplace(sel.id);
+      ctx.sel = { type: "project" };
+      ctx.change();
+    }
+  }
+
+  // ---------- левая панель: карточка аппарата — общая с калькулятором; без выбора — расхождения ----------
+  function side(title, body, tools) {
+    const pr = p();
+    if (!pr?.control) return;
+    const sel = ctx.sel;
+    if (sel.type === "block" && pr.blocks[sel.id]) {
+      calcMod.side(title, body, tools);
+      tools.innerHTML = "";
+      if (sheet().items[sel.id]) {
+        const del = h("button", "ibtn", UI.trash);
+        del.title = t(pr.blocks[sel.id].sheet === "control" ? "removeBlock" : "unplace");
+        del.onclick = removeSelected;
+        tools.append(del);
+      }
+      return;
+    }
+    title.innerHTML = `${UI.control}<span>${esc(t("control"))}</span>`;
+    body.innerHTML = "";
+    tools.innerHTML = "";
+    const d = diff || compare(pr, calcMod.results().g);
+    const act = (text, onClick) => {
+      const b = h("button", "tbtn", `<span>${esc(text)}</span>`);
+      b.onclick = (e) => {
+        e.stopPropagation();
+        onClick();
+        ctx.change();
+      };
+      return b;
+    };
+    const item = (box, id, text, button) => {
+      const b = pr.blocks[id];
+      const it = h("div", "acc-item diff", `${icon(b?.fam || sheet().items[id]?.fam || "BUS")}<span>${esc(text)}</span>`);
+      it.onclick = () => ctx.select(b ? { type: "block", id } : { type: "item", id });
+      it.append(button);
+      box.append(it);
+    };
+    const pair = (k) => k.split(">").map(tagOfId).join(" → ");
+    const n = d.gone.length + d.extra.length + d.missing.length;
+    const mm = partBox(body, "mismatch", `${t("mismatch")} · ${n}`);
+    for (const id of d.gone) item(mm, id, `${tagOfId(id)} — ${t("goneInCalc")}`, act(t("unplace"), () => unplace(id)));
+    for (const k of d.extra) item(mm, k.split(">")[1], `${pair(k)} — ${t("extraLink")}`, act(t("unplace"), () => (sheet().links = sheet().links.filter((x) => x !== k))));
+    for (const k of d.missing) item(mm, k.split(">")[1], `${pair(k)} — ${t("missingLink")}`, act(t("drawLink"), () => sheet().links.push(k)));
+    const ud = partBox(body, "undrawn", `${t("undrawn")} · ${d.undrawn.length}`);
+    for (const b of d.undrawn) item(ud, b.id, `${tagOf(b)} · ${famName(b.fam, getLang())}`, act(t("drawIt"), () => draw(b.id)));
+    if (d.undrawn.length > 1) ud.append(act(t("drawAll"), () => d.undrawn.forEach((b) => draw(b.id))));
+    const again = act(t("redrawSheet"), () => {});
+    again.onclick = () => {
+      if (!confirm(t("confirmRedraw"))) return;
+      pr.control = sheetFrom(pr, calcMod.results().g);
+      ctx.change();
+    };
+    const r = h("div", "row");
+    r.append(again);
+    body.append(r);
+  }
+  // раздел со своим заголовком; пустой — только заголовок
+  function partBox(body, key, text) {
+    body.insertAdjacentHTML("beforeend", `<div class="sec">${esc(text)}</div>`);
+    const box = h("div", "part");
+    body.append(box);
+    return box;
+  }
+
+  return { render, side, place, startDrag, removeSelected };
+}

@@ -19,6 +19,10 @@ const DICT = {
     tie: "Секционный аппарат", segments: "Участки заголовка", cols: "Столбцы", total: "Итого", removeBlock: "Удалить блок",
     copied: "Ссылка скопирована", confirmDelete: "Удалить проект с этого устройства?", importFail: "Файл не похож на проект Volt",
     blocks: "блоков", close: "Закрыть", off: "Выключить", power: "Мощность", cursor: "Курсор", time: "Время",
+    mismatch: "Несовпадения", undrawn: "Не нарисованы", goneInCalc: "удалён в калькуляторе", extraLink: "связи нет в калькуляторе",
+    missingLink: "связь не проведена", unplace: "Убрать со схемы", drawLink: "Провести", drawIt: "Нарисовать", drawAll: "Нарисовать все",
+    redrawSheet: "Перерисовать из калькулятора", confirmRedraw: "Расставить схему заново по калькулятору? Своя расстановка и связи пропадут.",
+    controlOnly: "На схему управления ставятся аппараты управления",
   },
   en: {
     search: "Search project", parts: "Equipment", point: "Point", sources: "Source", switches: "Switch", fusesXf: "Fuse and transformer", motorCtl: "Motor control", ctlDev: "Control and signalling", colorWHITE: "White", colorRED: "Red", colorGREEN: "Green", colorYELLOW: "Yellow", colorBLUE: "Blue", colorORANGE: "Orange", socketINT: "Integrated", socketBA9S: "BA9s", ynYES: "Yes", ynNO: "No", pbStart: "Start", pbStop: "Stop", pbLit: "Illuminated", pos2: "2 positions", pos3: "3 positions", poles1: "1-pole", poles2: "2-pole", poles3: "3-pole", poles4: "4-pole", contactNO: "Normally open", contactNC: "Normally closed", contactCO: "Changeover", ph3: "Three-phase", ph1: "Single-phase", terminals: "Terminal and connector", accGroup: "Accessory", ptT0: "Terminal", ptBB: "Busbar", ptATS: "ATS", ptCB: "Breaker", ptDS: "Disconnector", pol1: "1 phase", pol2: "2 phases", pol3: "3 phases", pointOnly: "Select a point line or a gap between sections", tieOnly: "A point gap takes a busbar, wire, ATS, disconnector or breaker", calc: "Calculator", line: "Single-line diagram", principal: "Schematic", viewLine: "Single-line", viewPrincipal: "Schematic", wire: "Wire",
@@ -39,6 +43,10 @@ const DICT = {
     tie: "Bus coupler", segments: "Header sections", cols: "Columns", total: "Total", removeBlock: "Delete block",
     copied: "Link copied", confirmDelete: "Delete the project from this device?", importFail: "Not a Volt project file",
     blocks: "blocks", close: "Close", off: "Turn off", power: "Power", cursor: "Cursor", time: "Time",
+    mismatch: "Mismatches", undrawn: "Not drawn", goneInCalc: "deleted in calculator", extraLink: "no such link in calculator",
+    missingLink: "link not drawn", unplace: "Remove from diagram", drawLink: "Draw", drawIt: "Draw", drawAll: "Draw all",
+    redrawSheet: "Redraw from calculator", confirmRedraw: "Lay out the diagram again from the calculator? Your layout and links will be lost.",
+    controlOnly: "The control circuit takes control devices",
   },
 };
 
