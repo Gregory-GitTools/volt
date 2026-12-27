@@ -1,17 +1,17 @@
 /* Общий стиль Volt — по правилам Atlas: все цвета, шрифты, размеры и скругления — только через переменные.
-   Неактивное не прячется, а показывается бледным (.pale). Тема тёмная во всём приложении — как AutoCAD */
+   Неактивное не прячется, а показывается бледным (.pale). Тема тёмная во всём приложении — сине-серая, как AutoCAD */
 :root {
   color-scheme: dark;
   --font: "Poppins", system-ui, sans-serif;
-  --panel: #1e1f22;
-  --panel-hover: #2b2d31;
+  --panel: #2a313c;
+  --panel-hover: #353e4b;
   --text: #e8eaed;
   --muted: #9aa0a6;
-  --line: #3c4043;
-  --soft: #000000;
+  --line: #3d4655;
+  --soft: #212830;
   --accent: #8ab4f8;
-  --active: #26364f;
-  --active-dark: #304766;
+  --active: #34465f;
+  --active-dark: #3d5373;
   --warn: #ff5252;
   --wire: #ffffff;
   --radius: 10px;
@@ -1322,8 +1322,7 @@ body.no-side .fold-row {
 /* листы схем — как пространство модели AutoCAD: негатив на чёрном, сетка с шагом фаз (основная — через 5), шрифт Simplex 0,7;
    аппараты — зелёные (слой SYMS), провода — белые, механическая связь — серебристая (LINK) */
 .cad {
-  --wire: #ffffff;
-  --soft: #000000;
+  --wire: #c0c0c0;
   --text: #ffffff;
   --muted: #9a9a9a;
   --line: #3a3a3a;
@@ -1335,12 +1334,12 @@ body.no-side .fold-row {
   width: max-content;
   box-sizing: border-box;
   color: var(--text);
-  background-color: #000;
+  background-color: #212830;
   background-image:
-    linear-gradient(to right, rgba(255, 255, 255, 0.13) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(255, 255, 255, 0.13) 1px, transparent 1px),
-    linear-gradient(to right, rgba(255, 255, 255, 0.055) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(255, 255, 255, 0.055) 1px, transparent 1px);
+    linear-gradient(to right, #303645 1px, transparent 1px),
+    linear-gradient(to bottom, #303645 1px, transparent 1px),
+    linear-gradient(to right, #262d37 1px, transparent 1px),
+    linear-gradient(to bottom, #262d37 1px, transparent 1px);
   background-size: calc(var(--g) * 5) calc(var(--g) * 5), calc(var(--g) * 5) calc(var(--g) * 5), var(--g) var(--g), var(--g) var(--g);
 }
 
@@ -1355,6 +1354,21 @@ body.no-side .fold-row {
   color: #00ff3f;
 }
 
+/* все линии — в пиксель, как AutoCAD рисует вес 0; цепи управления — белые, силовые — серые (9) */
+.cad svg text {
+  stroke: currentColor;
+  stroke-width: 0.6px;
+}
+
+.cad svg :is(path, circle, rect, line) {
+  stroke-width: 1px;
+  vector-effect: non-scaling-stroke;
+}
+
+.cad[data-kind="control"] {
+  --wire: #ffffff;
+}
+
 .cad .block:hover {
   background: rgba(255, 255, 255, 0.07);
 }
@@ -1365,13 +1379,15 @@ body.no-side .fold-row {
   overflow: visible;
 }
 
+/* шрифт SHX AutoCAD рисует линией в пиксель — тонкий Simplex TTF доводим до той же толщины обводкой своего цвета */
 .cad .block .txt > div > span {
   display: inline-block;
-  -webkit-text-stroke: 0.3px currentColor;
+  -webkit-text-stroke: 0.6px currentColor;
   transform: scaleX(0.7);
   transform-origin: right;
 }
 
 .cad .seg > .lab {
   color: #ff00bf;
+  -webkit-text-stroke: 0.6px currentColor;
 }

@@ -35,9 +35,9 @@ const PERWIRE = ["T0", "CB", "DS"]; // на точке — свой знак н�
 const TONE = { N: "#3355ff", PE: "#ffff00" };
 const LOW = "#ff0000";
 const BAD = "#ff0000";
-// текст — высота в единицах чертежа и цвет слоя: выводы TERMS (93), обозначение TAGS (220), описание DESC (63),
-// установка и место LOC (8), прочее MISC (220); у Simplex высота прописной — 0,735 кегля
-const FONT = { TERM: [3, "#7cf07c"], TAG1: [3.5, "#ff4fd8"], DESC: [3, "#d4f07a"], LOC: [2.5, "#c0c0c0"], MISC: [3, "#ff4fd8"] };
+// текст — высота в единицах чертежа и цвет слоя, как AutoCAD показывает наш чертёж: выводы TERMS (93), обозначение TAGS (220),
+// номиналы и описание DESC (63), установка и место LOC (8), производитель и артикул MISC (220); у Simplex высота прописной — 0,735 кегля
+const FONT = { TERM: [3, "#52a552"], TAG1: [3.5, "#ff00bf"], RATE: [3, "#91a552"], DESC: [3, "#91a552"], LOC: [2.5, "#808080"], MISC: [3, "#ff00bf"] };
 const size = (h) => +((h * U) / 0.735).toFixed(2);
 const styleOf = (key) => FONT[key.startsWith("DESC") ? "DESC" : key === "INST" || key === "LOC" ? "LOC" : key in FONT ? key : "MISC"];
 const LINE = 4 * U; // шаг строк подписи — 4 единицы, как в чертеже
@@ -45,7 +45,7 @@ const LINE = 4 * U; // шаг строк подписи — 4 единицы, к
 const UNIT = { "А": "A", "В": "V", "кВт": "kW", "кВА": "kVA", "кА": "kA", "мм²": "mm²", "м": "m" };
 // текст на схеме со сжатием 0,7; rot — повёрнут вдоль вертикального провода
 const svgText = (x, y, s, anchor, rot) =>
-  `<text transform="translate(${x} ${y})${rot ? " rotate(-90)" : ""} scale(.7 1)" text-anchor="${anchor}" style="font-size:${size(FONT.TERM[0])}px;fill:${FONT.TERM[1]};stroke:${FONT.TERM[1]};stroke-width:.3px">${esc(s)}</text>`;
+  `<text transform="translate(${x} ${y})${rot ? " rotate(-90)" : ""} scale(.7 1)" text-anchor="${anchor}" style="font-size:${size(FONT.TERM[0])}px;fill:${FONT.TERM[1]};color:${FONT.TERM[1]}">${esc(s)}</text>`;
 
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const h = (tag, cls, html) => {
@@ -57,7 +57,8 @@ const h = (tag, cls, html) => {
 
 // символ-прямоугольник во всю ширину фаз: провода входят в него каждый на своей оси, как в нашем чертеже
 // (нагрузка, ПЧ, блок питания); знаки внутри: ~ вход, ~ или = выход
-const BOX = { LD: [], VF: ["~", "~"], PW: ["~", "="] };
+const BOX = { LD: [], VF: ["~", "~"], PW: ["~", "="], MO: "M" };
+const MOTOR_R = 10 * U; // двигатель — круг диаметром 20 единиц, фазы входят в него прямо, как в чертеже
 const tone = (nm, U, base) => TONE[nm] || (U > 0 && U < 230 ? LOW : base);
 // линии шины: L1…Ln, N, PE
 const busLines = (a) => ["L1", "L2", "L3"].slice(0, +a.POL || 3).concat(a.NEUT === "NO" ? [] : ["N"], a.PE === "NO" ? [] : ["PE"]);
@@ -102,6 +103,7 @@ export function createSheet(ctx, el, calcMod, kind) {
   let rows = [], cols = 0; // ряды листа: { y, h }; столбцов с запасом справа
   let diff = null; // расхождения с калькулятором
   el.classList.add("cad");
+  el.dataset.kind = kind;
   el.style.setProperty("--g", G + "px");
 
   const p = () => ctx.p;
@@ -173,11 +175,16 @@ export function createSheet(ctx, el, calcMod, kind) {
   // прямоугольник символа: слева от оси первой фазы, сверху от верха клетки — в пикселях
   function boxOf(b) {
     const u = 1.5 * LK, span = (Math.max(cond(b).length, condOut(b).length) - 1) * PH_W;
+    if (b.fam === "MO") return { x: span / 2 - MOTOR_R, y: LARGE_TOP + largeGeom(b).top * LK, w: 2 * MOTOR_R, h: 2 * MOTOR_R };
     const w = Math.max(span + 14, 30), y = LARGE_TOP + largeGeom(b).top * LK + 4 * u;
     return { x: span / 2 - w / 2, y, w, h: 38 * u };
   }
   function boxSym(b) {
     const { w, h } = boxOf(b), [a, z] = BOX[b.fam];
+    if (b.fam === "MO") {
+      const R = MOTOR_R, txt = (y, hh, s) => `<text transform="translate(${R} ${y}) scale(.7 1)" text-anchor="middle" style="font-size:${size(hh)}px;fill:${FONT.MISC[1]};color:${FONT.MISC[1]}">${s}</text>`;
+      return `<svg class="sym" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><circle cx="${R}" cy="${R}" r="${R - 0.6}" fill="none" stroke="currentColor"/>${txt(R + 2 * U, 7, "M")}${b.attrs.PH === "1" ? "" : txt(R + 6.5 * U, 3.5, "3~")}</svg>`;
+    }
     const wave = (x, y) => `M${x} ${y}c1.5-3 2.5-3 4 0s2.5 3 4 0`;
     const sign = (s, x, y) => (s === "~" ? wave(x, y) : s === "=" ? `M${x} ${y - 1.5}h8M${x} ${y + 1.5}h8` : "");
     const d = `M.6 .6H${w - 0.6}V${h - 0.6}H.6zM.6 ${h - 0.6}L${w - 0.6} .6${a ? sign(a, 3, 7) : ""}${z ? sign(z, w - 11, h - 7) : ""}`;
@@ -324,7 +331,10 @@ export function createSheet(ctx, el, calcMod, kind) {
         // в прямоугольник — прямо, каждый провод на своей оси
         const bx = BOX[b.fam] && boxOf(b);
         const to = (i) => (bx ? x + i * PH_W : cx), y0 = bx ? r.y + bx.y + 1 : e.sym[0], y1 = bx ? r.y + bx.y + bx.h - 1 : e.sym[1]; // до линии рамки
-        if (s.links.some((k) => k.endsWith(">" + id))) cond(b).forEach((nm, i) => line(`M${x + i * PH_W} ${e.top}L${to(i)} ${y0}`, tone(nm, 0, color(id))));
+        // у двигателя — до окружности
+        const dx = (i) => i * PH_W - bx.x - MOTOR_R;
+        const top = (i) => (b.fam === "MO" ? r.y + bx.y + MOTOR_R - Math.sqrt(Math.max(0, MOTOR_R ** 2 - dx(i) ** 2)) : y0);
+        if (s.links.some((k) => k.endsWith(">" + id))) cond(b).forEach((nm, i) => line(`M${x + i * PH_W} ${e.top}L${to(i)} ${top(i)}`, tone(nm, 0, color(id))));
         // у блока питания выводы есть и без провода дальше — к ним подписаны + и −
         if (s.links.some((k) => k.startsWith(id + ">")) || b.fam === "PW") condOut(b).forEach((nm, i) => line(`M${to(i)} ${y1}L${x + i * PH_W} ${e.bot}`, tone(nm, calcMod.results().res[id]?.U, color(id))));
       }
@@ -377,16 +387,22 @@ export function createSheet(ctx, el, calcMod, kind) {
       const v = k === "TAG1" ? tagOf(b) : a[k];
       if (v == null || v === "" || !shown(b, k)) return "";
       if (d?.say) return t(d.say + v);
-      return d?.unit ? `${v} ${UNIT[d.unit] || d.unit}` : String(v);
+      // единица — сразу за числом: 24 DC → 24V DC
+      return d?.unit ? String(v).replace(/^([\d.,]+)\s*(.*)$/, (_, n, rest) => `${n}${UNIT[d.unit] || d.unit}${rest ? " " + rest : ""}`) : String(v);
     };
-    const out = [];
+    const rate = (k) => ATTRS.find((x) => x.key === k && (x.unit || x.type === "sel"));
+    const out = [], rates = [];
     for (const k of new Set(order)) {
       if (k === "CURVE" || k === "COLOR") continue;
       let s = val(k);
       if (k === "IN" && s && val("CURVE")) s += " " + val("CURVE");
       else if (k === "IN" && !s && val("CURVE")) s = val("CURVE");
-      if (s) out.push({ key: k, text: s });
+      if (!s) continue;
+      if (!rate(k)) out.push({ key: k, text: s });
+      else if (ATTRS.find((x) => x.key === k).unit) rates.push(s);
+      else out.push({ key: "RATE", text: s });
     }
+    if (rates.length) out.splice(out.findIndex((l) => !["INST", "LOC", "TAG1", "RATE"].includes(l.key)) >>> 0, 0, { key: "RATE", text: rates.join("; ") });
     return out;
   }
 
