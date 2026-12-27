@@ -12,9 +12,9 @@
 <body>
   <!-- левая панель, как палитры AutoCAD: диспетчер проектов, ниже свойства выбранного (проект, слой или блок) -->
   <aside class="side" id="side">
-    <div class="side-bar"><span id="pm-title"></span><button class="ibtn" id="side-hide"></button></div>
+    <div class="side-bar"><span id="pm-title"></span><button class="ibtn bar-fold" id="pm-fold"></button><button class="ibtn" id="side-hide"></button></div>
     <div class="pm" id="pm"></div>
-    <div class="side-bar"><span id="props-title"></span></div>
+    <div class="side-bar"><span id="props-title"></span><button class="ibtn bar-fold" id="props-fold"></button></div>
     <div class="side-head"><div class="panel-title" id="side-title"></div><span id="side-tools"></span></div>
     <div class="side-body" id="side-body"></div>
     <div class="side-grip" id="side-grip"></div>
@@ -23,6 +23,7 @@
 
   <!-- рабочее поле: схема сверху, график снизу -->
   <main class="work" id="work">
+    <div class="tabs" id="tabs"></div>
     <div class="scheme" id="scheme"></div>
     <div class="grip" id="grip" hidden></div>
     <div class="chart" id="chart" hidden></div>

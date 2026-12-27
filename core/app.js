@@ -5,7 +5,7 @@ import { UI, icon } from "./symbols.js";
 import { PALETTE, ACCESSORIES, CONTROL, GROUPS, VARIANTS, ATTRS, famName } from "./families.js";
 import { createDrum, LABELS_MS } from "./drum.js";
 import * as store from "./store.js";
-import { newProject, mergeProject } from "./model.js";
+import { newProject, mergeProject, upgrade } from "./model.js";
 import * as catalog from "./catalog.js";
 import { createCalculator } from "../modules/calculator.js";
 import { createSheet } from "../modules/sheet.js";
@@ -31,6 +31,10 @@ let modesOpen = false; // барабан режимов
 let partsOpen = false; // барабан аппаратуры
 let mode = "calc"; // последний выбранный режим — значок его кнопки
 let panel = null; // "settings" или "catalog"
+// закладки рабочего поля — открытые виды; окно, вынесенное из закладки, открыто с ?view=…&p=… и помнит только себя
+const SOLO = new URLSearchParams(location.search);
+const solo = SOLO.get("view");
+let tabs = [];
 let saveTimer = 0;
 
 const ctx = {
@@ -175,23 +179,134 @@ function renderAll(side = true) {
   if (side) renderSide();
   else calc.refreshSide();
   renderChartPane();
+  renderTabs();
 }
+
+// ---------- закладки: нажать — вид; перетащить по полосе — порядок; утащить с полосы — вид в своём окне,
+// его можно поставить на другой монитор; окна одного проекта видят изменения друг друга ----------
+const VIEWS = ["calc", ...SHEETS];
+function renderTabs() {
+  const bar = $("tabs");
+  bar.hidden = phone.matches;
+  if (ctx.p && !tabs.includes(ctx.view)) tabs.push(ctx.view);
+  document.title = ctx.p ? `${ctx.p.number} ${ctx.p.name} — ${t(ctx.view)} · Volt` : "Volt";
+  bar.innerHTML = "";
+  for (const k of tabs) {
+    const tab = document.createElement("div");
+    tab.className = "tab" + (k === ctx.view ? " on" : "");
+    tab.innerHTML = `${UI[k]}<span></span><button class="tab-x">${UI.close}</button>`;
+    tab.children[1].textContent = t(k);
+    tab.lastChild.onclick = () => closeTab(k);
+    tab.onpointerdown = (e) => dragTab(e, tab, k);
+    bar.append(tab);
+  }
+  if (!ctx.p || solo) return;
+  // «+» — открыть вид, которого ещё нет в закладках
+  const more = VIEWS.filter((k) => !tabs.includes(k));
+  const plus = document.createElement("button");
+  plus.className = "tab-plus" + (more.length ? "" : " pale");
+  plus.innerHTML = UI.plus;
+  plus.title = t("openView");
+  plus.onclick = () => {
+    if (!more.length) return;
+    const menu = document.createElement("div");
+    menu.className = "tab-menu";
+    for (const k of more) {
+      const b = document.createElement("button");
+      b.innerHTML = `${UI[k]}<span></span>`;
+      b.lastChild.textContent = t(k);
+      b.onclick = () => pickMode(MODES.find((m) => m.key === k), true);
+      menu.append(b);
+    }
+    const r = plus.getBoundingClientRect();
+    menu.style.left = r.left + "px";
+    menu.style.top = r.bottom + "px";
+    document.body.append(menu);
+    setTimeout(() => addEventListener("pointerdown", (e) => !menu.contains(e.target) && menu.remove(), { once: true }));
+    menu.addEventListener("click", () => menu.remove());
+  };
+  bar.append(plus);
+}
+function showView(k) {
+  if (ctx.view === k) return;
+  mode = ctx.view = k;
+  ctx.sel = { type: "project" };
+  renderRail();
+  renderAll();
+}
+function closeTab(k) {
+  const i = tabs.indexOf(k);
+  tabs = tabs.filter((x) => x !== k);
+  if (!tabs.length) return solo ? close() : open(null);
+  if (ctx.view === k) showView(tabs[Math.min(i, tabs.length - 1)]);
+  else renderAll(false);
+}
+function dragTab(e, tab, k) {
+  if (e.button !== 0 || e.target.closest(".tab-x")) return;
+  const bar = $("tabs"), x0 = e.clientX, y0 = e.clientY;
+  let moved = false, out = false;
+  tab.setPointerCapture(e.pointerId);
+  tab.onpointermove = (m) => {
+    if (!moved && Math.hypot(m.clientX - x0, m.clientY - y0) < 6) return;
+    moved = true;
+    const b = bar.getBoundingClientRect();
+    out = m.clientY > b.bottom + 30 || m.clientY < 0 || m.clientX < 0 || m.clientX > innerWidth;
+    tab.classList.add("drag");
+    tab.classList.toggle("out", out);
+    tab.style.transform = `translate(${m.clientX - x0}px, ${out ? m.clientY - y0 : 0}px)`;
+  };
+  tab.onpointerup = (m) => {
+    tab.onpointermove = tab.onpointerup = null;
+    if (!moved) return showView(k);
+    if (out) return detach(k, m.screenX, m.screenY);
+    // новое место — по центрам соседних закладок
+    const others = [...bar.querySelectorAll(".tab")].filter((x) => x !== tab);
+    const at = others.filter((x) => { const r = x.getBoundingClientRect(); return r.left + r.width / 2 < m.clientX; }).length;
+    tabs = tabs.filter((x) => x !== k);
+    tabs.splice(at, 0, k);
+    saveSession();
+    renderTabs();
+  };
+}
+function detach(k, sx, sy) {
+  const w = Math.round(outerWidth * 0.75), hh = Math.round(outerHeight * 0.75);
+  const win = window.open(`${location.pathname}?view=${k}&p=${ctx.p.id}`, "_blank", `popup,left=${Math.round(sx - 60)},top=${Math.round(sy - 20)},width=${w},height=${hh}`);
+  if (!win) {
+    renderTabs();
+    return toast(t("popupBlocked"));
+  }
+  if (tabs.length > 1) closeTab(k);
+  else renderTabs();
+}
+// другое окно сохранило этот проект — взять его версию
+addEventListener("storage", (e) => {
+  if (!ctx.p || e.key !== `volt.p.${ctx.p.id}` || !e.newValue) return;
+  clearTimeout(saveTimer);
+  ctx.p = upgrade(JSON.parse(e.newValue));
+  const s = ctx.sel;
+  if ((s.type === "block" && !ctx.p.blocks[s.id]) || (s.type === "layer" && !ctx.p.layers.some((l) => l.id === s.id))) ctx.sel = { type: "project" };
+  hist.p = JSON.stringify(ctx.p);
+  renderAll(!document.activeElement?.closest?.("#side input, #side select, #side textarea"));
+});
 
 // ---------- прошлое окно: открытый проект, выбранное, левая панель, барабан аппаратуры ----------
 function saveSession() {
+  if (solo) return;
   if (!ctx.p) return localStorage.removeItem("volt.session");
-  localStorage.setItem("volt.session", JSON.stringify({ id: ctx.p.id, sel: ctx.sel, side: sideWanted, parts: partsOpen, view: ctx.view }));
+  localStorage.setItem("volt.session", JSON.stringify({ id: ctx.p.id, sel: ctx.sel, side: sideWanted, parts: partsOpen, view: ctx.view, tabs }));
 }
 function restoreSession() {
   let s = null;
   try {
     s = JSON.parse(localStorage.getItem("volt.session"));
   } catch {}
+  if (solo) s = { ...s, id: SOLO.get("p"), view: solo, sel: null, tabs: [solo] };
   const p = s && store.list().some((x) => x.id === s.id) && store.load(s.id);
   if (!p) return open(null);
   ctx.p = p;
   const sel = s.sel || {};
   ctx.view = SHEETS.includes(s.view) ? s.view : "calc";
+  tabs = (s.tabs || []).filter((k) => VIEWS.includes(k));
   mode = ctx.view;
   const ok = (sel.type === "block" && p.blocks[sel.id]) || (sel.type === "item" && p.sheets?.[ctx.view]?.items[sel.id]) || sel.type === "spot" || (sel.type === "layer" && p.layers.some((l) => l.id === sel.id)) || sel.type === "cell" || (sel.type === "gap" && p.layers.some((l) => l.id === sel.layer));
   ctx.sel = ok ? sel : { type: "project" };
@@ -205,6 +320,7 @@ function restoreSession() {
 // ---------- открыть проект ----------
 function open(p) {
   ctx.p = p;
+  tabs = [];
   ctx.sel = { type: "project" };
   searchOpen = false;
   if (!p) partsOpen = false;
@@ -599,10 +715,8 @@ function pickMode(m, ready) {
 function modeOff(k) {
   if (k === "calc") open(null);
   if (SHEETS.includes(k)) {
-    ctx.view = "calc";
-    mode = "calc";
-    ctx.sel = { type: "project" };
-    renderAll();
+    if (!tabs.includes("calc")) tabs.unshift("calc");
+    closeTab(k);
   }
   if (k === "chart") {
     ctx.chart = false;
@@ -826,6 +940,25 @@ $("side-show").innerHTML = UI.right;
 $("side-hide").onclick = () => showSide(false);
 $("side-show").onclick = () => showSide(true);
 
+// палитры «Диспетчер проектов» и «Свойства» сворачиваются в свою полосу; помнится
+const SHUT = JSON.parse(localStorage.getItem("volt-shut") || "{}");
+function applyShut() {
+  for (const k of ["pm", "props"]) {
+    const b = $(`${k}-fold`);
+    b.innerHTML = `<svg viewBox="0 0 24 24"><path d="M7 9.5h10L12 15.5z" fill="currentColor"/></svg>`; // как у разделов
+    b.classList.toggle("shut", !!SHUT[k]);
+    b.title = t(SHUT[k] ? "unfoldAll" : "foldAll");
+  }
+  $("pm").hidden = !!SHUT.pm;
+  $("side").classList.toggle("props-shut", !!SHUT.props);
+}
+for (const k of ["pm", "props"]) $(`${k}-fold`).onclick = () => {
+  SHUT[k] = !SHUT[k];
+  localStorage.setItem("volt-shut", JSON.stringify(SHUT));
+  applyShut();
+};
+applyShut();
+
 // ширина левой панели — тянуть за правый край; помнится
 const SIDE_MIN = 240, SIDE_MAX = 720;
 const sideW = (w) => {
@@ -914,12 +1047,13 @@ if (!store.list().length) store.demo();
 restoreSession();
 renderPanel();
 
-// подписи при наведении — свои, без рамки браузера: title переносится в data-tip;
-// бледная, справа от элемента, видна 1 с, появляется и гаснет плавно
+// подписи при наведении — свои, как в AutoCAD: тёмная рамка под указателем; title переносится в data-tip;
+// видна 1 с, появляется и гаснет плавно
 const tip = document.createElement("div");
 tip.className = "tip";
 document.body.append(tip);
-let tipTimer = 0, tipOff = 0;
+let tipTimer = 0, tipOff = 0, tipX = 0;
+addEventListener("pointermove", (e) => (tipX = e.clientX), { passive: true });
 addEventListener("pointerover", (e) => {
   const el = e.target.closest?.("[title], [data-tip]");
   if (!el) return;
@@ -935,9 +1069,9 @@ addEventListener("pointerover", (e) => {
     if (!el.isConnected || !el.matches(":hover")) return;
     tip.textContent = el.dataset.tip;
     const r = el.getBoundingClientRect();
-    const right = r.right + 8 + tip.offsetWidth < innerWidth - 8;
-    tip.style.left = (right ? r.right + 8 : r.left - 8 - tip.offsetWidth) + "px";
-    tip.style.top = r.top + r.height / 2 - tip.offsetHeight / 2 + "px";
+    const below = r.bottom + 4 + tip.offsetHeight < innerHeight - 4;
+    tip.style.left = Math.max(4, Math.min(tipX + 4, innerWidth - 4 - tip.offsetWidth)) + "px";
+    tip.style.top = (below ? r.bottom + 4 : r.top - 4 - tip.offsetHeight) + "px";
     tip.classList.add("on");
     clearTimeout(tipOff);
     tipOff = setTimeout(() => tip.classList.remove("on"), LABELS_MS);

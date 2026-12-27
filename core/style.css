@@ -16,6 +16,7 @@
   --wire: #ffffff;
   --radius: 10px;
   --button: 40px;
+  --tabs: 30px;
   --gap: 10px;
   --side: 320px;
   --name-w: 94px; /* колонка имён точек — NAME_W в calculator.js */
@@ -177,7 +178,7 @@ svg {
 /* ---------- кнопки справа вверху: лупа, барабан режимов, аппаратура, барабан аппаратов ---------- */
 .rail {
   position: fixed;
-  top: var(--gap);
+  top: calc(var(--tabs) + var(--gap));
   right: var(--gap);
   z-index: 30;
   display: flex;
@@ -324,14 +325,15 @@ svg {
   color: var(--muted);
 }
 
-/* подпись при наведении — как подписи барабана, без рамки */
+/* подпись при наведении — как в AutoCAD: тёмная рамка со светлым краем */
 .tip {
   position: fixed;
   z-index: 100;
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 600;
-  text-shadow: 0 0 2px var(--panel), 0 0 2px var(--panel), 0 0 3px var(--panel);
+  padding: 3px 7px;
+  border: 1px solid #8a8f98;
+  background: #2b2b2b;
+  color: #f0f0f0;
+  font-size: 13px;
   white-space: nowrap;
   pointer-events: none;
   opacity: 0;
@@ -339,14 +341,14 @@ svg {
 }
 
 .tip.on {
-  opacity: 0.85;
+  opacity: 1;
   transition: opacity 0.45s cubic-bezier(0.16, 1, 0.3, 1); /* нарастает быстро, дотягивает плавно */
 }
 
 /* строка поиска — от кнопки «свернуть все» до лупы: начало совпадает с первым столбцом схемы */
 .search {
   position: fixed;
-  top: var(--gap);
+  top: calc(var(--tabs) + var(--gap));
   left: calc(var(--side) + 16px + var(--fold-w));
   width: 440px; /* как поля шапки проекта */
   max-width: calc(100vw - var(--side) - 16px - var(--fold-w) - 3 * var(--gap) - var(--button));
@@ -433,7 +435,7 @@ body.no-side .search {
 /* ---------- окно справа (аппаратура, настройки) ---------- */
 .panel {
   position: fixed;
-  top: calc(var(--gap) + 50px);
+  top: calc(var(--tabs) + var(--gap) + 50px);
   right: calc(2 * var(--gap) + var(--button));
   z-index: 25;
   width: 300px;
@@ -531,7 +533,7 @@ body.no-side .search {
   width: calc(100% + 24px);
   height: calc(var(--row) + 1px);
   margin: 0 -12px;
-  padding: 0 6px 0 12px;
+  padding: 0 6px 0 20px;
   border: none;
   border-bottom: 1px solid var(--line);
   border-radius: 0;
@@ -750,6 +752,20 @@ body.no-side .search {
   height: 18px;
 }
 
+.bar-fold > svg {
+  transition: transform 0.2s;
+}
+
+.bar-fold.shut > svg {
+  transform: rotate(-90deg);
+}
+
+.pm[hidden],
+.side.props-shut > .side-head,
+.side.props-shut > .side-body {
+  display: none;
+}
+
 /* диспетчер проектов: кнопки и проекты устройства */
 .pm {
   padding: 4px 8px 8px;
@@ -809,7 +825,7 @@ body.no-side .search {
 .side-show {
   position: fixed;
   left: var(--gap);
-  top: var(--gap);
+  top: calc(var(--tabs) + var(--gap));
   z-index: 20;
 }
 
@@ -1017,6 +1033,140 @@ table.loads tbody tr:hover {
 
 body.no-side .work {
   left: 0;
+}
+
+/* закладки видов — как вкладки документов AutoCAD; утащить с полосы — вид в своём окне */
+.tabs {
+  flex: none;
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: var(--tabs);
+  padding: 0 4px;
+  background: #222933;
+  overflow: hidden;
+}
+
+.tabs[hidden] {
+  display: none;
+}
+
+.tab {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 240px;
+  height: 26px;
+  padding: 0 4px 0 10px;
+  border-radius: 4px 4px 0 0;
+  background: #313946;
+  color: var(--muted);
+  font-size: 13px;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  touch-action: none;
+}
+
+.tab:hover {
+  color: var(--text);
+}
+
+.tab.on {
+  background: #3b4453;
+  color: var(--text);
+}
+
+.tab > svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+
+.tab > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tab.drag {
+  position: relative;
+  z-index: 40;
+  box-shadow: var(--shadow);
+}
+
+.tab.out {
+  opacity: 0.6;
+  outline: 1px dashed var(--accent);
+}
+
+.tab-x,
+.tab-plus {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--muted);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  flex: none;
+}
+
+.tab-plus {
+  align-self: center;
+  margin-left: 4px;
+}
+
+.tab-x:hover,
+.tab-plus:hover {
+  background: var(--panel-hover);
+  color: var(--text);
+}
+
+.tab-x > svg {
+  width: 14px;
+  height: 14px;
+}
+
+.tab-plus > svg {
+  width: 16px;
+  height: 16px;
+}
+
+.tab-menu {
+  position: fixed;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  padding: 4px;
+  border-radius: 6px;
+  background: #3b4453;
+  box-shadow: var(--shadow);
+}
+
+.tab-menu > button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 28px;
+  padding: 0 10px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+.tab-menu > button:hover {
+  background: var(--panel-hover);
+}
+
+.tab-menu > button > svg {
+  width: 16px;
+  height: 16px;
 }
 
 .scheme {
@@ -1535,6 +1685,10 @@ body.no-side .fold-row {
 
 /* ---------- телефон: левая панель — снизу поверх поля ---------- */
 @media (max-width: 600px) {
+  :root {
+    --tabs: 0px;
+  }
+
   .work {
     left: 0;
   }
