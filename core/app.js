@@ -893,20 +893,24 @@ function projectList(list, query = "") {
     if (hit == null) continue;
     const b = item("file", `${x.number} ${x.name}`, hit || new Date(x.updated).toLocaleDateString(getLang()), ctx.p?.id === x.id, () => open(store.load(x.id)));
     b.classList.add("proj");
-    // корзина — удалить проект с устройства, не открывая; открытый удаляется корзиной в «Свойствах»
+    // корзина — удалить проект с устройства; открытый — и закрыть (несохранённое не дописывается)
     const del = document.createElement("span");
     del.className = "item-del";
     del.innerHTML = UI.trash;
     del.title = t("delete");
-    if (ctx.p?.id === x.id) del.style.visibility = "hidden";
-    else
-      del.onclick = (e) => {
-        e.stopPropagation();
-        if (!confirm(`${t("confirmDelete")}\n${x.number} ${x.name}`)) return;
+    del.onclick = (e) => {
+      e.stopPropagation();
+      if (!confirm(`${t("confirmDelete")}\n${x.number} ${x.name}`)) return;
+      if (ctx.p?.id === x.id) {
+        clearTimeout(saveTimer);
         store.remove(x.id);
-        findText.delete(x.id);
-        projectList(list, query);
-      };
+        localStorage.removeItem("volt.session");
+        return location.reload();
+      }
+      store.remove(x.id);
+      findText.delete(x.id);
+      projectList(list, query);
+    };
     b.append(del);
   }
 }
@@ -1422,7 +1426,8 @@ phone.onchange = () => {
 };
 
 // ---------- запуск: работали с проектом — прошлое окно; нет — пустое поле; пример — в списке ----------
-if (!store.list().length) store.demo();
+// пример — только при самом первом запуске; удалённый не возвращается
+if (!localStorage.getItem("volt.index")) store.demo();
 restoreSession();
 renderPanel();
 
