@@ -2,7 +2,7 @@
 // Крутится колёсиком мыши или пальцем, по кругу; после прокрутки встаёт ближайшей кнопкой в центр.
 // Меньше четырёх кнопок — не крутится, все кнопки видны.
 // Подписи слева от кнопок: видны при открытии, пока крутят и пока по барабану водят мышью; через 1 с покоя гаснут.
-// onDragOut(i, e) — кнопку потянули влево из барабана (перечень аппаратуры: поставить блок на поле).
+// onDragOut(i, e) — кнопку потянули влево из барабана (перечень аппаратуры: поставить блок на поле); false — эту кнопку не тянут.
 // onLayout() — кнопки сдвинулись (нарисовать нити к ним).
 const GAP = 50, DETENT = 0.7, BTN = 40, SPIN_FROM = 4;
 export const LABELS_MS = 1000;
@@ -123,13 +123,15 @@ export function createDrum({ onDragOut = null, onLayout = null } = {}) {
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
     if (!drag.moved) {
       if (onDragOut && drag.i >= 0 && dx < -10 && Math.abs(dx) > 1.5 * Math.abs(dy)) {
-        const i = drag.i;
-        drag = null;
-        suppressClick = true;
-        onDragOut(i, e);
-        return;
+        if (onDragOut(drag.i, e) !== false) {
+          drag = null;
+          suppressClick = true;
+          return;
+        }
+        drag.i = -1;
       }
-      if (Math.abs(dy) < 6 || still()) return;
+      // дрожание руки при нажатии — ещё не прокрутка
+      if (Math.abs(dy) < (e.pointerType === "mouse" ? 12 : 8) || still()) return;
       drag.moved = true;
       el.setPointerCapture(e.pointerId);
       onArrive = null;
@@ -156,7 +158,8 @@ export function createDrum({ onDragOut = null, onLayout = null } = {}) {
   el.addEventListener("pointerup", end);
   el.addEventListener("pointercancel", end);
   el.addEventListener("click", (e) => {
-    if (suppressClick) {
+    // второй щелчок двойного клика: кнопка уже уехала в центр, под мышью — соседняя
+    if (suppressClick || e.detail > 1) {
       e.stopPropagation();
       e.preventDefault();
       suppressClick = false;

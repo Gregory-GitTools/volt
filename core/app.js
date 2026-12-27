@@ -37,6 +37,7 @@ const ctx = {
   chart: localStorage.getItem("volt.chart") === "1",
   // изменилась модель: сохранить и перерисовать; side=false — не трогать левую панель (идёт ввод)
   change(side = true) {
+    commit(!side);
     clearTimeout(saveTimer);
     const p = ctx.p;
     saveTimer = setTimeout(() => p && store.save(p), 300);
@@ -53,7 +54,39 @@ const ctx = {
 const calc = createCalculator(ctx, $("scheme"));
 const chart = createChart(ctx, $("chart"));
 
+// ---------- отмена (Ctrl+Z) и возврат (Ctrl+Y): снимок модели после каждого изменения; набор в поле — одним шагом ----------
+const hist = { id: null, p: "", sel: null, undo: [], redo: [], typing: 0 };
+// открыли другой проект — история с чистого листа
+function track() {
+  const id = ctx.p?.id ?? null;
+  if (id !== hist.id) Object.assign(hist, { id, p: ctx.p ? JSON.stringify(ctx.p) : "", sel: ctx.sel, undo: [], redo: [], typing: 0 });
+}
+function commit(typing) {
+  track();
+  const now = JSON.stringify(ctx.p);
+  if (now === hist.p) return;
+  if (!(typing && performance.now() - hist.typing < 1500)) {
+    hist.undo.push({ p: hist.p, sel: hist.sel });
+    if (hist.undo.length > 200) hist.undo.shift();
+  }
+  hist.redo = [];
+  Object.assign(hist, { p: now, sel: ctx.sel, typing: typing ? performance.now() : 0 });
+}
+function travel(from, to) {
+  track();
+  if (!from.length) return;
+  to.push({ p: hist.p, sel: ctx.sel });
+  const s = from.pop();
+  Object.assign(hist, { p: s.p, sel: s.sel, typing: 0 });
+  ctx.p = JSON.parse(s.p);
+  ctx.sel = s.sel;
+  clearTimeout(saveTimer);
+  store.save(ctx.p);
+  renderAll();
+}
+
 function renderAll(side = true) {
+  track();
   saveSession();
   calc.render();
   if (side) renderSide();
@@ -131,7 +164,7 @@ function btn(svg, title, on, onClick, opts = {}) {
 
 const modesDrum = createDrum({ onLayout: () => drawThreads() });
 const partsDrum = createDrum({ onLayout: () => drawThreads(), onDragOut: (i, e) => {
-  if (typeof PARTS[i] !== "string") return;
+  if (typeof PARTS[i] !== "string") return false;
   dragOut();
   calc.startDrag({ kind: "new", fam: PARTS[i] }, e);
 } });
@@ -147,7 +180,7 @@ function level(i) {
   const L = { owner: null, items: [] };
   L.drum = createDrum({ onLayout: () => drawThreads(), onDragOut: (k, e) => {
     const it = L.items[k];
-    if (it.key && !it.attrs) return; // группу не вытянуть
+    if (it.items) return false; // группу не вытянуть — нажатие остаётся нажатием
     dragOut();
     calc.startDrag({ kind: "new", fam: it.fam ?? it, attrs: it.attrs }, e);
   } });
@@ -266,11 +299,15 @@ veil.addEventListener("pointerdown", () => foldAll(CANCEL_STEP));
 
 const parentOf = (i) => (i ? levels[i - 1].drum : partsDrum);
 function openSub(g, owner, i) {
-  if (levels[i]?.owner === owner) return closeSub(i);
+  if (levels[i]?.owner === owner) {
+    if (performance.now() - levels[i].at < 500) return; // второй щелчок двойного клика
+    return closeSub(i);
+  }
   closeSub(i);
   const L = level(i), parent = parentOf(i);
   L.items = g.items;
   L.owner = owner;
+  L.at = performance.now();
   owner.classList.add("on");
   L.drum.set(g.items.map((it) => partBtn(it, i + 1)));
   L.drum.el.hidden = false;
@@ -615,6 +652,13 @@ function renderSide() {
 addEventListener("keydown", (e) => {
   if (e.target.closest?.("input, select, textarea, [contenteditable]")) return;
   if (e.key === "Escape" && ctx.p && ctx.sel.type !== "project") ctx.select({ type: "project" });
+  const k = e.code === "KeyZ" ? "z" : e.code === "KeyY" ? "y" : "";
+  if ((e.ctrlKey || e.metaKey) && k && ctx.p) {
+    e.preventDefault();
+    if (k === "z" && !e.shiftKey) travel(hist.undo, hist.redo);
+    else travel(hist.redo, hist.undo);
+    return;
+  }
   if (e.key !== "Delete") return;
   calc.removeSelected();
 });
