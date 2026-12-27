@@ -303,6 +303,7 @@ function famOf(ins, tag) {
   const f = (ins.attrs.FAMILY || "").toUpperCase();
   if (FAMILIES[f]) return f;
   if (ACE_FAM[f]) return ACE_FAM[f];
+  if (ins.attrs.TAGSTRIP) return "T0";
   const n = ins.name.toUpperCase().replace(/^\*/, "");
   if (/^[HV]/.test(n)) for (const k of [n.slice(1, 5), n.slice(1, 3)]) if (ACE_FAM[k]) return ACE_FAM[k];
   return famByTag(tag) || "LD";
@@ -315,8 +316,8 @@ export function importInto(p, buf) {
   const D = parse(decode(buf));
   const { prims, inserts } = flatten(D);
   if (!prims.length) return null;
-  // обозначение: TAG1, у закреплённых — TAG1F; рамки листов — не аппараты
-  const tagOf = (x) => x.attrs.TAG1 || x.attrs.TAG1F || "";
+  // обозначение: TAG1, у закреплённых — TAG1F, у клемм — клеммник TAGSTRIP; рамки листов — не аппараты
+  const tagOf = (x) => x.attrs.TAG1 || x.attrs.TAG1F || x.attrs.TAGSTRIP || "";
   const tagged = inserts.filter((x) => tagOf(x) && !("WD_TB" in x.attrs) && !FRAME.test(x.name));
   const frames = inserts.filter((x) => "WD_TB" in x.attrs || FRAME.test(x.name)).map((x) => bboxOf(prims, x.from, x.to)).filter((b) => b[2] > b[0]);
   // аппараты: по обозначению — один блок; дочерние (контакты с TAG2) — к нему же
@@ -333,8 +334,11 @@ export function importInto(p, buf) {
   const hits = [];
   const fromFile = {};
   const attrDef = (k) => ATTRS.find((a) => a.key === k || a.ace === k);
-  for (const ins of tagged) {
-    const b = blockOf(tagOf(ins), ins);
+  // AutoCAD теряет главную вставку и оставляет одни контакты (TAG2) — аппарат собирается из них, первым — с изготовителем
+  const lost = inserts.filter((x) => x.attrs.TAG2 && !tagOf(x) && !tagged.some((y) => tagOf(y) === x.attrs.TAG2));
+  lost.sort((u, v) => !!v.attrs.MFG - !!u.attrs.MFG);
+  for (const ins of [...tagged, ...lost]) {
+    const b = blockOf(tagOf(ins) || ins.attrs.TAG2, ins);
     for (const [k, v] of Object.entries(ins.attrs)) {
       if (!v || k === "TAG1" || JUNK.test(k) || /^\d+$/.test(k)) continue;
       const a = attrDef(k);
@@ -352,7 +356,7 @@ export function importInto(p, buf) {
     }
     hits.push({ id: b.id, b: bboxOf(prims, ins.from, ins.to) });
   }
-  for (const ins of inserts.filter((x) => x.attrs.TAG2 && !tagOf(x))) {
+  for (const ins of inserts.filter((x) => x.attrs.TAG2 && !tagOf(x) && !lost.includes(x))) {
     const b = byTag.get(ins.attrs.TAG2);
     if (b) hits.push({ id: b.id, b: bboxOf(prims, ins.from, ins.to) });
   }
