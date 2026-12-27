@@ -2,11 +2,13 @@
 // окно справа (настройки), левая панель, рабочее поле со схемой и графиком.
 import { t, getLang, setLang, LANGS, READY } from "./i18n.js";
 import { UI, icon } from "./symbols.js";
-import { PALETTE, ACCESSORIES, CONTROL, GROUPS, VARIANTS, ATTRS, famName } from "./families.js";
+import { PALETTE, ACCESSORIES, CONTROL, GROUPS, VARIANTS, ATTRS, FAMILIES, famName } from "./families.js";
 import { createDrum, LABELS_MS } from "./drum.js";
 import * as store from "./store.js";
 import { newProject, mergeProject, upgrade } from "./model.js";
-import * as catalog from "./catalog.js";
+import * as lib from "./library.js";
+import { readTable } from "./xlsx.js";
+import * as DXF from "./dxf.js";
 import { createView, VIEW_CMDS, needsField } from "./view.js";
 import { createCalculator } from "../modules/calculator.js";
 import { createSheet } from "../modules/sheet.js";
@@ -33,6 +35,7 @@ let viewOpen = false; // барабан «Вид»
 let viewCmd = localStorage.getItem("volt-view-cmd") || "zExtents"; // последняя команда вида — значок его кнопки
 let mode = "calc"; // последний выбранный режим — значок его кнопки
 let panel = null; // "settings" или "catalog"
+let catFam = null; // класс в таблице базы; "" — все
 // закладки рабочего поля — открытые виды; окно, вынесенное из закладки, открыто с ?view=…&p=… и помнит только себя
 const SOLO = new URLSearchParams(location.search);
 const solo = SOLO.get("view");
@@ -49,11 +52,14 @@ const ctx = {
     commit(!side);
     clearTimeout(saveTimer);
     const p = ctx.p;
-    saveTimer = setTimeout(() => p && store.save(p), 300);
+    // сохранить; всё, что вписано в аппараты, — и в базу
+    saveTimer = setTimeout(() => p && (store.save(p), lib.absorb(p)), 300);
     renderAll(side);
   },
   // база аппаратов для выбранного блока — в окне справа
   catalog() {
+    const b = ctx.sel.type === "block" && ctx.p?.blocks[ctx.sel.id];
+    if (b) catFam = b.fam;
     panel = "catalog";
     renderRail();
     renderPanel();
@@ -63,12 +69,25 @@ const ctx = {
     if (phone.matches && sel.type !== "project") showSide(true);
     renderAll(true);
   },
+  // внешний вид аппарата: из Layout проекта, иначе из базы по производителю и артикулу
+  lookOf(b) {
+    const own = ctx.p?.looks?.[b.id];
+    if (own) return { ...own, from: "project" };
+    const r = lib.find(b.fam, b.attrs.MFG, b.attrs.CAT);
+    const svg = lib.lookOf(r);
+    return svg ? { svg, w: +r.VOLT_W || 0, h: +r.VOLT_H || 0, from: "base" } : null;
+  },
   toast,
 };
+// база изменилась (подключили папку, дописали записи) — таблица открыта, перерисовать
+lib.onChange(() => panel === "catalog" && renderPanel());
 
 // у каждого листа своё поле; калькулятор считается всегда — его расчёт и цвета нужны и другим листам
 const SHEETS = ["line", "principal", "control"];
 const calcEl = document.createElement("div");
+// калькулятор — того же вида, что листы: поле модели AutoCAD, сетка, линии в пиксель
+calcEl.className = "cad calc-field";
+calcEl.style.setProperty("--g", "15px");
 $("scheme").append(calcEl);
 const calc = createCalculator(ctx, calcEl);
 const sheets = {};
@@ -86,8 +105,8 @@ const zooms = JSON.parse(localStorage.getItem("volt-zoom") || "{}");
 const zoomKey = () => (onSheet() ? ctx.view : "calc");
 const zoomEl = (k) => (k === "calc" ? calcEl : sheets[k].el);
 for (const k of ["calc", ...SHEETS]) zoomEl(k).style.zoom = zooms[k] || 1;
-// линии листов — в один пиксель экрана, как AutoCAD, при любой плотности экрана и масштабе поля
-const hair = () => SHEETS.forEach((k) => zoomEl(k).style.setProperty("--hair", 1 / devicePixelRatio / (+zoomEl(k).style.zoom || 1) + "px"));
+// линии листов и калькулятора — в один пиксель экрана, как AutoCAD, при любой плотности экрана и масштабе поля
+const hair = () => ["calc", ...SHEETS].forEach((k) => zoomEl(k).style.setProperty("--hair", 1 / devicePixelRatio / (+zoomEl(k).style.zoom || 1) + "px"));
 const watchDpr = () => matchMedia(`(resolution: ${devicePixelRatio}dppx)`).addEventListener("change", () => (hair(), watchDpr()), { once: true });
 hair();
 watchDpr();
@@ -877,11 +896,41 @@ function projectList(list, query = "") {
   item("open", t("import"), "", false, openFile);
 }
 
-function create(name) {
+function numbered(name) {
   const nums = store.list().map((x) => parseInt(x.number, 10)).filter((n) => !isNaN(n));
-  const p = newProject(String((nums.length ? Math.max(...nums) : 0) + 1).padStart(3, "0"), name || t("newProject"));
+  return newProject(String((nums.length ? Math.max(...nums) : 0) + 1).padStart(3, "0"), name || t("newProject"));
+}
+function create(name) {
+  const p = numbered(name);
   store.save(p);
   open(p);
+}
+function pickFile(accept) {
+  return new Promise((ok) => {
+    const inp = Object.assign(document.createElement("input"), { type: "file", accept });
+    inp.onchange = () => ok(inp.files[0] || null);
+    inp.click();
+  });
+}
+// чертёж AutoCAD (DXF) — новым проектом: все листы — на поле «Схема управления», аппараты — блоками, Layout — их видом
+async function importDxf(file) {
+  const f = file || (await pickFile(".dxf"));
+  if (!f) return;
+  const p = numbered(f.name.replace(/\.dxf$/i, ""));
+  let r = null;
+  try {
+    r = DXF.importInto(p, await f.arrayBuffer());
+  } catch (e) {
+    console.error(e);
+  }
+  if (!r) return toast(t("dxfFail"));
+  await DXF.keepTiles(p.id, r.sheet.tiles);
+  (p.sheets ||= {}).control = { items: {}, links: [], dxf: { key: p.id, w: r.sheet.w, h: r.sheet.h, hits: r.sheet.hits } };
+  store.save(p);
+  lib.absorb(p);
+  open(p);
+  showView("control");
+  toast(`${t("dxfDone")}: ${t("dxfSheets")} ${r.sheets}, ${t("dxfBlocks")} ${r.blocks}, ${t("dxfLooks")} ${r.looks}`);
 }
 async function openFile() {
   const p = await store.importFile();
@@ -913,6 +962,8 @@ function renderPM() {
     ctx.change();
     toast(t("merged"));
   });
+  b("dxf", "importDxf", true, () => importDxf());
+  b("catalog", "catalog", true, () => togglePanel("catalog"));
   const field = document.createElement("div");
   field.className = "inp pm-field";
   field.innerHTML = `<span></span><input type="text" autocomplete="off" hidden><button class="pm-find">${UI.search}</button><div class="pm-list"></div>`;
@@ -956,6 +1007,7 @@ function findProject() {
 // ---------- окно справа ----------
 function renderPanel() {
   $("panel").hidden = !panel;
+  $("panel").classList.toggle("wide", panel === "catalog");
   if (!panel) return;
   $("panel-close").innerHTML = UI.close;
   $("panel-close").onclick = () => togglePanel(panel);
@@ -966,47 +1018,193 @@ function renderPanel() {
   if (panel === "catalog") catalogPanel(body);
 }
 
-// база аппаратов: записи семейства выбранного блока; нажать — вписать производителя, артикул и номиналы
+// база аппаратов — таблицей: класс (по умолчанию — класс выбранного аппарата, можно любой или все), поиск по всем полям;
+// нажать строку — выбрать, нажать ячейку выбранной — править, двойной щелчок — вписать в выбранный аппарат
+let catRow = null; // выбранная запись
+const RATE = ["VOLT_IN", "RATING"];
+const famLabel = (f) => (FAMILIES[f] ? famName(f, getLang()) : f || "—");
+const sizeOf = (r) => ["VOLT_W", "VOLT_H", "VOLT_D"].map((k) => r[k]).filter(Boolean).join("×");
+const params = (r) =>
+  Object.entries(r)
+    .filter(([k, v]) => k.startsWith("VOLT_") && !lib.SIZE.includes(k) && k !== "VOLT_IN" && v !== "")
+    .map(([k, v]) => {
+      const a = ATTRS.find((x) => x.key === k.slice(5));
+      return `${a?.ace || k.slice(5)}=${v}${a?.unit || ""}`;
+    })
+    .join("; ");
+// столбцы: подпись, значение, правка (нет — не правится)
+const CAT_COLS = [
+  ["colLook", null],
+  ["colFam", (r) => famLabel(r.fam), (r, v) => lib.edit(r, "fam", v)],
+  ["colMfg", (r) => r.MANUFACTURER || "", (r, v) => lib.edit(r, "MANUFACTURER", v)],
+  ["colCat", (r) => r.CATALOG || "", (r, v) => lib.edit(r, "CATALOG", v)],
+  ["colDesc", (r) => r.DESCRIPTION || "", (r, v) => lib.edit(r, "DESCRIPTION", v)],
+  ["colRate", (r) => r.VOLT_IN || r.RATING || "", (r, v) => lib.edit(r, r.VOLT_IN || !r.RATING ? "VOLT_IN" : "RATING", v)],
+  ["colParams", params, (r, v) => {
+    for (const k of Object.keys(r)) if (k.startsWith("VOLT_") && !lib.SIZE.includes(k) && k !== "VOLT_IN") delete r[k];
+    for (const part of v.split(/[;\n]/)) {
+      const [k, ...rest] = part.split("=");
+      const name = k.trim().toUpperCase();
+      if (!name || !rest.length) continue;
+      const a = ATTRS.find((x) => x.key === name || x.ace === name);
+      const val = rest.join("=").trim().replace(a?.unit || "\u0000", "").trim();
+      r["VOLT_" + (a?.key || name)] = val;
+    }
+    lib.touch(r);
+  }],
+  ["colSize", sizeOf, (r, v) => {
+    const [w = "", hh = "", d = ""] = v.split(/[×xх*\s]+/i);
+    r.VOLT_W = w;
+    r.VOLT_H = hh;
+    lib.edit(r, "VOLT_D", d);
+  }],
+];
 function catalogPanel(body) {
   const b = ctx.sel.type === "block" && ctx.p?.blocks[ctx.sel.id];
-  if (!b) return body.insertAdjacentHTML("beforeend", `<div class="muted">${t("nothing")}</div>`);
-  const head = document.createElement("div");
-  head.className = "acc-item";
-  head.innerHTML = `${icon(b.fam)}<span></span>`;
-  head.lastChild.textContent = `${b.attrs.TAG1 || ""} · ${famName(b.fam, getLang())}`;
-  const find = document.createElement("input");
-  find.className = "inp";
-  find.placeholder = t("catalogFind");
-  const list = document.createElement("div");
-  list.className = "cat-list";
-  const all = catalog.entries(b.fam, ctx.p);
-  const fill = () => {
-    const q = find.value.trim().toLowerCase();
-    list.innerHTML = "";
-    const rows = all.filter((e) => !q || Object.values(e.attrs).join(" ").toLowerCase().includes(q));
-    if (!rows.length) list.innerHTML = `<div class="muted">${t("catalogEmpty")}</div>`;
-    for (const e of rows) {
-      const it = document.createElement("button");
-      it.className = "cat-row" + (e.attrs.MFG === b.attrs.MFG && e.attrs.CAT === b.attrs.CAT ? " on" : "");
-      const rest = Object.entries(e.attrs).filter(([k]) => k !== "MFG" && k !== "CAT").map(([k, v]) => {
-        const a = ATTRS.find((x) => x.key === k);
-        return `${a?.ace || k} ${v}${a?.unit || ""}`;
-      }).join(" · ");
-      it.innerHTML = "<b></b><span></span><small></small>";
-      it.children[0].textContent = e.attrs.CAT || "—";
-      it.children[1].textContent = e.attrs.MFG || "";
-      it.children[2].textContent = rest;
-      it.onclick = () => {
-        Object.assign(b.attrs, e.attrs);
-        ctx.change();
-        togglePanel("catalog");
-      };
-      list.append(it);
-    }
+  if (catFam == null) catFam = b ? b.fam : "";
+  const bar = document.createElement("div");
+  bar.className = "cat-bar";
+  const fam = document.createElement("select");
+  fam.className = "inp cat-fam";
+  fam.append(new Option(t("allFams"), ""));
+  const used = new Set(lib.all().map((r) => r.fam));
+  for (const f of Object.keys(FAMILIES)) if (used.has(f) || f === b?.fam || f === catFam) fam.append(new Option(famLabel(f), f, false, f === catFam));
+  fam.value = catFam;
+  fam.onchange = () => {
+    catFam = fam.value;
+    fill();
   };
+  const find = document.createElement("input");
+  find.className = "inp wide";
+  find.type = "search";
+  find.placeholder = t("catalogFind");
+  find.value = catalogPanel.q || "";
+  const btn = (ic, k, fn, on = true) => {
+    const x = document.createElement("button");
+    x.className = "ibtn" + (on ? "" : " pale");
+    x.innerHTML = UI[ic];
+    x.title = t(k);
+    x.onclick = () => on && fn();
+    bar.append(x);
+    return x;
+  };
+  bar.append(fam, find);
+  btn("plus", "libAdd", () => {
+    catRow = lib.add({ ...(b ? lib.fromBlock(b) : {}), fam: catFam || b?.fam || "LD" });
+    find.value = catalogPanel.q = "";
+    renderPanel();
+    body.querySelector(".cat-table tr.on td:nth-child(4)")?.click();
+  });
+  btn("fromProjects", "libFromProjects", () => {
+    let n = 0;
+    for (const x of store.list()) n += lib.absorb(x.id === ctx.p?.id ? ctx.p : store.load(x.id));
+    toast(n ? `${t("libAdded")}: ${n}` : t("libNone"));
+  });
+  btn("sheetIn", "libFromSpec", async () => {
+    const f = await pickFile(".xlsx,.xlsm,.csv,.txt,.xls");
+    if (!f) return;
+    if (/\.xls$/i.test(f.name)) return toast(t("libXls"));
+    const books = await readTable(f).catch(() => null);
+    const list = (books || []).flatMap((rows) => lib.fromTable(rows));
+    if (!list.length) return toast(t("libNoHeads"));
+    const n = lib.addMany(list);
+    toast(n ? `${t("libAdded")}: ${n}` : t("libNone"));
+  });
+  const st = lib.folder();
+  const fb = btn("folder", st.state === "on" ? "libFolderOn" : st.state === "ask" ? "libFolderAsk" : "libFolder", async () => {
+    if (!window.showDirectoryPicker && st.state === "none") return toast(t("libNoFolder"));
+    if (await lib.connect()) toast(`${t("libFolderOn")}: ${lib.folder().name}`);
+  });
+  fb.classList.toggle("on", st.state === "on");
+  if (st.name) fb.title += `: ${st.name}`;
+  const rowOn = catRow && lib.all().includes(catRow);
+  btn("trash", "libDelete", () => {
+    lib.remove(catRow);
+    catRow = null;
+  }, rowOn);
+  const apply = (r) => {
+    if (!b || !r) return;
+    Object.assign(b.attrs, lib.toAttrs(r));
+    for (const k of Object.keys(lib.toAttrs(r))) if (!b.on.includes(k) && ATTRS.some((a) => a.key === k)) b.on.push(k);
+    ctx.change();
+    toast(`${b.attrs.TAG1 || famLabel(b.fam)} ← ${r.CATALOG || r.MANUFACTURER}`);
+  };
+  btn("apply", "libApply", () => apply(catRow), !!b && rowOn);
+
+  const wrap = document.createElement("div");
+  wrap.className = "cat-wrap";
+  const table = document.createElement("table");
+  table.className = "cat-table";
+  table.innerHTML = `<thead><tr>${CAT_COLS.map(([k]) => `<th>${t(k)}</th>`).join("")}</tr></thead><tbody></tbody>`;
+  const tb = table.tBodies[0];
+  wrap.append(table);
+  const MAX = 500;
+  function fill() {
+    const q = (catalogPanel.q = find.value).trim().toLowerCase();
+    const rows = lib
+      .all()
+      .filter((r) => !catFam || r.fam === catFam)
+      .filter((r) => !q || `${famLabel(r.fam)} ${Object.values(r).join(" ")}`.toLowerCase().includes(q))
+      .sort((x, y) => (x.fam || "").localeCompare(y.fam || "") || (x.MANUFACTURER || "").localeCompare(y.MANUFACTURER || "") || (x.CATALOG || "").localeCompare(y.CATALOG || ""));
+    tb.innerHTML = "";
+    if (!rows.length) tb.innerHTML = `<tr><td colspan="${CAT_COLS.length}" class="muted">${t("catalogEmpty")}</td></tr>`;
+    for (const r of rows.slice(0, MAX)) {
+      const tr = document.createElement("tr");
+      if (r === catRow) tr.className = "on";
+      if (b && r.fam === b.fam && r.MANUFACTURER === b.attrs.MFG && r.CATALOG === b.attrs.CAT) tr.classList.add("mine");
+      for (const [k, val, set] of CAT_COLS) {
+        const td = document.createElement("td");
+        if (!val) {
+          td.className = "cat-look";
+          td.innerHTML = lib.lookOf(r) || "";
+        } else td.textContent = val(r);
+        td.onclick = () => {
+          if (r !== catRow) {
+            catRow = r;
+            return renderPanel();
+          }
+          if (!set || td.querySelector("input,select")) return;
+          editCell(td, k, r, val, set);
+        };
+        tr.append(td);
+      }
+      tr.ondblclick = (e) => !e.target.closest("input,select") && apply(r);
+      tb.append(tr);
+    }
+    if (rows.length > MAX) tb.insertAdjacentHTML("beforeend", `<tr><td colspan="${CAT_COLS.length}" class="muted">… ${rows.length - MAX}</td></tr>`);
+  }
+  // правка ячейки на месте: Enter или уход — записать, Esc — отменить; класс — списком
+  function editCell(td, k, r, val, set) {
+    let inp;
+    if (k === "colFam") {
+      inp = document.createElement("select");
+      for (const f of Object.keys(FAMILIES)) inp.append(new Option(famLabel(f), f, false, f === r.fam));
+    } else {
+      inp = document.createElement("input");
+      inp.value = val(r);
+    }
+    inp.className = "inp";
+    td.replaceChildren(inp);
+    inp.focus();
+    let done = false;
+    const save = (ok) => {
+      if (done) return;
+      done = true;
+      const v = k === "colFam" ? inp.value : inp.value.trim();
+      if (ok && v !== (k === "colFam" ? r.fam : val(r))) set(r, v);
+      else renderPanel();
+    };
+    inp.onkeydown = (e) => {
+      if (e.key === "Enter") save(true);
+      if (e.key === "Escape") save(false);
+    };
+    inp.onchange = () => k === "colFam" && save(true);
+    inp.onblur = () => save(true);
+  }
   find.oninput = fill;
   fill();
-  body.append(head, find, list);
+  body.append(bar, wrap);
+  wrap.querySelector("tr.on")?.scrollIntoView({ block: "nearest" });
 }
 
 let installPrompt = null;

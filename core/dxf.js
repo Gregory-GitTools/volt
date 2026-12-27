@@ -1,0 +1,457 @@
+// Импорт чертежа AutoCAD (DXF — «Сохранить как» в AutoCAD): все листы — разом на поле «Схема управления»,
+// аппараты чертежа (вставки блоков с атрибутом TAG1) — блоками проекта, Layout чертежа — их внешним видом.
+// Лист — вставка рамки (атрибут WD_TB или имя блока «рамка/штамп/frame/title»); что вне рамок — отдельным листом.
+// Внешний вид аппарата на Layout ищется так: вставка с атрибутом P_TAG1 (посадочное место AutoCAD Electrical)
+// или надпись, равная обозначению аппарата, внутри наименьшего замкнутого контура, где других обозначений нет.
+import { FAMILIES, ATTRS } from "./families.js";
+import { makeBlock } from "./model.js";
+import { famByTag } from "./library.js";
+
+const U = 3; // px в единице чертежа — как на листах Volt
+const r2 = (v) => Math.round(v * 100) / 100;
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+
+// ---------- цвета AutoCAD (ACI) ----------
+const ACI = ["#000000", "#ff0000", "#ffff00", "#00ff00", "#00ffff", "#0000ff", "#ff00ff", "#ffffff", "#808080", "#c0c0c0"];
+function aci(i) {
+  i = Math.abs(i);
+  if (i < 10) return ACI[i] || "#ffffff";
+  if (i >= 250) return "#" + Math.round(51 + (i - 250) * 40.8).toString(16).padStart(2, "0").repeat(3);
+  const hue = Math.floor((i - 10) / 10) * 15, k = i % 10;
+  const v = [1, 0.65, 0.5, 0.3, 0.15][k >> 1], s = k & 1 ? 0.5 : 1;
+  const f = (n) => {
+    const kk = (n + hue / 60) % 6;
+    return Math.round(255 * (v - v * s * Math.max(0, Math.min(kk, 4 - kk, 1))));
+  };
+  return "#" + [f(5), f(3), f(1)].map((x) => x.toString(16).padStart(2, "0")).join("");
+}
+const trueColor = (n) => "#" + (+n).toString(16).padStart(6, "0");
+
+// ---------- чтение: пары «код — значение» ----------
+function decode(buf) {
+  const head = new TextDecoder("latin1").decode(buf.slice(0, 4000));
+  const ver = (head.match(/\$ACADVER\s*\r?\n\s*1\s*\r?\n\s*AC(\d+)/) || [])[1];
+  const utf = !ver || +ver >= 1021;
+  let text = new TextDecoder(utf ? "utf-8" : "windows-1251").decode(buf);
+  return text.replace(/\\U\+([0-9A-Fa-f]{4})/g, (_, h) => String.fromCharCode(parseInt(h, 16)));
+}
+function groups(text) {
+  const L = text.split(/\r?\n/), out = [];
+  for (let i = 0; i + 1 < L.length; i += 2) out.push([+L[i].trim(), L[i + 1]]);
+  return out;
+}
+// сущность: тип и её пары; вложенные (ATTRIB, VERTEX) — в sub
+function entities(G, from, to) {
+  const list = [];
+  let main = null, e = null;
+  for (let i = from; i < to; i++) {
+    const [c, v] = G[i];
+    if (c !== 0) {
+      e?.g.push([c, v]);
+      continue;
+    }
+    const tp = v.trim();
+    e = { type: tp, g: [], sub: [] };
+    if (tp === "SEQEND") main = null;
+    else if ((tp === "ATTRIB" || tp === "VERTEX") && main) main.sub.push(e);
+    else {
+      list.push(e);
+      main = tp === "INSERT" || tp === "POLYLINE" ? e : null;
+    }
+  }
+  return list;
+}
+const get = (e, c, d) => {
+  const x = e.g.find((p) => p[0] === c);
+  return x ? x[1] : d;
+};
+const num = (e, c, d = 0) => {
+  const v = get(e, c);
+  return v == null ? d : +v;
+};
+const all = (e, c) => e.g.filter((p) => p[0] === c).map((p) => p[1]);
+
+export function parse(text) {
+  const G = groups(text);
+  const secs = {};
+  for (let i = 0; i < G.length; i++)
+    if (G[i][0] === 0 && G[i][1].trim() === "SECTION") {
+      const name = G[i + 1][1].trim();
+      let j = i + 2;
+      while (j < G.length && !(G[j][0] === 0 && G[j][1].trim() === "ENDSEC")) j++;
+      secs[name] = [i + 2, j];
+      i = j;
+    }
+  const layers = {}, styles = {}, blocks = {};
+  if (secs.TABLES)
+    for (const e of entities(G, ...secs.TABLES)) {
+      if (e.type === "LAYER") {
+        const c = num(e, 62, 7), tc = get(e, 420);
+        layers[get(e, 2, "0").trim()] = { color: tc ? trueColor(tc) : aci(c), off: c < 0 || (num(e, 70) & 1) === 1 };
+      }
+      if (e.type === "STYLE") styles[get(e, 2, "").trim().toUpperCase()] = { wf: num(e, 41, 1) || 1 };
+    }
+  if (secs.BLOCKS) {
+    let b = null;
+    for (const e of entities(G, ...secs.BLOCKS)) {
+      if (e.type === "BLOCK") blocks[(b = { name: get(e, 2, "").trim(), x: num(e, 10), y: num(e, 20), ents: [] }).name] = b;
+      else if (e.type === "ENDBLK") b = null;
+      else if (b) b.ents.push(e);
+    }
+  }
+  const ents = secs.ENTITIES ? entities(G, ...secs.ENTITIES) : [];
+  return { layers, styles, blocks, ents };
+}
+
+// ---------- в примитивы: линии, круги, тексты в координатах модели ----------
+const mul = (A, B) => [A[0] * B[0] + A[2] * B[1], A[1] * B[0] + A[3] * B[1], A[0] * B[2] + A[2] * B[3], A[1] * B[2] + A[3] * B[3], A[0] * B[4] + A[2] * B[5] + A[4], A[1] * B[4] + A[3] * B[5] + A[5]];
+const app = (M, x, y) => [M[0] * x + M[2] * y + M[4], M[1] * x + M[3] * y + M[5]];
+const ID = [1, 0, 0, 1, 0, 0];
+const arcPts = (cx, cy, r, a1, a2) => {
+  let sw = a2 - a1;
+  while (sw <= 0) sw += 2 * Math.PI;
+  const n = Math.max(4, Math.ceil(sw / (Math.PI / 18)));
+  return Array.from({ length: n + 1 }, (_, k) => [cx + r * Math.cos(a1 + (sw * k) / n), cy + r * Math.sin(a1 + (sw * k) / n)]);
+};
+// отрезок полилинии с выпуклостью — дугой
+function bulgeTo(out, [x1, y1], [x2, y2], b) {
+  if (Math.abs(b) < 1e-9) return out.push([x2, y2]);
+  const th = 4 * Math.atan(b), d = Math.hypot(x2 - x1, y2 - y1);
+  if (!d) return;
+  const ux = (x2 - x1) / d, uy = (y2 - y1) / d, hh = d / 2 / Math.tan(th / 2);
+  const cx = (x1 + x2) / 2 - uy * hh, cy = (y1 + y2) / 2 + ux * hh, r = Math.hypot(x1 - cx, y1 - cy);
+  const a1 = Math.atan2(y1 - cy, x1 - cx), n = Math.max(2, Math.ceil(Math.abs(th) / (Math.PI / 18)));
+  for (let k = 1; k <= n; k++) out.push([cx + r * Math.cos(a1 + (th * k) / n), cy + r * Math.sin(a1 + (th * k) / n)]);
+}
+const mtext = (s) =>
+  s
+    .replace(/\\P/g, "\n")
+    .replace(/\\S([^^;]*)\^([^;]*);/g, "$1/$2")
+    .replace(/\\[ACFHQTWfhcqtwap][^;\\]*;/g, "")
+    .replace(/\\[LlOoKk]/g, "")
+    .replace(/\\~/g, " ")
+    .replace(/\\\\/g, "\\")
+    .replace(/[{}]/g, "");
+const special = (s) => s.replace(/%%[cC]/g, "⌀").replace(/%%[dD]/g, "°").replace(/%%[pP]/g, "±").replace(/%%[uUoOkK]/g, "").replace(/%%%/g, "%");
+
+function flatten(D) {
+  const prims = [];
+  const colorOf = (e, layer, byBlock) => {
+    const tc = get(e, 420);
+    if (tc) return trueColor(tc);
+    const c = num(e, 62, 256);
+    if (c === 0) return byBlock || "#ffffff";
+    if (c === 256) return D.layers[layer]?.color || "#ffffff";
+    return aci(c);
+  };
+  // texts: [x, y, h, rot, s, ha, va, color, wf]
+  const text = (M, x, y, h, rot, s, ha, va, color, wf) => {
+    const [X, Y] = app(M, x, y), sc = Math.hypot(M[2], M[3]);
+    const ang = (rot * Math.PI) / 180 + Math.atan2(M[1], M[0]);
+    if (s.trim()) prims.push({ t: "text", x: X, y: Y, h: h * sc, rot: ang, s, ha, va, color, wf });
+  };
+  function draw(e, M, byBlock, byLayer, depth, onInsert) {
+    let layer = get(e, 8, "0").trim();
+    if (layer === "0" && byLayer) layer = byLayer;
+    if (D.layers[layer]?.off) return;
+    const color = colorOf(e, layer, byBlock);
+    const line = (pts, closed) => pts.length > 1 && prims.push({ t: "line", pts: pts.map(([x, y]) => app(M, x, y)), closed, color });
+    switch (e.type) {
+      case "LINE":
+        return line([[num(e, 10), num(e, 20)], [num(e, 11), num(e, 21)]]);
+      case "LWPOLYLINE": {
+        const xs = all(e, 10).map(Number), ys = all(e, 20).map(Number);
+        // выпуклость стоит после координат своей вершины
+        const bs = [];
+        let vi = -1;
+        for (const [c, v] of e.g) {
+          if (c === 10) vi++, (bs[vi] = 0);
+          if (c === 42 && vi >= 0) bs[vi] = +v;
+        }
+        const closed = (num(e, 70) & 1) === 1;
+        const out = [[xs[0], ys[0]]];
+        const n = xs.length;
+        for (let k = 1; k < n + (closed ? 1 : 0); k++) bulgeTo(out, [xs[k - 1], ys[k - 1]], [xs[k % n], ys[k % n]], bs[k - 1] || 0);
+        return line(out, closed);
+      }
+      case "POLYLINE": {
+        const vs = e.sub.filter((v) => v.type === "VERTEX");
+        if (!vs.length) return;
+        const closed = (num(e, 70) & 1) === 1;
+        const out = [[num(vs[0], 10), num(vs[0], 20)]];
+        for (let k = 1; k < vs.length + (closed ? 1 : 0); k++) bulgeTo(out, [num(vs[k - 1], 10), num(vs[k - 1], 20)], [num(vs[k % vs.length], 10), num(vs[k % vs.length], 20)], num(vs[k - 1], 42));
+        return line(out, closed);
+      }
+      case "CIRCLE": {
+        const pts = arcPts(num(e, 10), num(e, 20), num(e, 40), 0, 2 * Math.PI);
+        return line(pts, true);
+      }
+      case "ARC":
+        return line(arcPts(num(e, 10), num(e, 20), num(e, 40), (num(e, 50) * Math.PI) / 180, (num(e, 51) * Math.PI) / 180));
+      case "ELLIPSE": {
+        const cx = num(e, 10), cy = num(e, 20), mx = num(e, 11), my = num(e, 21), k = num(e, 40, 1);
+        let a1 = num(e, 41), a2 = num(e, 42, 2 * Math.PI);
+        if (a2 <= a1) a2 += 2 * Math.PI;
+        const n = Math.max(8, Math.ceil((a2 - a1) / (Math.PI / 18)));
+        const pts = Array.from({ length: n + 1 }, (_, i) => {
+          const a = a1 + ((a2 - a1) * i) / n;
+          return [cx + mx * Math.cos(a) - my * k * Math.sin(a), cy + my * Math.cos(a) + mx * k * Math.sin(a)];
+        });
+        return line(pts, Math.abs(a2 - a1 - 2 * Math.PI) < 1e-6);
+      }
+      case "SOLID":
+      case "TRACE": {
+        const p = [[num(e, 10), num(e, 20)], [num(e, 11), num(e, 21)], [num(e, 13), num(e, 23)], [num(e, 12), num(e, 22)]];
+        return prims.push({ t: "line", pts: p.map(([x, y]) => app(M, x, y)), closed: true, color, fill: true });
+      }
+      case "TEXT":
+      case "ATTRIB": {
+        if (e.type === "ATTRIB" && (num(e, 70) & 1)) return;
+        const ha = num(e, 72), va = num(e, e.type === "ATTRIB" ? 74 : 73);
+        const st = D.styles[get(e, 7, "STANDARD").trim().toUpperCase()];
+        const al = ha || va;
+        const x = al ? num(e, 11) : num(e, 10), y = al ? num(e, 21) : num(e, 20);
+        return text(M, x, y, num(e, 40, 2.5), num(e, 50), special(get(e, 1, "")), ["start", "middle", "end", "start", "middle", "start"][ha] || "start", va, color, num(e, 41, 0) || st?.wf || 1);
+      }
+      case "MTEXT": {
+        const s = special(mtext(all(e, 3).join("") + get(e, 1, "")));
+        const at = num(e, 71, 1), h = num(e, 40, 2.5);
+        const rot = get(e, 11) != null ? (Math.atan2(num(e, 21), num(e, 11)) * 180) / Math.PI : num(e, 50);
+        const lines = s.split("\n"), step = h * 1.667;
+        const va = at <= 3 ? 3 : at <= 6 ? 2 : 1, ha = ["start", "middle", "end"][(at - 1) % 3];
+        const st = D.styles[get(e, 7, "STANDARD").trim().toUpperCase()];
+        // первая строка — от точки вставки, остальные ниже
+        const shift = va === 3 ? 0 : va === 2 ? ((lines.length - 1) * step) / 2 : (lines.length - 1) * step;
+        const a = (rot * Math.PI) / 180;
+        lines.forEach((ln, i) => {
+          const d = i * step - shift;
+          text(M, num(e, 10) + Math.sin(a) * d, num(e, 20) - Math.cos(a) * d, h, rot, ln, ha, va, color, st?.wf || 1);
+        });
+        return;
+      }
+      case "INSERT":
+      case "DIMENSION": {
+        const B = D.blocks[get(e, 2, "").trim()];
+        if (!B || depth > 12) return;
+        const sx = e.type === "INSERT" ? num(e, 41, 1) : 1, sy = e.type === "INSERT" ? num(e, 42, 1) : 1;
+        const a = e.type === "INSERT" ? (num(e, 50) * Math.PI) / 180 : 0;
+        const px = e.type === "INSERT" ? num(e, 10) : 0, py = e.type === "INSERT" ? num(e, 20) : 0;
+        const L = [Math.cos(a) * sx, Math.sin(a) * sx, -Math.sin(a) * sy, Math.cos(a) * sy, px, py];
+        const M2 = mul(M, mul(L, [1, 0, 0, 1, -B.x, -B.y]));
+        const from = prims.length;
+        for (const x of B.ents) if (x.type !== "ATTDEF") draw(x, M2, color, layer, depth + 1);
+        for (const x of e.sub) draw(x, M, color, layer, depth + 1);
+        onInsert?.(e, B, from, prims.length);
+        return;
+      }
+    }
+  }
+  const inserts = [];
+  for (const e of D.ents)
+    draw(e, ID, null, null, 0, (ins, B, from, to) => {
+      const attrs = {};
+      for (const a of ins.sub) if (a.type === "ATTRIB") attrs[get(a, 2, "").trim().toUpperCase()] = special(get(a, 1, "")).trim();
+      inserts.push({ name: B.name, attrs, from, to, x: num(ins, 10), y: num(ins, 20) });
+    });
+  return { prims, inserts };
+}
+
+// ---------- рамки, габариты ----------
+function bboxOf(prims, from = 0, to = prims.length) {
+  const b = [Infinity, Infinity, -Infinity, -Infinity];
+  for (let i = from; i < to; i++) grow(b, prims[i]);
+  return b;
+}
+function grow(b, p) {
+  if (p.t === "line") for (const [x, y] of p.pts) (b[0] = Math.min(b[0], x)), (b[1] = Math.min(b[1], y)), (b[2] = Math.max(b[2], x)), (b[3] = Math.max(b[3], y));
+  else {
+    const w = p.s.length * p.h * 0.7 * p.wf;
+    const x0 = p.ha === "middle" ? p.x - w / 2 : p.ha === "end" ? p.x - w : p.x;
+    b[0] = Math.min(b[0], x0);
+    b[1] = Math.min(b[1], p.y - p.h * 0.3);
+    b[2] = Math.max(b[2], x0 + w);
+    b[3] = Math.max(b[3], p.y + p.h);
+  }
+}
+const inside = (b, B, tol = 1e-6) => b[0] >= B[0] - tol && b[1] >= B[1] - tol && b[2] <= B[2] + tol && b[3] <= B[3] + tol;
+const area = (b) => (b[2] - b[0]) * (b[3] - b[1]);
+const FRAME = /frame|title|border|рамк|штамп|формат/i;
+
+// примитивы → svg; X0, Y1 — левый верхний угол в координатах чертежа, k — px на единицу
+function toSvg(prims, B, k, cls = "") {
+  const w = r2((B[2] - B[0]) * k), h = r2((B[3] - B[1]) * k);
+  const X = (x) => r2((x - B[0]) * k), Y = (y) => r2((B[3] - y) * k);
+  const out = [];
+  for (const p of prims) {
+    if (p.t === "line") {
+      const d = "M" + p.pts.map(([x, y]) => X(x) + " " + Y(y)).join("L") + (p.closed ? "Z" : "");
+      out.push(`<path d="${d}" stroke="${p.color}" fill="${p.fill ? p.color : "none"}"/>`);
+    } else {
+      const fs = r2((p.h * k) / 0.735), deg = r2((-p.rot * 180) / Math.PI);
+      const dy = p.va === 3 ? r2(p.h * k) : p.va === 2 ? r2((p.h * k) / 2) : 0;
+      const lines = p.s;
+      out.push(`<text transform="translate(${X(p.x)} ${Y(p.y)})${deg ? ` rotate(${deg})` : ""}${p.wf !== 1 ? ` scale(${r2(p.wf)} 1)` : ""}" y="${dy}" text-anchor="${p.ha}" style="font-size:${fs}px;fill:${p.color};color:${p.color}">${esc(lines)}</text>`);
+    }
+  }
+  return `<svg xmlns="http://www.w3.org/2000/svg"${cls ? ` class="${cls}"` : ""} width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${out.join("")}</svg>`;
+}
+
+// ---------- аппараты ----------
+// семейство: атрибут FAMILY, затем имя блока AutoCAD Electrical (H/V + семейство), затем буква обозначения
+const ACE_FAM = { CB: "CB", CR: "CR", PB: "PB", SS: "SS", LT: "LT", LS: "LS", PS: "PW", FU: "FU", DS: "DS", OL: "OL", MO: "MO", XF: "XF", T0: "T0", TRMS: "T0", MS: "MS", ES: "ES", TB: "T0", TS: "T0", PW: "PW", KA: "KA", VF: "VF", DR: "DR" };
+function famOf(ins, tag) {
+  const f = (ins.attrs.FAMILY || "").toUpperCase();
+  if (FAMILIES[f]) return f;
+  if (ACE_FAM[f]) return ACE_FAM[f];
+  const n = ins.name.toUpperCase().replace(/^\*/, "");
+  if (/^[HV]/.test(n)) for (const k of [n.slice(1, 5), n.slice(1, 3)]) if (ACE_FAM[k]) return ACE_FAM[k];
+  return famByTag(tag) || "LD";
+}
+// служебные атрибуты AutoCAD Electrical — не в аппарат
+const JUNK = /^(WD_|XREF|X\dTERM|X\dLINK|LINKTERM|TAG2|TAG1F|FAMILY|P_TAG|CAT2|MFG2|WDBLKNAM|DESC\d?F|TAGSTRIP|INST_|LOC_|TERMDESC|WIRENO|SIGCODE|CBL|XDESC|RDESC|RXREF)/;
+
+// чертёж → в проект p (новый): листы, аппараты, внешний вид
+export function importInto(p, buf) {
+  const D = parse(decode(buf));
+  const { prims, inserts } = flatten(D);
+  if (!prims.length) return null;
+  const tagged = inserts.filter((x) => x.attrs.TAG1 && !x.attrs.WD_TB);
+  const frames = inserts.filter((x) => "WD_TB" in x.attrs || FRAME.test(x.name)).map((x) => bboxOf(prims, x.from, x.to)).filter((b) => b[2] > b[0]);
+  // аппараты: по обозначению — один блок; дочерние (контакты с TAG2) — к нему же
+  const byTag = new Map();
+  const blockOf = (tag, ins) => {
+    let b = byTag.get(tag);
+    if (!b) {
+      b = makeBlock(p, famOf(ins, tag), { sheet: "control" });
+      b.attrs.TAG1 = tag;
+      byTag.set(tag, b);
+    }
+    return b;
+  };
+  const hits = [];
+  const fromFile = {};
+  const attrDef = (k) => ATTRS.find((a) => a.key === k || a.ace === k);
+  for (const ins of tagged) {
+    const b = blockOf(ins.attrs.TAG1, ins);
+    for (const [k, v] of Object.entries(ins.attrs)) {
+      if (!v || k === "TAG1" || JUNK.test(k)) continue;
+      const a = attrDef(k);
+      let key = a?.key;
+      if (!key) {
+        key = "U_" + k.replace(/[^A-Z0-9]+/g, "_").slice(0, 24);
+        p.attrs ||= [];
+        if (!p.attrs.some((x) => x.key === key)) p.attrs.push({ key, name: k });
+      }
+      // из чертежа — вместо значений по умолчанию; у повторов (контакты, катушка) — только пустое
+      const mine = (fromFile[b.id] ||= new Set());
+      if (!mine.has(key)) b.attrs[key] = a?.type === "num" && !isNaN(+v.replace(",", ".")) ? +v.replace(",", ".") : v;
+      mine.add(key);
+      if (!b.on.includes(key)) b.on.push(key);
+    }
+    hits.push({ id: b.id, b: bboxOf(prims, ins.from, ins.to) });
+  }
+  for (const ins of inserts.filter((x) => x.attrs.TAG2 && !x.attrs.TAG1)) {
+    const b = byTag.get(ins.attrs.TAG2);
+    if (b) hits.push({ id: b.id, b: bboxOf(prims, ins.from, ins.to) });
+  }
+
+  // Layout: посадочные места P_TAG1, иначе надпись-обозначение в наименьшем контуре
+  p.looks ||= {};
+  const own = new Set(); // примитивы внутри вставок-аппаратов — не надписи Layout
+  for (const ins of [...tagged, ...inserts.filter((x) => x.attrs.TAG2)]) for (let i = ins.from; i < ins.to; i++) own.add(i);
+  const looks = [];
+  for (const ins of inserts.filter((x) => x.attrs.P_TAG1 && byTag.has(x.attrs.P_TAG1))) looks.push({ b: byTag.get(ins.attrs.P_TAG1), box: bboxOf(prims, ins.from, ins.to) });
+  const labels = [];
+  prims.forEach((q, i) => q.t === "text" && !own.has(i) && byTag.has(q.s.trim()) && labels.push({ tag: q.s.trim(), x: q.x, y: q.y + q.h / 2 }));
+  const shapes = [];
+  prims.forEach((q, i) => q.t === "line" && q.closed && !own.has(i) && shapes.push(bboxOf(prims, i, i + 1)));
+  for (const ins of inserts) if (!ins.attrs.TAG1 && !ins.attrs.TAG2 && !ins.attrs.P_TAG1 && !("WD_TB" in ins.attrs) && !FRAME.test(ins.name)) shapes.push(bboxOf(prims, ins.from, ins.to));
+  const at = (b, l) => l.x >= b[0] && l.x <= b[2] && l.y >= b[1] && l.y <= b[3];
+  for (const l of labels) {
+    const b = byTag.get(l.tag);
+    if (looks.some((x) => x.b === b)) continue;
+    const box = shapes.filter((s) => at(s, l) && labels.filter((o) => at(s, o)).length === 1 && !frames.some((f) => inside(f, s, 0.5))).sort((u, v) => area(u) - area(v))[0];
+    if (box) looks.push({ b, box });
+  }
+  for (const { b, box } of looks) {
+    const pad = 0.01;
+    const B = [box[0] - pad, box[1] - pad, box[2] + pad, box[3] + pad];
+    const mine = [];
+    prims.forEach((q, i) => {
+      if (own.has(i)) return;
+      const bb = [Infinity, Infinity, -Infinity, -Infinity];
+      grow(bb, q);
+      if (inside(bb, B, 0.5)) mine.push(q);
+    });
+    const w = box[2] - box[0], h = box[3] - box[1];
+    // вид — в мм чертежа, цвета как есть
+    p.looks[b.id] = { svg: toSvg(mine, box, 1).replace(/ width="[^"]*" height="[^"]*"/, ""), w: r2(w), h: r2(h) };
+    hits.push({ id: b.id, b: box });
+  }
+
+  // листы: по рамке на лист; остальное — отдельным листом
+  const used = new Set();
+  const tiles = [];
+  const tileOf = (B, test) => {
+    const mine = [];
+    prims.forEach((q, i) => {
+      if (used.has(i)) return;
+      const bb = [Infinity, Infinity, -Infinity, -Infinity];
+      grow(bb, q);
+      if (test(bb)) mine.push(q), used.add(i);
+    });
+    return mine;
+  };
+  for (const F of frames) {
+    const mine = tileOf(F, (bb) => {
+      const cx = (bb[0] + bb[2]) / 2, cy = (bb[1] + bb[3]) / 2;
+      return cx >= F[0] && cx <= F[2] && cy >= F[1] && cy <= F[3];
+    });
+    tiles.push({ B: F, prims: mine });
+  }
+  const rest = tileOf(null, () => true);
+  if (rest.length) tiles.push({ B: bboxOf(rest), prims: rest });
+  // поле — от левого верхнего угла всего чертежа
+  const W = [Math.min(...tiles.map((x) => x.B[0])), Math.min(...tiles.map((x) => x.B[1])), Math.max(...tiles.map((x) => x.B[2])), Math.max(...tiles.map((x) => x.B[3]))];
+  const pos = (b) => ({ x: r2((b[0] - W[0]) * U), y: r2((W[3] - b[3]) * U), w: r2((b[2] - b[0]) * U), h: r2((b[3] - b[1]) * U) });
+  const out = tiles
+    .sort((a, b) => b.B[3] - a.B[3] || a.B[0] - b.B[0])
+    .map((x) => ({ ...pos(x.B), svg: toSvg(x.prims, x.B, U) }));
+  const sheet = { w: r2((W[2] - W[0]) * U), h: r2((W[3] - W[1]) * U), tiles: out, hits: hits.filter((x) => x.b[2] > x.b[0]).map((x) => ({ id: x.id, ...pos(x.b) })) };
+  return { sheet, blocks: byTag.size, looks: looks.length, sheets: frames.length + (rest.length ? 1 : 0) };
+}
+
+// ---------- листы чертежа — в IndexedDB (в проекте они не помещаются) ----------
+function idb() {
+  return new Promise((ok, no) => {
+    const q = indexedDB.open("volt-dxf", 1);
+    q.onupgradeneeded = () => q.result.createObjectStore("tiles");
+    q.onsuccess = () => ok(q.result);
+    q.onerror = () => no(q.error);
+  });
+}
+export async function keepTiles(key, tiles) {
+  const db = await idb();
+  return new Promise((ok, no) => {
+    const tx = db.transaction("tiles", "readwrite");
+    tx.objectStore("tiles").put(tiles, key);
+    tx.oncomplete = ok;
+    tx.onerror = () => no(tx.error);
+  });
+}
+const cache = new Map();
+export function tiles(key) {
+  if (!cache.has(key))
+    cache.set(
+      key,
+      idb().then(
+        (db) =>
+          new Promise((ok) => {
+            const q = db.transaction("tiles").objectStore("tiles").get(key);
+            q.onsuccess = () => ok(q.result || []);
+            q.onerror = () => ok([]);
+          }),
+      ),
+    );
+  return cache.get(key);
+}

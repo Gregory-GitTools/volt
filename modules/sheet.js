@@ -9,6 +9,7 @@ import * as M from "../core/model.js";
 import { small, large, largeGeom, poles, isWhole, icon, UI } from "../core/symbols.js";
 import { t, getLang } from "../core/i18n.js";
 import * as store from "../core/store.js";
+import * as DXF from "../core/dxf.js";
 
 // лист — как пространство модели AutoCAD: чёрный фон, сетка с шагом фаз нашего чертежа (5 единиц), шрифт Simplex 0,7
 // и высоты текста оттуда же; все размеры кратны шагу сетки G, провода лежат на её линиях
@@ -121,7 +122,7 @@ export function createSheet(ctx, el, calcMod, kind) {
 
   el.addEventListener("click", (e) => {
     if (!p() || ctx.sel.type === "project") return;
-    if (e.target.closest(".cell, .block, .seg, .tie")) return;
+    if (e.target.closest(".cell, .block, .seg, .tie, .dxf-hit")) return;
     ctx.select({ type: "project" });
   });
 
@@ -355,6 +356,7 @@ export function createSheet(ctx, el, calcMod, kind) {
     });
     grid.insertAdjacentHTML("afterbegin", `<svg class="wires" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${wires.join("")}${[...marks.values()].join("")}</svg>`);
     el.append(h("div", "fold-row"), grid);
+    if (s.dxf) el.append(drawing(s.dxf));
     // сетка всего поля — через оси фаз
     el.style.backgroundPosition = `${grid.offsetLeft + ((X0 + WX) % G)}px ${grid.offsetTop}px`;
   }
@@ -641,6 +643,38 @@ export function createSheet(ctx, el, calcMod, kind) {
     const box = h("div", "part");
     body.append(box);
     return box;
+  }
+
+  // листы чертежа, импортированного из AutoCAD, — как есть, ниже листа Volt; аппарат на них (и на Layout) — нажать, чтобы выбрать
+  let dxfEl = null, dxfKey = "";
+  function drawing(d) {
+    if (dxfKey !== d.key) {
+      dxfKey = d.key;
+      dxfEl = h("div", "dxf");
+      dxfEl.style.width = d.w + "px";
+      dxfEl.style.height = d.h + "px";
+      DXF.tiles(d.key).then((list) => {
+        if (dxfKey !== d.key) return;
+        for (const x of list) {
+          const tile = h("div", "dxf-sheet", x.svg);
+          Object.assign(tile.style, { left: x.x + "px", top: x.y + "px", width: x.w + "px", height: x.h + "px" });
+          dxfEl.prepend(tile);
+        }
+      });
+      for (const x of d.hits) {
+        const e = h("div", "dxf-hit");
+        e.dataset.id = x.id;
+        Object.assign(e.style, { left: x.x - 2 + "px", top: x.y - 2 + "px", width: x.w + 4 + "px", height: x.h + 4 + "px" });
+        e.onclick = () => p().blocks[x.id] && ctx.select({ type: "block", id: x.id });
+        dxfEl.append(e);
+      }
+    }
+    const id = ctx.sel.type === "block" ? ctx.sel.id : null;
+    for (const e of dxfEl.querySelectorAll(".dxf-hit")) {
+      e.classList.toggle("on", e.dataset.id === id);
+      e.hidden = !p().blocks[e.dataset.id];
+    }
+    return dxfEl;
   }
 
   return { render, side, place, startDrag, removeSelected };

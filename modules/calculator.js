@@ -673,6 +673,15 @@ export function createCalculator(ctx, el) {
     fillCalc(calcBox, b.id);
     part(body, "calc", t("load")).append(calcBox);
 
+    // внешний вид: из Layout проекта или из базы — по производителю и артикулу
+    const lk = ctx.lookOf?.(b);
+    const vb = part(body, "look");
+    if (!lk) vb.append(h("div", "muted look-none", esc(t("lookNone"))));
+    else {
+      vb.append(h("div", "look-box", lk.svg));
+      vb.append(h("div", "look-src muted", `${esc(t(lk.from === "project" ? "lookProject" : "lookBase"))}${lk.w ? ` · ${lk.w}×${lk.h} ${t("mm")}` : ""}`));
+    }
+
     // заголовок слоя: соединение и подключения
     if (b.head) {
       const li = M.layerIndex(pr, b.layer);

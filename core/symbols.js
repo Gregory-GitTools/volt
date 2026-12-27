@@ -169,4 +169,9 @@ export const UI = {
   save: I('<path d="M4 4h13l3 3v13H4z"/><path d="M8 4v5h8V4M7 20v-6h10v6"/>'),
   merge: I('<path d="M6 2h8l5 5v15H6z"/><path d="M14 2v5h5M12.5 11v7M9 14.5h7"/>'),
   catalog: I('<ellipse cx="12" cy="5.5" rx="7.5" ry="3"/><path d="M4.5 5.5v13c0 1.7 3.4 3 7.5 3s7.5-1.3 7.5-3v-13M4.5 12c0 1.7 3.4 3 7.5 3s7.5-1.3 7.5-3"/>'),
+  dxf: I('<path d="M6 2h8l5 5v15H6z"/><path d="M14 2v5h5M9 17l3-6 3 6M9.8 15.5h4.4"/>'),
+  sheetIn: I('<rect x="3" y="4" width="18" height="16"/><path d="M3 9h18M3 14h18M9 4v16"/>'),
+  folder: I('<path d="M3 6h7l2 2h9v12H3z"/><path d="M12 11v6M9 14h6"/>'),
+  fromProjects: I('<path d="M4 4h10v12H4z"/><path d="M14 10h6M17 7l3 3-3 3"/><path d="M7 8h4M7 11h4"/>'),
+  apply: I('<path d="M4 12.5l5 5L20 6.5"/>'),
 };

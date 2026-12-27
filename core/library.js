@@ -1,0 +1,367 @@
+// Библиотека аппаратов: база (записи по классам блоков) и внешний вид компонентов.
+// Хранится в браузере (IndexedDB) и, если подключена папка на диске, — в ней же, в формате каталога AutoCAD Electrical:
+//   tables/<ТАБЛИЦА>.csv — по таблице на семейство, колонки AutoCAD, справа — колонки Volt (VOLT_…);
+//   graphics/<файл>.svg — внешний вид компонента (2D, как вид на панели), имя — в колонке SYMBOL2D.
+// База пополняется сама: всё, что вписано в аппараты проектов, переносится в неё.
+import { FAMILIES, ATTRS, DEFAULTS } from "./families.js";
+
+// таблица каталога AutoCAD для семейства Volt; своего семейства у AutoCAD нет — общая MISC_CAT
+const TABLE = { CB: "CB", MS: "MS", FU: "FU", DS: "DS", ATS: "DS", CR: "CR", KA: "CR", OL: "OL", MO: "MO", XF: "XF", W0: "W0", T0: "TRMS", LT: "LT", PB: "PB", ES: "PB", SS: "SS", LS: "LS", PW: "PW", AX: "CR", SX: "CR", DR: "MISC_CAT", SH: "MISC_CAT", VF: "MISC_CAT", BB: "MISC_CAT", BUS: "W0", LD: "MISC_CAT", SRC: "MISC_CAT", LINE: "W0" };
+// таблица без колонки VOLT_FAM — семейство по ней, если оно одно
+const FROM_TABLE = { CB: "CB", MS: "MS", FU: "FU", DS: "DS", CR: "CR", OL: "OL", MO: "MO", XF: "XF", W0: "W0", TRMS: "T0", LT: "LT", PB: "PB", SS: "SS", LS: "LS", PW: "PW", PS: "PW" };
+export const tableOf = (fam) => TABLE[fam] || "MISC_CAT";
+const ACE_COLS = ["CATALOG", "MANUFACTURER", "DESCRIPTION", "TYPE", "RATING", "MISCELLANEOUS1", "MISCELLANEOUS2", "ASSEMBLYCODE", "ASSEMBLYLIST", "ASSEMBLYQUANTITY", "USER1", "USER2", "USER3", "TEXTVALUE", "WEBLINK", "WDBLKNAM", "SYMBOL2D", "SYMBOL3D", "RECNUM"];
+// размеры внешнего вида, мм
+export const SIZE = ["VOLT_W", "VOLT_H", "VOLT_D"];
+// что из аппарата идёт в запись: номиналы и свойства изделия; место, назначение и маркировка — нет
+const SKIP = new Set(["TAG1", "INST", "LOC", "DESC1", "DESC2", "DESC3", "WIRENO", "LEN", "COLOR", "MFG", "CAT", "CATDESC", "ASSYCODE"]);
+const VOLT_KEYS = ATTRS.map((a) => a.key).filter((k) => !SKIP.has(k));
+
+let rows = []; // записи: плоские объекты колонок, у каждой ещё fam
+const looks = new Map(); // имя файла → svg
+const heads = {}; // таблица → колонки из файла папки
+let dir = null; // папка библиотеки на диске
+let state = "none"; // none — папки нет, ask — нужна выдача доступа, on — подключена
+const listeners = new Set();
+export const onChange = (fn) => listeners.add(fn);
+const changed = () => listeners.forEach((fn) => fn());
+
+export const key = (r) => `${r.fam || ""}|${(r.MANUFACTURER || "").trim().toLowerCase()}|${(r.CATALOG || "").trim().toLowerCase()}`;
+export const all = () => rows;
+export const folder = () => ({ state, name: dir?.name || "" });
+export const look = (name) => (name ? looks.get(name) : null);
+
+// ---------- IndexedDB ----------
+const DB = "volt-library";
+function idb() {
+  return new Promise((ok, no) => {
+    const q = indexedDB.open(DB, 1);
+    q.onupgradeneeded = () => {
+      q.result.createObjectStore("kv");
+    };
+    q.onsuccess = () => ok(q.result);
+    q.onerror = () => no(q.error);
+  });
+}
+async function kv(k, v) {
+  const db = await idb();
+  return new Promise((ok, no) => {
+    const tx = db.transaction("kv", v === undefined ? "readonly" : "readwrite");
+    const st = tx.objectStore("kv");
+    const q = v === undefined ? st.get(k) : st.put(v, k);
+    q.onsuccess = () => ok(q.result);
+    q.onerror = () => no(q.error);
+  });
+}
+let keepTimer = 0;
+function keep() {
+  clearTimeout(keepTimer);
+  keepTimer = setTimeout(() => kv("rows", rows).catch(() => {}), 200);
+}
+
+// ---------- CSV ----------
+export function parseCSV(text) {
+  text = text.replace(/^﻿/, "");
+  const first = text.slice(0, text.indexOf("\n") + 1 || text.length);
+  const sep = [";", "\t", ","].map((s) => [s, first.split(s).length]).sort((a, b) => b[1] - a[1])[0][0];
+  const out = [];
+  let row = [], cell = "", q = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) {
+      if (c === '"' && text[i + 1] === '"') (cell += '"'), i++;
+      else if (c === '"') q = false;
+      else cell += c;
+    } else if (c === '"') q = true;
+    else if (c === sep) row.push(cell), (cell = "");
+    else if (c === "\n" || c === "\r") {
+      if (c === "\r" && text[i + 1] === "\n") i++;
+      row.push(cell);
+      out.push(row);
+      row = [];
+      cell = "";
+    } else cell += c;
+  }
+  if (cell !== "" || row.length) row.push(cell), out.push(row);
+  return out.filter((r) => r.some((x) => x !== ""));
+}
+const csvCell = (v) => {
+  const s = v == null ? "" : String(v);
+  return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+};
+
+// ---------- папка на диске ----------
+async function sub(name) {
+  return dir.getDirectoryHandle(name, { create: true });
+}
+async function readFolder() {
+  const t = await sub("tables");
+  const got = [];
+  for await (const [name, h] of t.entries()) {
+    if (h.kind !== "file" || !/\.csv$/i.test(name) || name.startsWith("_")) continue;
+    const table = name.replace(/\.csv$/i, "");
+    const data = parseCSV(await (await h.getFile()).text());
+    if (!data.length) continue;
+    heads[table] = data[0];
+    for (const line of data.slice(1)) {
+      const r = Object.fromEntries(data[0].map((c, i) => [c, line[i] ?? ""]));
+      r.fam = r.VOLT_FAM || FROM_TABLE[table] || "";
+      delete r.VOLT_FAM;
+      r.table = table;
+      got.push(r);
+    }
+  }
+  const g = await sub("graphics");
+  for await (const [name, h] of g.entries()) if (h.kind === "file" && /\.svg$/i.test(name)) looks.set(name, await (await h.getFile()).text());
+  // в папке — главное; записи только из браузера дописываются в неё
+  const have = new Map(got.map((r) => [key(r), r]));
+  for (const r of rows) if (!have.has(key(r))) got.push(r);
+  rows = got;
+  await kv("looks", Object.fromEntries(looks));
+  keep();
+  await writeAll();
+}
+const dirty = new Set();
+let writeTimer = 0;
+function write(table) {
+  dirty.add(table);
+  clearTimeout(writeTimer);
+  writeTimer = setTimeout(flush, 400);
+}
+async function flush() {
+  if (state !== "on") return;
+  const list = [...dirty];
+  dirty.clear();
+  const t = await sub("tables");
+  for (const table of list) {
+    const these = rows.filter((r) => tableOf(r.fam) === table || r.table === table).filter((r) => (r.table || tableOf(r.fam)) === table);
+    const volt = [...new Set(these.flatMap((r) => Object.keys(r).filter((k) => k.startsWith("VOLT_"))))].sort();
+    const cols = [...(heads[table] || ACE_COLS).filter((c) => c !== "VOLT_FAM" && !c.startsWith("VOLT_")), "VOLT_FAM", ...SIZE, ...volt.filter((c) => !SIZE.includes(c))];
+    heads[table] = cols;
+    const text = [cols.join(","), ...these.map((r) => cols.map((c) => csvCell(c === "VOLT_FAM" ? r.fam : r[c])).join(","))].join("\r\n") + "\r\n";
+    const w = await (await t.getFileHandle(table + ".csv", { create: true })).createWritable();
+    await w.write(text);
+    await w.close();
+  }
+}
+async function writeAll() {
+  for (const r of rows) dirty.add(r.table || tableOf(r.fam));
+  await flush();
+  const g = await sub("graphics");
+  for (const [name, svg] of looks) {
+    const w = await (await g.getFileHandle(name, { create: true })).createWritable();
+    await w.write(svg);
+    await w.close();
+  }
+}
+// readme для папки, если её нет
+const README = `# Библиотека Volt
+
+- tables/ — база аппаратов: по таблице на семейство, колонки каталога AutoCAD Electrical (default_cat.mdb),
+  справа — колонки Volt: VOLT_FAM (класс блока), VOLT_W/VOLT_H/VOLT_D (габарит, мм), VOLT_<атрибут> (номиналы).
+- graphics/ — внешний вид компонентов (SVG, вид на панели); файл указан в колонке SYMBOL2D.
+
+Таблицы можно править в Excel — кодировка UTF-8, разделитель запятая.
+`;
+// выбрать папку (нужно нажатие пользователя); h — уже выбранная папка (проверка без диалога)
+export async function connect(h) {
+  if (!h) {
+    if (dir && state === "ask") {
+      if ((await dir.requestPermission({ mode: "readwrite" })) !== "granted") return false;
+    } else {
+      if (!window.showDirectoryPicker) return false;
+      try {
+        h = await showDirectoryPicker({ id: "volt-library", mode: "readwrite", startIn: "documents" });
+      } catch {
+        return false;
+      }
+    }
+  }
+  if (h) dir = h;
+  state = "on";
+  await kv("dir", dir).catch(() => {});
+  try {
+    await dir.getFileHandle("README.md");
+  } catch {
+    const w = await (await dir.getFileHandle("README.md", { create: true })).createWritable();
+    await w.write(README);
+    await w.close();
+  }
+  await readFolder();
+  changed();
+  return true;
+}
+
+// ---------- запуск: база из браузера, папка — если доступ уже выдан ----------
+export const ready = (async () => {
+  try {
+    rows = (await kv("rows")) || [];
+    for (const [k, v] of Object.entries((await kv("looks")) || {})) looks.set(k, v);
+    dir = (await kv("dir")) || null;
+    if (dir) {
+      state = "ask";
+      if ((await dir.queryPermission?.({ mode: "readwrite" })) === "granted") await connect(dir);
+    }
+  } catch {}
+  changed();
+})();
+
+// ---------- записи ----------
+// запись из аппарата: производитель, артикул, описание артикула, код сборки, номиналы
+export function fromBlock(b) {
+  const a = b.attrs;
+  const r = { fam: b.fam, MANUFACTURER: a.MFG || "", CATALOG: a.CAT || "", DESCRIPTION: a.CATDESC || "", ASSEMBLYCODE: a.ASSYCODE || "" };
+  for (const k of VOLT_KEYS) if (a[k] != null && a[k] !== "" && a[k] !== DEFAULTS[b.fam]?.[k]) r["VOLT_" + k] = String(a[k]);
+  return r;
+}
+// значения записи — в атрибуты аппарата
+export function toAttrs(r) {
+  const a = { MFG: r.MANUFACTURER || "", CAT: r.CATALOG || "" };
+  if (r.DESCRIPTION) a.CATDESC = r.DESCRIPTION;
+  if (r.ASSEMBLYCODE) a.ASSYCODE = r.ASSEMBLYCODE;
+  for (const [k, v] of Object.entries(r)) {
+    if (!k.startsWith("VOLT_") || SIZE.includes(k) || k === "VOLT_FAM" || v === "") continue;
+    const at = ATTRS.find((x) => x.key === k.slice(5));
+    if (at) a[at.key] = at.type === "num" && !isNaN(+v) ? +v : v;
+  }
+  return a;
+}
+// дописать или обновить: пустые поля заполняются, заполненные не трогаются (force — заменить)
+export function upsert(r, force = false) {
+  if (!(r.MANUFACTURER || r.CATALOG)) return null;
+  const k = key(r);
+  let x = rows.find((y) => key(y) === k);
+  if (!x) {
+    x = { ...r };
+    rows.push(x);
+  } else for (const [c, v] of Object.entries(r)) if (v !== "" && v != null && (force || x[c] == null || x[c] === "")) x[c] = v;
+  keep();
+  write(x.table || tableOf(x.fam));
+  return x;
+}
+export function edit(r, col, v) {
+  const was = r.table || tableOf(r.fam);
+  if (col === "fam") {
+    r.fam = v;
+    delete r.table;
+  } else r[col] = v;
+  keep();
+  write(was);
+  write(r.table || tableOf(r.fam));
+  changed();
+}
+// запись вписана целиком (колонки уже поменяны) — сохранить
+export function touch(r) {
+  delete r.table;
+  keep();
+  write(tableOf(r.fam));
+  changed();
+}
+// новая запись — даже пустая, её заполнят в таблице
+export function add(r) {
+  const x = { fam: "LD", MANUFACTURER: "", CATALOG: "", DESCRIPTION: "", ...r };
+  rows.push(x);
+  keep();
+  write(tableOf(x.fam));
+  changed();
+  return x;
+}
+export function remove(r) {
+  rows = rows.filter((x) => x !== r);
+  keep();
+  write(r.table || tableOf(r.fam));
+  changed();
+}
+export function find(fam, mfg, cat) {
+  if (!(mfg || cat)) return null;
+  const k = key({ fam, MANUFACTURER: mfg, CATALOG: cat });
+  return rows.find((r) => key(r) === k) || rows.find((r) => key({ ...r, fam }) === k) || null;
+}
+// внешний вид записи: svg из файла или прямоугольник по габариту
+export function lookOf(r) {
+  if (!r) return null;
+  if (r.SYMBOL2D && looks.has(r.SYMBOL2D)) return looks.get(r.SYMBOL2D);
+  const w = +r.VOLT_W, h = +r.VOLT_H;
+  return w > 0 && h > 0 ? boxSvg(w, h) : null;
+}
+export const boxSvg = (w, h) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}"><rect x="0" y="0" width="${w}" height="${h}" fill="none" stroke="currentColor"/></svg>`;
+export function setLook(r, svg, w, h) {
+  const name = (`${r.MANUFACTURER || "x"}_${r.CATALOG || "x"}`.replace(/[^\w.-]+/g, "_") + ".svg").slice(0, 120);
+  looks.set(name, svg);
+  r.SYMBOL2D = name;
+  if (w && !+r.VOLT_W) r.VOLT_W = String(Math.round(w));
+  if (h && !+r.VOLT_H) r.VOLT_H = String(Math.round(h));
+  kv("looks", Object.fromEntries(looks)).catch(() => {});
+  keep();
+  write(r.table || tableOf(r.fam));
+  if (state === "on")
+    sub("graphics").then(async (g) => {
+      const wr = await (await g.getFileHandle(name, { create: true })).createWritable();
+      await wr.write(svg);
+      await wr.close();
+    });
+  changed();
+}
+
+// всё, что вписано в аппараты проекта, — в базу (вид из Layout проекта — тоже)
+export function absorb(p) {
+  let n = 0;
+  for (const b of Object.values(p?.blocks || {})) {
+    if (!FAMILIES[b.fam] || !(b.attrs.MFG || b.attrs.CAT)) continue;
+    const before = rows.length;
+    const r = upsert(fromBlock(b));
+    if (r && p.looks?.[b.id] && !lookOf(r)) {
+      const L = p.looks[b.id];
+      setLook(r, L.svg, L.w, L.h);
+    }
+    if (rows.length > before) n++;
+  }
+  if (n) changed();
+  return n;
+}
+
+// ---------- спецификация (CSV / XLSX): строка заголовков ищется сама ----------
+const HEAD = {
+  CATALOG: /^(cat|catalog|catalogue|cat\.? ?(no|nr|number|#)|catalog ?(no|nr|number|#)|part ?(no|nr|number|#)?|article|art\.? ?(no|nr)?|артикул|каталожный номер|кат\.? ?номер|order ?(no|code|number)|type ?(no|code)|код( заказа)?|ordering code|item ?code)$/i,
+  MANUFACTURER: /^(mfg|mfr|manufacturer|maker|brand|vendor|производитель|изготовитель|фирма|завод)$/i,
+  DESCRIPTION: /^(desc|description|desc1|catdesc|описание|наименование|name|designation|название|item description)$/i,
+  TAG: /^(tag|tags|tag1|item|обозначение|поз\.?|позиция|pos\.?|position|reference|ref\.?|device tag|des\.?)$/i,
+  FAMILY: /^(family|семейство|класс)$/i,
+};
+// семейство по букве обозначения — по нашей практике
+const LETTER = { K: "CR", R: "KA", F: "CB", Q: "DS", H: "LT", S: "PB", G: "PW", M: "MO", T: "XF", X: "T0", W: "W0", B: "LS" };
+export function famByTag(tag) {
+  const s = String(tag || "").split(/[,;\s]/)[0].replace(/^.*-/, "").replace(/^[=+]+/, "").toUpperCase();
+  return LETTER[s[0]] || "";
+}
+export function fromTable(data) {
+  let at = -1, map = null;
+  for (let i = 0; i < Math.min(30, data.length) && at < 0; i++) {
+    const m = {};
+    data[i].forEach((c, j) => {
+      const s = String(c).trim();
+      for (const [k, re] of Object.entries(HEAD)) if (m[k] == null && re.test(s)) m[k] = j;
+    });
+    if (m.CATALOG != null) (at = i), (map = m);
+  }
+  if (at < 0) return [];
+  const out = [];
+  for (const line of data.slice(at + 1)) {
+    const v = (k) => (map[k] == null ? "" : String(line[map[k]] ?? "").trim());
+    if (!v("CATALOG")) continue;
+    const famRaw = v("FAMILY").toUpperCase();
+    const fam = FAMILIES[famRaw] ? famRaw : FROM_TABLE[famRaw] || famByTag(v("TAG"));
+    out.push({ fam, CATALOG: v("CATALOG"), MANUFACTURER: v("MANUFACTURER"), DESCRIPTION: v("DESCRIPTION") });
+  }
+  return out;
+}
+export function addMany(list) {
+  let n = 0;
+  for (const r of list) {
+    const before = rows.length;
+    upsert(r);
+    if (rows.length > before) n++;
+  }
+  changed();
+  return n;
+}

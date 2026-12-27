@@ -23,6 +23,9 @@
   --fold-w: 140px; /* кнопка «Свернуть/Развернуть» и начало строки поиска — шире колонки имён */
   --shadow: 0 2px 8px rgba(0, 0, 0, 0.8);
   --pale: 0.4;
+  --row: 21px; /* строка свойств и таблиц */
+  --ibtn: 28px; /* кнопка в строке и шапке */
+  --ico: 18px; /* значок в ней */
 }
 
 * {
@@ -35,7 +38,7 @@ html, body {
   overflow: hidden;
   overscroll-behavior: none;
   font-family: var(--font);
-  font-size: 13px;
+  font-size: 12px;
   color: var(--text);
   background: var(--soft);
 }
@@ -124,11 +127,11 @@ svg {
 
 /* кнопки в строке и шапке окна — скруглённый квадрат */
 .ibtn {
-  width: 34px;
-  height: 34px;
+  width: var(--ibtn);
+  height: var(--ibtn);
   padding: 0;
   border: none;
-  border-radius: 8px;
+  border-radius: 6px;
   background: transparent;
   cursor: pointer;
   display: grid;
@@ -145,15 +148,15 @@ svg {
 }
 
 .ibtn > svg {
-  width: 22px;
-  height: 22px;
+  width: var(--ico);
+  height: var(--ico);
 }
 
 .tbtn {
-  height: 32px;
-  padding: 0 12px;
+  height: calc(var(--row) + 3px);
+  padding: 0 10px;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: 2px;
   background: var(--panel);
   cursor: pointer;
   display: inline-flex;
@@ -171,8 +174,8 @@ svg {
 }
 
 .tbtn > svg {
-  width: 18px;
-  height: 18px;
+  width: 16px;
+  height: 16px;
 }
 
 /* ---------- кнопки справа вверху: лупа, барабан режимов, аппаратура, барабан аппаратов ---------- */
@@ -333,7 +336,7 @@ svg {
   border: 1px solid #8a8f98;
   background: #2b2b2b;
   color: #f0f0f0;
-  font-size: 13px;
+  font-size: 12px;
   white-space: nowrap;
   pointer-events: none;
   opacity: 0;
@@ -470,6 +473,9 @@ svg {
 
 /* ---------- окно справа (аппаратура, настройки) ---------- */
 .panel {
+  --panel: #3b4453;
+  --panel-hover: #46505f;
+  --line: #2e3440;
   position: fixed;
   top: calc(var(--tabs) + var(--gap) + 50px);
   right: calc(2 * var(--gap) + var(--button));
@@ -492,8 +498,16 @@ svg {
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 4px 4px 4px 12px;
-  border-bottom: 1px solid var(--panel-hover);
+  min-height: 30px;
+  padding: 0 4px 0 12px;
+  background: var(--line);
+}
+
+.panel-head .panel-title {
+  font-size: 13px;
+  font-weight: 400;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
 }
 
 .panel-title {
@@ -509,8 +523,8 @@ svg {
 }
 
 .panel-title > svg {
-  width: 22px;
-  height: 22px;
+  width: var(--ico);
+  height: var(--ico);
   flex: none;
 }
 
@@ -778,15 +792,7 @@ svg {
   flex: 1;
 }
 
-.side-bar > .ibtn {
-  width: 28px;
-  height: 28px;
-}
 
-.side-bar > .ibtn > svg {
-  width: 18px;
-  height: 18px;
-}
 
 .bar-fold > svg {
   transition: transform 0.2s;
@@ -813,15 +819,7 @@ svg {
   margin-bottom: 4px;
 }
 
-.pm-bar > .ibtn {
-  width: 30px;
-  height: 30px;
-}
 
-.pm-bar > .ibtn > svg {
-  width: 20px;
-  height: 20px;
-}
 
 .side .inp {
   height: calc(var(--row) + 3px);
@@ -836,7 +834,7 @@ svg {
   gap: 6px;
   padding: 2px 4px 2px 12px;
   border-bottom: 1px solid var(--line);
-  min-height: 34px;
+  min-height: 30px;
 }
 
 .side-head .panel-title {
@@ -844,8 +842,8 @@ svg {
 }
 
 .side-head .panel-title > svg {
-  width: 20px;
-  height: 28px;
+  width: var(--ico);
+  height: var(--ico);
 }
 
 .side-body {
@@ -874,7 +872,7 @@ svg {
   grid-template-columns: 22px 1fr minmax(0, 130px);
   align-items: center;
   gap: 6px;
-  min-height: 30px;
+  min-height: calc(var(--row) + 1px);
 }
 
 .field-row label {
@@ -896,10 +894,10 @@ svg {
 
 .inp {
   width: 100%;
-  height: 28px;
-  padding: 0 8px;
+  height: calc(var(--row) + 3px);
+  padding: 0 6px;
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: 2px;
   background: var(--panel);
   outline: none;
   min-width: 0;
@@ -923,7 +921,7 @@ svg {
   align-items: center;
   gap: 8px;
   cursor: pointer;
-  min-height: 28px;
+  min-height: calc(var(--row) + 3px);
 }
 
 .calc-box {
@@ -964,40 +962,164 @@ svg {
   border-right: 1px solid var(--line);
 }
 
-/* база аппаратов в окне справа */
-.cat-list {
-  display: flex;
-  flex-direction: column;
-  margin-top: 8px;
+/* база аппаратов — таблицей в широком окне справа */
+.panel.wide {
+  width: min(980px, calc(100vw - 3 * var(--gap) - var(--button) - 20px));
+  height: calc(100vh - 80px - var(--tabs));
 }
 
-.cat-row {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 0 8px;
-  padding: 4px 8px;
-  border: none;
-  border-bottom: 1px solid var(--line);
-  background: transparent;
+.cat-bar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-bottom: 6px;
+}
+
+.cat-bar > .cat-fam {
+  width: 170px;
+  flex: none;
+  margin-right: 4px;
+}
+
+.cat-bar > .inp.wide {
+  margin-right: 6px;
+}
+
+.panel.wide .panel-body {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.cat-wrap {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  border: 1px solid var(--line);
+}
+
+.cat-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: auto;
+}
+
+.cat-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--line);
+  font-weight: 400;
+  color: var(--muted);
   text-align: left;
+  white-space: nowrap;
+}
+
+.cat-table :is(th, td) {
+  height: var(--row);
+  padding: 0 6px;
+  border-bottom: 1px solid var(--line);
+  border-right: 1px solid var(--line);
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cat-table tbody tr {
   cursor: pointer;
 }
 
-.cat-row:hover {
+.cat-table tbody tr:hover {
   background: var(--panel-hover);
 }
 
-.cat-row.on {
+.cat-table tr.on {
   background: var(--active);
 }
 
-.cat-row > span {
-  color: var(--muted);
+.cat-table tr.mine td:nth-child(4) {
+  color: var(--accent);
 }
 
-.cat-row > small {
-  grid-column: 1 / -1;
-  color: var(--muted);
+.cat-table td > .inp {
+  height: calc(var(--row) - 1px);
+  margin: 0 -6px;
+  width: calc(100% + 12px);
+  min-width: 90px;
+}
+
+.cat-look {
+  width: 40px;
+  padding: 1px 4px !important;
+}
+
+.cat-look > svg {
+  display: block;
+  width: 32px;
+  height: 18px;
+  color: var(--text);
+}
+
+/* внешний вид аппарата в карточке */
+.look-box {
+  display: grid;
+  place-items: center;
+  padding: 6px;
+  background: #212830;
+  color: var(--text);
+}
+
+.look-box > svg {
+  max-width: 100%;
+  max-height: 160px;
+  width: 100%;
+}
+
+.look-box svg :is(path, circle, rect, line),
+.cat-look svg :is(path, circle, rect, line) {
+  vector-effect: non-scaling-stroke;
+  stroke-width: 1px;
+}
+
+.look-box svg text,
+.cat-look svg text {
+  font-family: Simplex, ISOCPEUR, "Liberation Sans Narrow", "Arial Narrow", sans-serif;
+}
+
+.look-src,
+.look-none {
+  padding: 2px 6px;
+}
+
+/* листы чертежа AutoCAD на поле схемы управления — ниже листа Volt, с теми же отступами */
+.dxf {
+  position: relative;
+  margin: calc(var(--g) * 2) 0 calc(var(--g) * 2) var(--g);
+}
+
+.dxf-sheet {
+  position: absolute;
+  pointer-events: none;
+}
+
+.dxf-sheet > svg {
+  display: block;
+  overflow: visible;
+}
+
+.dxf-hit {
+  position: absolute;
+  cursor: pointer;
+}
+
+.dxf-hit:hover {
+  background: rgba(255, 255, 255, 0.07);
+}
+
+.dxf-hit.on {
+  background: var(--active);
+  outline: 1px dashed var(--accent);
 }
 
 .warn {
@@ -1153,7 +1275,7 @@ body.no-side .work {
   border-radius: 4px 4px 0 0;
   background: #313946;
   color: var(--muted);
-  font-size: 13px;
+  font-size: 12px;
   white-space: nowrap;
   cursor: pointer;
   user-select: none;
@@ -1380,8 +1502,8 @@ body.no-side .fold-row {
 }
 
 .proj-fields .ibtn {
-  width: 32px;
-  height: 32px;
+  width: var(--ibtn);
+  height: var(--ibtn);
 }
 
 .proj-fields .ibtn:disabled {
@@ -1884,6 +2006,18 @@ body.no-side .fold-row {
 .cad svg :is(path, circle, rect, line) {
   stroke-width: var(--hair, 1px);
   vector-effect: non-scaling-stroke;
+}
+
+/* калькулятор на том же поле: шина — линией в пиксель, как провода */
+.calc-field .seg > .bar {
+  top: 13px;
+  height: var(--hair, 1px);
+  border-radius: 0;
+}
+
+.calc-field .seg.direct > .bar {
+  height: 0;
+  border-top-width: var(--hair, 1px);
 }
 
 .cad[data-kind="control"] {
