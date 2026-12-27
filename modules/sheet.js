@@ -37,7 +37,7 @@ const LOW = "#ff0000";
 const BAD = "#ff0000";
 // текст — высота в единицах чертежа и цвет слоя: выводы TERMS (93), обозначение TAGS (220), описание DESC (63),
 // установка и место LOC (8), прочее MISC (220); у Simplex высота прописной — 0,735 кегля
-const FONT = { TERM: [3, "#52a552"], TAG1: [3.5, "#ff00bf"], DESC: [3, "#91a552"], LOC: [2.5, "#808080"], MISC: [3, "#ff00bf"] };
+const FONT = { TERM: [3, "#7cf07c"], TAG1: [3.5, "#ff4fd8"], DESC: [3, "#d4f07a"], LOC: [2.5, "#c0c0c0"], MISC: [3, "#ff4fd8"] };
 const size = (h) => +((h * U) / 0.735).toFixed(2);
 const styleOf = (key) => FONT[key.startsWith("DESC") ? "DESC" : key === "INST" || key === "LOC" ? "LOC" : key in FONT ? key : "MISC"];
 const LINE = 4 * U; // шаг строк подписи — 4 единицы, как в чертеже
@@ -45,7 +45,7 @@ const LINE = 4 * U; // шаг строк подписи — 4 единицы, к
 const UNIT = { "А": "A", "В": "V", "кВт": "kW", "кВА": "kVA", "кА": "kA", "мм²": "mm²", "м": "m" };
 // текст на схеме со сжатием 0,7; rot — повёрнут вдоль вертикального провода
 const svgText = (x, y, s, anchor, rot) =>
-  `<text transform="translate(${x} ${y})${rot ? " rotate(-90)" : ""} scale(.7 1)" text-anchor="${anchor}" style="font-size:${size(FONT.TERM[0])}px;fill:${FONT.TERM[1]}">${esc(s)}</text>`;
+  `<text transform="translate(${x} ${y})${rot ? " rotate(-90)" : ""} scale(.7 1)" text-anchor="${anchor}" style="font-size:${size(FONT.TERM[0])}px;fill:${FONT.TERM[1]};stroke:${FONT.TERM[1]};stroke-width:.3px">${esc(s)}</text>`;
 
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const h = (tag, cls, html) => {

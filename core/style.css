@@ -1,25 +1,26 @@
 /* Общий стиль Volt — по правилам Atlas: все цвета, шрифты, размеры и скругления — только через переменные.
-   Неактивное не прячется, а показывается бледным (.pale) */
+   Неактивное не прячется, а показывается бледным (.pale). Тема тёмная во всём приложении — как AutoCAD */
 :root {
+  color-scheme: dark;
   --font: "Poppins", system-ui, sans-serif;
-  --panel: #fff;
-  --panel-hover: #f1f3f4;
-  --text: #3c4043;
-  --muted: #70757a;
-  --line: #dadce0;
-  --soft: #f6f7fb;
-  --accent: #1a73e8;
-  --active: #d4e3f6;
-  --active-dark: #c2d6ef;
-  --warn: #e53935;
-  --wire: #3c4043;
+  --panel: #1e1f22;
+  --panel-hover: #2b2d31;
+  --text: #e8eaed;
+  --muted: #9aa0a6;
+  --line: #3c4043;
+  --soft: #000000;
+  --accent: #8ab4f8;
+  --active: #26364f;
+  --active-dark: #304766;
+  --warn: #ff5252;
+  --wire: #ffffff;
   --radius: 10px;
   --button: 40px;
   --gap: 10px;
   --side: 320px;
   --name-w: 94px; /* колонка имён точек — NAME_W в calculator.js */
   --fold-w: 140px; /* кнопка «Свернуть/Развернуть» и начало строки поиска — шире колонки имён */
-  --shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+  --shadow: 0 2px 8px rgba(0, 0, 0, 0.8);
   --pale: 0.4;
 }
 
@@ -1084,7 +1085,7 @@ body.no-side .fold-row {
 
 /* схема управления: аппарат, удалённый в калькуляторе, — красный пунктир */
 .block.gone, .seg.gone, .tie.gone {
-  outline: 1.5px dashed #e53935;
+  outline: 1.5px dashed var(--warn);
   outline-offset: -2px;
 }
 
@@ -1128,7 +1129,7 @@ body.no-side .fold-row {
 }
 
 .block:hover {
-  background: rgba(255, 255, 255, 0.7);
+  background: var(--panel-hover);
 }
 
 .block.on {
@@ -1203,7 +1204,7 @@ body.no-side .fold-row {
   width: 40px;
   height: 4px;
   border-radius: 2px;
-  background: #c4c7cc;
+  background: var(--muted);
 }
 
 .grip:hover::after {
@@ -1239,7 +1240,7 @@ body.no-side .fold-row {
   top: 8px;
   min-width: 180px;
   padding: 6px 10px;
-  background: rgba(255, 255, 255, 0.92);
+  background: var(--panel);
   border: 1px solid var(--line);
   border-radius: 8px;
   font-size: 11px;
@@ -1366,6 +1367,7 @@ body.no-side .fold-row {
 
 .cad .block .txt > div > span {
   display: inline-block;
+  -webkit-text-stroke: 0.3px currentColor;
   transform: scaleX(0.7);
   transform-origin: right;
 }

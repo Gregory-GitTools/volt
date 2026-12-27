@@ -775,7 +775,7 @@ export function createCalculator(ctx, el) {
       else if (a.type === "color") {
         inp = h("input", "inp");
         inp.type = "color";
-        inp.value = b.attrs[a.key] || "#3c4043";
+        inp.value = b.attrs[a.key] || "#ffffff";
         inp.onchange = () => set(inp.value);
       } else inp = input(b.attrs[a.key], set, a.type);
       r.append(c, lab, inp);
@@ -932,7 +932,7 @@ export function createCalculator(ctx, el) {
       else if (a.type === "color") {
         inp = h("input", "inp");
         inp.type = "color";
-        inp.value = w[k] || "#3c4043";
+        inp.value = w[k] || "#ffffff";
         inp.onchange = () => set(inp.value);
       } else inp = input(w[k], set, a.type);
       inp.classList.add("wide");

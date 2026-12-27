@@ -65,6 +65,55 @@ for (const k of SHEETS) {
   sheets[k] = { el, mod: createSheet(ctx, el, calc, k) };
 }
 const onSheet = () => !!ctx.p && SHEETS.includes(ctx.view);
+
+// масштаб рабочего поля, а не браузера: Ctrl+колесо (и щипок тачпада), Ctrl+плюс/минус/0, два пальца на экране.
+// У калькулятора и каждого листа свой масштаб, точка под курсором остаётся на месте
+const ZOOM_MIN = 0.3, ZOOM_MAX = 4;
+const zooms = JSON.parse(localStorage.getItem("volt-zoom") || "{}");
+const zoomKey = () => (onSheet() ? ctx.view : "calc");
+const zoomEl = (k) => (k === "calc" ? calcEl : sheets[k].el);
+for (const k of ["calc", ...SHEETS]) zoomEl(k).style.zoom = zooms[k] || 1;
+function zoomTo(z, cx, cy) {
+  const k = zoomKey(), el = zoomEl(k), sc = $("scheme"), r = sc.getBoundingClientRect();
+  const old = +el.style.zoom || 1;
+  z = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, z));
+  if (Math.abs(z - 1) < 0.04) z = 1;
+  if (z === old) return;
+  const px = (cx ?? r.left + r.width / 2) - r.left, py = (cy ?? r.top + r.height / 2) - r.top;
+  const x = (sc.scrollLeft + px) / old, y = (sc.scrollTop + py) / old;
+  el.style.zoom = z;
+  zooms[k] = z;
+  localStorage.setItem("volt-zoom", JSON.stringify(zooms));
+  sc.scrollLeft = x * z - px;
+  sc.scrollTop = y * z - py;
+}
+const zoomNow = () => +zoomEl(zoomKey()).style.zoom || 1;
+$("scheme").addEventListener("wheel", (e) => {
+  if (!e.ctrlKey && !e.metaKey) return;
+  e.preventDefault();
+  zoomTo(zoomNow() * Math.exp(-e.deltaY * (e.deltaMode ? 0.05 : 0.002)), e.clientX, e.clientY);
+}, { passive: false });
+addEventListener("keydown", (e) => {
+  if (!(e.ctrlKey || e.metaKey)) return;
+  const k = e.key === "+" || e.key === "=" ? 1.2 : e.key === "-" ? 1 / 1.2 : e.key === "0" ? 0 : null;
+  if (k == null) return;
+  e.preventDefault();
+  zoomTo(k ? zoomNow() * k : 1);
+});
+const pinch = { d: 0, z: 1 };
+const fingers = (t) => [Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY), (t[0].clientX + t[1].clientX) / 2, (t[0].clientY + t[1].clientY) / 2];
+$("scheme").addEventListener("touchstart", (e) => {
+  if (e.touches.length === 2) Object.assign(pinch, { d: fingers(e.touches)[0], z: zoomNow() });
+}, { passive: true });
+$("scheme").addEventListener("touchmove", (e) => {
+  if (e.touches.length !== 2 || !pinch.d) return;
+  e.preventDefault();
+  const [d, x, y] = fingers(e.touches);
+  zoomTo(pinch.z * (d / pinch.d), x, y);
+}, { passive: false });
+$("scheme").addEventListener("touchend", (e) => {
+  if (e.touches.length < 2) pinch.d = 0;
+});
 const sheet = () => (onSheet() ? sheets[ctx.view].mod : calc); // куда ставить и что удалять
 const chart = createChart(ctx, $("chart"));
 
