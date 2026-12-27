@@ -9,3 +9,5 @@ tools/fam.json
 fam.txt
 __pycache__/
 catalog/
+# Customer drawings for reproduction — never published
+Project/
