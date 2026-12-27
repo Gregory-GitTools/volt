@@ -951,7 +951,7 @@ async function importDxf(file) {
   const toBase = lib.addMany(r.tables.flatMap((d) => lib.fromTable(d)));
   open(p);
   showView("control");
-  toast(`${t("dxfDone")}: ${t("dxfSheets")} ${r.sheets}, ${t("dxfBlocks")} ${r.blocks}, ${t("dxfLooks")} ${r.looks}, ${t("dxfBase")} ${toBase}`);
+  toast(`${t("dxfDone")}: ${t("dxfSheets")} ${r.sheets}, ${t("dxfBlocks")} ${r.blocks}, ${t("dxfLooks")} ${r.looks}, ${t("dxfChain")} ${r.chain}, ${t("dxfBase")} ${toBase}`);
 }
 async function openFile() {
   const p = await store.importFile(DXF.keepTiles);

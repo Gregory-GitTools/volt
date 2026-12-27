@@ -3,8 +3,9 @@
 // Лист — вставка рамки (атрибут WD_TB или имя блока «рамка/штамп/frame/title»); что вне рамок — отдельным листом.
 // Внешний вид аппарата на Layout ищется так: вставка с атрибутом P_TAG1 (посадочное место AutoCAD Electrical) или NAME = обозначению,
 // иначе надпись, равная обозначению аппарата, внутри наименьшего замкнутого контура, где других обозначений нет.
+// Силовая схема (провода слоя «ПРОВОДА») — цепочкой в калькулятор: ввод, шины, отходящие линии, кабели, двигатели.
 import { FAMILIES, ATTRS } from "./families.js";
-import { makeBlock } from "./model.js";
+import { makeBlock, addLayer, addBlock } from "./model.js";
 import { famByTag } from "./library.js";
 
 const U = 3; // px в единице чертежа — как на листах Volt
@@ -250,9 +251,16 @@ function flatten(D) {
   const inserts = [];
   for (const e of D.ents)
     draw(e, ID, null, null, 0, (ins, B, from, to) => {
-      const attrs = {};
-      for (const a of ins.sub) if (a.type === "ATTRIB") attrs[get(a, 2, "").trim().toUpperCase()] = special(get(a, 1, "")).trim();
-      inserts.push({ name: B.name, attrs, from, to, x: num(ins, 10), y: num(ins, 20), table: ins.type === "ACAD_TABLE" ? cells(ins, from, to) : null });
+      const attrs = {}, pins = [];
+      for (const a of ins.sub) {
+        if (a.type !== "ATTRIB") continue;
+        const k = get(a, 2, "").trim().toUpperCase(), v = special(get(a, 1, "")).trim();
+        attrs[k] = v;
+        // точка подключения провода — атрибут X?TERMnn AutoCAD Electrical; имя вывода — в TERMnn
+        if (/^X\dTERM/.test(k)) pins.push({ x: num(a, 10), y: num(a, 20), k: k.slice(2) });
+      }
+      for (const q of pins) q.pin = attrs[q.k] || "";
+      inserts.push({ name: B.name, attrs, pins, from, to, x: num(ins, 10), y: num(ins, 20), table: ins.type === "ACAD_TABLE" ? cells(ins, from, to) : null });
     });
   // таблица AutoCAD: ячейка текста — по ширинам колонок и высотам строк от левого верхнего угла
   function cells(ins, from, to) {
@@ -316,9 +324,11 @@ function toSvg(prims, B, k, cls = "") {
 
 // ---------- аппараты ----------
 // семейство: атрибут FAMILY, затем имя блока AutoCAD Electrical (H/V + семейство), затем буква обозначения
-const ACE_FAM = { CB: "CB", CR: "CR", PB: "PB", SS: "SS", LT: "LT", LS: "LS", PS: "PW", FU: "FU", DS: "DS", OL: "OL", MO: "MO", XF: "XF", T0: "T0", TRMS: "T0", MS: "MS", ES: "ES", TB: "T0", TS: "T0", PW: "PW", KA: "KA", VF: "VF", DR: "DR" };
+const ACE_FAM = { CB: "CB", CR: "CR", PB: "PB", SS: "SS", LT: "LT", LS: "LS", PS: "PW", FU: "FU", DS: "DS", OL: "OL", MO: "MO", XF: "XF", T0: "T0", TRMS: "T0", MS: "CR", ES: "ES", CBL: "W0", TB: "T0", TS: "T0", PW: "PW", KA: "KA", VF: "VF", DR: "DR" };
 function famOf(ins, tag) {
   const f = (ins.attrs.FAMILY || "").toUpperCase();
+  // MS у AutoCAD Electrical — пускатель (катушка контактора), у Volt MS — автомат защиты двигателя
+  if (f === "MS") return "CR";
   if (FAMILIES[f]) return f;
   if (ACE_FAM[f]) return ACE_FAM[f];
   if (ins.attrs.TAGSTRIP) return "T0";
@@ -360,7 +370,8 @@ export function importInto(p, buf) {
     for (const [k, v] of Object.entries(ins.attrs)) {
       if (!v || k === "TAG1" || JUNK.test(k) || /^\d+$/.test(k)) continue;
       const a = attrDef(k);
-      let key = a?.key;
+      // RATING1 у кабеля — цвет жилы (BRN), не ток: нечисловое значение числового атрибута — своим атрибутом
+      let key = a?.type === "num" && !/^\d/.test(v) ? null : a?.key;
       if (!key) {
         key = "U_" + k.replace(/[^A-Z0-9]+/g, "_").slice(0, 24);
         p.attrs ||= [];
@@ -368,7 +379,8 @@ export function importInto(p, buf) {
       }
       // из чертежа — вместо значений по умолчанию; у повторов (контакты, катушка) — только пустое
       const mine = (fromFile[b.id] ||= new Set());
-      if (!mine.has(key)) b.attrs[key] = a?.type === "num" && !isNaN(+v.replace(",", ".")) ? +v.replace(",", ".") : v;
+      const n = a?.type === "num" && v.match(/^(\d+(?:[.,]\d+)?)\s*[^\d\s.,]*$/); // «16A» — число 16, единица у атрибута своя
+      if (!mine.has(key)) b.attrs[key] = n ? +n[1].replace(",", ".") : v;
       mine.add(key);
       if (!b.on.includes(key)) b.on.push(key);
     }
@@ -451,7 +463,196 @@ export function importInto(p, buf) {
   const tables = inserts.filter((x) => x.table?.length > 1).map((x) => x.table);
   const head = tables.find((d) => d[0].some((c) => /manufacturer|изготовитель|производитель/i.test(c)))?.[0];
   if (head) for (const d of tables) if (d[0] !== head && d[0].length === head.length && d[0].filter((c, i) => c === head[i]).length >= head.length - 1) d[0] = head;
-  return { sheet, tables, blocks: byTag.size, looks: looks.length, sheets: frames.length + (rest.length ? 1 : 0) };
+  const chain = power(p, D, inserts, byTag, tagOf, tables);
+  return { sheet, tables, chain, blocks: byTag.size, looks: looks.length, sheets: frames.length + (rest.length ? 1 : 0) };
+}
+
+// ---------- силовая цепочка — в калькулятор ----------
+// Провода — линии слоёв «провод/wire»; аппараты соединены, если их точки подключения на одном проводе (PE не в счёт).
+// От ввода (аппарат, от которого дальше всего до нагрузок) — дерево: одна ветка — блоки друг под другом,
+// разветвление — шина слоя; параллельные одинаковые аппараты (реверс K1F/K1R) — первым; кабели на проводе — между аппаратами.
+const POWER = new Set(["DS", "CB", "MS", "FU", "CR", "OL", "VF", "XF", "W0", "T0", "MO", "LD", "BB", "ATS"]);
+const WIRE = /wire|провод|abiliin/i;
+// выводы цепей управления: катушка A1/A2, лампа X1/X2, блок-контакты 11…44 — силовую цепочку не соединяют
+const CTL_PIN = /^(A\d|X\d|\d\d)$/i;
+function power(p, D, inserts, byTag, tagOf, tables) {
+  const segs = [];
+  for (const e of D.ents) {
+    if (!WIRE.test(get(e, 8, "")) || /^PE$/i.test(get(e, 8, "").trim())) continue;
+    if (e.type === "LINE") segs.push([num(e, 10), num(e, 20), num(e, 11), num(e, 21)]);
+    else if (e.type === "LWPOLYLINE") {
+      const xs = all(e, 10).map(Number), ys = all(e, 20).map(Number);
+      for (let i = 1; i < xs.length; i++) segs.push([xs[i - 1], ys[i - 1], xs[i], ys[i]]);
+    }
+  }
+  if (!segs.length) return 0;
+  const par = segs.map((_, i) => i);
+  const root = (i) => (par[i] === i ? i : (par[i] = root(par[i])));
+  const on = (x, y, s, eps = 0.05) => Math.abs((s[2] - s[0]) * (y - s[1]) - (s[3] - s[1]) * (x - s[0])) <= eps * Math.hypot(s[2] - s[0], s[3] - s[1]) + 1e-9 && x >= Math.min(s[0], s[2]) - eps && x <= Math.max(s[0], s[2]) + eps && y >= Math.min(s[1], s[3]) - eps && y <= Math.max(s[1], s[3]) + eps;
+  // концы и Т-образные примыкания соединяют провода
+  segs.forEach((s, i) => {
+    for (const [x, y] of [[s[0], s[1]], [s[2], s[3]]]) segs.forEach((o, j) => j !== i && on(x, y, o) && (par[root(i)] = root(j)));
+  });
+  const nets = new Map();
+  for (const ins of inserts) {
+    const b = byTag.get(tagOf(ins) || ins.attrs.TAG2);
+    if (!b || !POWER.has(b.fam)) continue;
+    for (const q of ins.pins) {
+      const i = segs.findIndex((s) => on(q.x, q.y, s));
+      if (i < 0 || (b.fam !== "T0" && CTL_PIN.test(q.pin))) continue;
+      const n = nets.get(root(i)) || nets.set(root(i), { pe: false, ids: new Set() }).get(root(i));
+      if (/^PE$/i.test(q.pin) || b.attrs.TAG1 === "PE") n.pe = true;
+      n.ids.add(b.id);
+    }
+  }
+  const adj = new Map();
+  for (const n of nets.values()) {
+    if (n.pe) continue;
+    for (const a of n.ids) for (const c of n.ids) if (a !== c) (adj.get(a) || adj.set(a, new Set()).get(a)).add(c);
+  }
+  if (!adj.size) return 0;
+  const B = (id) => p.blocks[id];
+  const load = (id) => FAMILIES[B(id).fam].kind === "load";
+  const bfs = (s) => {
+    const d = new Map([[s, 0]]), q = [s];
+    while (q.length) {
+      const a = q.shift();
+      for (const c of adj.get(a) || []) if (!d.has(c)) d.set(c, d.get(a) + 1), q.push(c);
+    }
+    return d;
+  };
+  // ввод — откуда видно больше нагрузок и дальше всего до них
+  let top = null, best = [-1, -1];
+  for (const id of adj.keys()) {
+    if (load(id) || B(id).fam === "W0") continue;
+    const d = bfs(id), ls = [...d.keys()].filter(load);
+    const sc = [ls.length, ls.reduce((s, x) => s + d.get(x), 0)];
+    if (sc[0] > best[0] || (sc[0] === best[0] && sc[1] > best[1])) (top = id), (best = sc);
+  }
+  if (!top || !best[0]) return 0;
+  const depth = bfs(top);
+  const kids = new Map();
+  for (const [id, d] of depth) {
+    if (id === top) continue;
+    const up = [...adj.get(id)].filter((x) => depth.get(x) === d - 1).sort((u, v) => (B(u).fam === "W0") - (B(v).fam === "W0"))[0];
+    (kids.get(up) || kids.set(up, []).get(up)).push(id);
+  }
+  // ветки без нагрузок (цепи управления, резерв) — не в калькулятор
+  const fed = new Map();
+  const feeds = (id) => {
+    if (!fed.has(id)) fed.set(id, load(id) || (kids.get(id) || []).some(feeds));
+    return fed.get(id);
+  };
+  const same = (a, c) => B(a).fam === B(c).fam && B(a).attrs.CAT === B(c).attrs.CAT;
+  // дети узла: параллельные одинаковые — одним; кабели на проводе к единственному аппарату — перед ним
+  const next = (id) => {
+    const got = kids.get(id) || [];
+    let ch = got.filter(feeds);
+    ch = ch.filter((c, i) => !ch.slice(0, i).some((o) => same(o, c) && [...(kids.get(o) || [])].some((k) => adj.get(c).has(k))));
+    const dev = ch.filter((c) => B(c).fam !== "W0");
+    if (dev.length !== 1) return { list: dev.length ? dev : ch };
+    // кабель, который в дереве повис рядом с аппаратом, но идёт к нему, — между ними; заполненный в спецификации важнее
+    const cab = got.filter((c) => B(c).fam === "W0" && !feeds(c) && adj.get(c).has(dev[0]));
+    const use = cab.filter((c) => B(c).attrs.CAT)[0] || cab[0];
+    return use ? { series: [use, dev[0]] } : { list: dev };
+  };
+  // ветка — цепочка до разветвления
+  const run = (id) => {
+    const out = [id];
+    for (;;) {
+      const n = next(out.at(-1));
+      if (n.series) out.push(...n.series);
+      else if (n.list.length === 1) out.push(n.list[0]);
+      else return { out, branch: n.list };
+    }
+  };
+  const width = (id) => {
+    const r = run(id);
+    return r.branch.length ? r.branch.reduce((s, c) => s + width(c), 0) : 1;
+  };
+  // мощность двигателя — из его атрибутов или из описания артикула в спецификации
+  const desc = new Map();
+  for (const d of tables || []) {
+    const h = d[0].map((c) => c.toLowerCase());
+    const ci = h.findIndex((c) => /code|catalog|артикул/.test(c)), di = h.findIndex((c) => /descr|описан/.test(c));
+    if (ci >= 0 && di >= 0) for (const row of d.slice(1)) if (row[ci]) desc.set(row[ci].trim(), row[di]);
+  }
+  const kw = (b) => {
+    for (const s of [...Object.values(b.attrs), desc.get(String(b.attrs.CAT || "").trim()) || ""]) {
+      const m = String(s).match(/(\d+(?:[.,]\d+)?)\s*kW/i);
+      if (m) return +m[1].replace(",", ".");
+    }
+    return null;
+  };
+  // раскладка: слой 0 — ввод, дальше строки сетки
+  p.layers = [];
+  for (const id of Object.keys(p.blocks)) if (p.blocks[id].head) delete p.blocks[id];
+  p.cols = Math.max(1, width(top));
+  addLayer(p, 0);
+  const src = addBlock(p, "SRC", 0, 0);
+  src.attrs.DESC1 = "Ввод";
+  const row = (r) => {
+    while (p.layers.length <= r) addLayer(p, p.layers.length);
+    return p.layers[r];
+  };
+  const put = (id, r, col) => {
+    const b = B(id);
+    delete b.sheet;
+    b.layer = row(r).id;
+    b.col = col;
+    if (b.fam === "MO" || b.fam === "LD") {
+      const P = kw(b);
+      if (P) b.attrs.P = P;
+    }
+  };
+  // шина слоя над столбцами from..to: аппарат-разветвление или простая шина
+  const bus = (r, from, to, id) => {
+    const l = row(r);
+    const s = l.segs.find((x) => x.from <= from && to <= x.to);
+    const old = p.blocks[s.id];
+    const pieces = [];
+    if (s.from < from) pieces.push({ from: s.from, to: from - 1 });
+    pieces.push({ from, to, mine: true });
+    if (to < s.to) pieces.push({ from: to + 1, to: s.to });
+    const made = pieces.map((x) => {
+      if (!x.mine) {
+        const w = makeBlock(p, "BUS", { conn: "direct", head: true, layer: l.id });
+        return { id: w.id, from: x.from, to: x.to };
+      }
+      let h;
+      if (id && FAMILIES[B(id).fam].kind === "header") {
+        h = B(id);
+        delete h.sheet;
+        delete h.col;
+      } else h = makeBlock(p, "BB", { head: true });
+      Object.assign(h, { head: true, conn: "bus", layer: l.id });
+      return { id: h.id, from, to };
+    });
+    delete p.blocks[old.id];
+    l.segs.splice(l.segs.indexOf(s), 1, ...made);
+  };
+  let n = 0;
+  const place = (id, r, col) => {
+    const { out, branch } = run(id);
+    let k = r;
+    const last = branch.length ? out.at(-1) : null;
+    for (const x of out) {
+      if (x === last && FAMILIES[B(x).fam].kind === "header") break;
+      put(x, k++, col);
+      n++;
+    }
+    if (!branch.length) return;
+    const w = branch.map(width);
+    bus(k, col, col + w.reduce((s, v) => s + v, 0) - 1, FAMILIES[B(last).fam].kind === "header" ? last : null);
+    if (FAMILIES[B(last).fam].kind === "header") n++;
+    let c = col;
+    branch.forEach((x, i) => {
+      place(x, k, c);
+      c += w[i];
+    });
+  };
+  place(top, 1, 0);
+  return n;
 }
 
 // ---------- листы чертежа — в IndexedDB (в проекте они не помещаются) ----------

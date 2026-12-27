@@ -136,7 +136,8 @@ export function createSheet(ctx, el, calcMod, kind) {
       gone: Object.keys(s.items).filter((id) => !pr.blocks[id]),
       // силовой аппарат, поставленный прямо на лист, в калькуляторе не участвует
       sheetOnly: LIB === "power" ? Object.keys(s.items).filter((id) => pr.blocks[id]?.sheet === kind) : [],
-      undrawn: Object.values(pr.blocks).filter((b) => drawable(b) && !s.items[b.id]),
+      // на листе из чертежа аппарат уже нарисован, если на нём есть его место
+      undrawn: Object.values(pr.blocks).filter((b) => drawable(b) && !s.items[b.id] && !s.dxf?.hits?.some((x) => x.id === b.id)),
       extra: s.links.filter((k) => !now.has(k) && k.split(">").every(calcOnly)),
       missing: [...now].filter((k) => !have.has(k)),
     };
