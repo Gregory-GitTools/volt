@@ -1020,7 +1020,7 @@ body.no-side .fold-row {
 }
 
 .seg.multi > .lab {
-  top: -12px;
+  top: 0;
 }
 
 .seg.direct > .bar {
