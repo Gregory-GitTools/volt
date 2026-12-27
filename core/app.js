@@ -909,8 +909,6 @@ function projectList(list, query = "") {
       };
     b.append(del);
   }
-  item("plus", t("newProject"), "", false, () => create(query.trim()));
-  item("open", t("import"), "", false, openFile);
 }
 
 function numbered(name) {
