@@ -91,7 +91,7 @@ export function large(b) {
     const c = (at[i - 1] + at[i]) / 2;
     link += `M${c - 3} 22H${c + 3}`;
   }
-  link = link ? `<path d="${link}" stroke-width=".7"/>` : "";
+  link = link ? `<path d="${link}" stroke-width=".7" style="stroke:var(--link, currentColor)"/>` : "";
   const hand = b.fam === "MS" ? '<path d="M-7 19h6v6h-6zM-4 19v6M-7 22h6"/>' : "";
   const coil = b.fam === "CR" ? `<rect x="${w + 4}" y="16" width="10" height="12"/>` : "";
   const extra = b.fam === "CR" ? 18 : 0;

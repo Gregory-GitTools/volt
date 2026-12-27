@@ -1317,3 +1317,59 @@ body.no-side .fold-row {
     max-width: calc(100vw - 8px - var(--fold-w) - 3 * var(--gap) - var(--button));
   }
 }
+
+/* листы схем — как пространство модели AutoCAD: негатив на чёрном, сетка с шагом фаз (основная — через 5), шрифт Simplex 0,7;
+   аппараты — зелёные (слой SYMS), провода — белые, механическая связь — серебристая (LINK) */
+.cad {
+  --wire: #ffffff;
+  --soft: #000000;
+  --text: #ffffff;
+  --muted: #9a9a9a;
+  --line: #3a3a3a;
+  --active: rgba(255, 255, 255, 0.14);
+  --panel-hover: rgba(255, 255, 255, 0.07);
+  --link: #c0c0c0;
+  min-height: 100%;
+  min-width: 100%;
+  width: max-content;
+  box-sizing: border-box;
+  color: var(--text);
+  background-color: #000;
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.13) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.13) 1px, transparent 1px),
+    linear-gradient(to right, rgba(255, 255, 255, 0.055) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.055) 1px, transparent 1px);
+  background-size: calc(var(--g) * 5) calc(var(--g) * 5), calc(var(--g) * 5) calc(var(--g) * 5), var(--g) var(--g), var(--g) var(--g);
+}
+
+.cad,
+.cad .wires text,
+.cad .block .txt,
+.cad .seg > .lab {
+  font-family: Simplex, ISOCPEUR, "Liberation Sans Narrow", "Arial Narrow", sans-serif;
+}
+
+.cad .block .sym {
+  color: #00ff3f;
+}
+
+.cad .block:hover {
+  background: rgba(255, 255, 255, 0.07);
+}
+
+/* подпись аппарата — строки по 4 единицы, сжатие 0,7 к правому краю */
+.cad .block .txt {
+  line-height: 12px;
+  overflow: visible;
+}
+
+.cad .block .txt > div > span {
+  display: inline-block;
+  transform: scaleX(0.7);
+  transform-origin: right;
+}
+
+.cad .seg > .lab {
+  color: #ff00bf;
+}

@@ -161,3 +161,18 @@ export const DEFAULTS = {
 
 export const famName = (code, lang) => FAMILIES[code]?.[lang] || FAMILIES[code]?.ru || code;
 export const attrName = (a, lang) => a[lang] || a.ru;
+
+// виден ли атрибут на схеме: своё решение пользователя — b.vis[key]; иначе по умолчанию — как на нашем чертеже:
+// обозначение, установка и место, описания, производитель и артикул, основной параметр и все выводы
+const SHOWN = ["TAG1", "INST", "LOC", "DESC1", "DESC2", "DESC3", "MFG", "CAT"];
+export function mainRating(b) {
+  const a = b.attrs, has = (k) => a[k] != null && a[k] !== "";
+  if (FAMILIES[b.fam]?.kind === "ctl") return ["UC", "LCOLOR", "CONTACT"].filter(has);
+  const k = ["IR", "IN", "P", "SN", "SEC", "UN"].find(has);
+  if (!k) return [];
+  return k === "IN" && FAMILIES[b.fam]?.chart === "cb" && has("CURVE") ? ["IN", "CURVE"] : [k];
+}
+export function shown(b, key) {
+  if (b.vis && key in b.vis) return !!b.vis[key];
+  return key.startsWith("TERM") || SHOWN.includes(key) || mainRating(b).includes(key);
+}

@@ -3,32 +3,49 @@
 // а расстановка и связи листа хранятся в pr.sheets[вид] и сами не перерисовываются. Что разошлось с калькулятором —
 // аппарат удалён или есть только на листе, связь не та или не проведена — помечается на листе и собирается в список;
 // аппараты калькулятора, которых нет на листе, — в списке «Не нарисованы». Аппарат, поставленный прямо на лист, — block.sheet = вид.
-import { FAMILIES, DEFAULTS, CONTROL, famName } from "../core/families.js";
+import { FAMILIES, DEFAULTS, CONTROL, ATTRS, famName, shown } from "../core/families.js";
+import { cond, condOut, termList, termOf } from "../core/terms.js";
 import * as M from "../core/model.js";
 import { small, large, largeGeom, poles, isWhole, icon, UI } from "../core/symbols.js";
 import { t, getLang } from "../core/i18n.js";
 import * as store from "../core/store.js";
 
-const X0 = 16; // левое поле листа
+// лист — как пространство модели AutoCAD: чёрный фон, сетка с шагом фаз нашего чертежа (5 единиц), шрифт Simplex 0,7
+// и высоты текста оттуда же; все размеры кратны шагу сетки G, провода лежат на её линиях
+const G = 15; // шаг сетки, px = 5 единиц чертежа
+const U = G / 5; // px в единице чертежа
+const X0 = G; // левое поле листа
 // col — ширина столбца; wx — ось первой фазы справа в столбце, подпись — слева от неё; row — ряд аппаратов, head — ряд шин;
 // multi — все фазы, N и PE крупными символами, иначе одна линия; lib — библиотека: силовая или управления
 const KINDS = {
-  line: { col: 150, wx: 104, row: 84, head: 26, multi: false, lib: "power" },
-  principal: { col: 190, wx: 120, row: 116, head: 72, multi: true, lib: "power" },
-  control: { col: 190, wx: 120, row: 116, head: 72, multi: true, lib: "control" },
+  line: { col: 10 * G, wx: 7 * G, row: 6 * G, head: 2 * G, multi: false, lib: "power" },
+  principal: { col: 17 * G, wx: 11 * G, row: 11 * G, head: 7 * G, multi: true, lib: "power" },
+  control: { col: 17 * G, wx: 11 * G, row: 11 * G, head: 7 * G, multi: true, lib: "control" },
 };
-const GAP_H = 20; // пустой ряд
-const SMALL_TOP = 16;
-const BUS_STEP = 11; // шаг линий шины
-const PH_W = BUS_STEP; // шаг вертикальных фаз — такой же
+const GAP_H = 2 * G; // пустой ряд
+const SMALL_TOP = G;
+const BUS_STEP = G; // шаг линий шины
+const PH_W = G; // шаг вертикальных фаз — такой же
 const LK = PH_W / (14 * 1.5); // масштаб крупных символов: шаг их полюсов (14 единиц по 1,5 px) равен шагу фаз
-const FAN = 10; // фазы сходятся к символу целиком (двигатель, нагрузка) и расходятся от него
-const LARGE_TOP = 22; // над символом — место под маркировку выводов
+const FAN = G; // фазы сходятся к символу целиком (двигатель, нагрузка) и расходятся от него
+const LARGE_TOP = 2 * G; // над символом — место под маркировку выводов
 const PERWIRE = ["T0", "CB", "DS"]; // на точке — свой знак на каждом проводе, без линий шины
-// цвета проводников: N — синий, PE — жёлтый, ниже 230 В — красный; расхождение с калькулятором — красный пунктир
-const TONE = { N: "#1e88e5", PE: "#f9a825" };
-const LOW = "#e53935";
-const BAD = "#e53935";
+// цвета — индексы AutoCAD нашего чертежа: провода белые (7), N — синий (0VDC, 5), PE — жёлтый (2), ниже 230 В — красный (24VDC, 1);
+// расхождение с калькулятором — красный пунктир
+const TONE = { N: "#3355ff", PE: "#ffff00" };
+const LOW = "#ff0000";
+const BAD = "#ff0000";
+// текст — высота в единицах чертежа и цвет слоя: выводы TERMS (93), обозначение TAGS (220), описание DESC (63),
+// установка и место LOC (8), прочее MISC (220); у Simplex высота прописной — 0,735 кегля
+const FONT = { TERM: [3, "#52a552"], TAG1: [3.5, "#ff00bf"], DESC: [3, "#91a552"], LOC: [2.5, "#808080"], MISC: [3, "#ff00bf"] };
+const size = (h) => +((h * U) / 0.735).toFixed(2);
+const styleOf = (key) => FONT[key.startsWith("DESC") ? "DESC" : key === "INST" || key === "LOC" ? "LOC" : key in FONT ? key : "MISC"];
+const LINE = 4 * U; // шаг строк подписи — 4 единицы, как в чертеже
+// единицы на схеме — латиницей, как в чертеже
+const UNIT = { "А": "A", "В": "V", "кВт": "kW", "кВА": "kVA", "кА": "kA", "мм²": "mm²", "м": "m" };
+// текст на схеме со сжатием 0,7; rot — повёрнут вдоль вертикального провода
+const svgText = (x, y, s, anchor, rot) =>
+  `<text transform="translate(${x} ${y})${rot ? " rotate(-90)" : ""} scale(.7 1)" text-anchor="${anchor}" style="font-size:${size(FONT.TERM[0])}px;fill:${FONT.TERM[1]}">${esc(s)}</text>`;
 
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const h = (tag, cls, html) => {
@@ -38,45 +55,9 @@ const h = (tag, cls, html) => {
   return e;
 };
 
-// проводники присоединения: полюсы аппарата (4-й — N); у символа целиком — фазы нагрузки, у управления — одна линия
-function cond(b) {
-  if (!isWhole(b.fam)) return poles(b) === 4 ? ["L1", "L2", "L3", "N"] : ["L1", "L2", "L3"].slice(0, poles(b));
-  const k = FAMILIES[b.fam]?.kind;
-  if (b.fam === "PW") return ["L1", "N"];
-  if (k === "ctl" || k === "acc") return ["L1"];
-  return b.attrs.PH === "1" ? ["L1", "N"] : ["L1", "L2", "L3"];
-}
-// проводники на выходе: трансформатор на 250 В и ниже — два провода, правый — N
-// у блока питания — плюс и минус
-const condOut = (b) => (b.fam === "PW" ? ["+", "−"] : b.fam === "XF" && +b.attrs.UN > 0 && +b.attrs.UN <= 250 ? ["L1", "N"] : cond(b));
 // символ-прямоугольник во всю ширину фаз: провода входят в него каждый на своей оси, как в нашем чертеже
 // (нагрузка, ПЧ, блок питания); знаки внутри: ~ вход, ~ или = выход
 const BOX = { LD: [], VF: ["~", "~"], PW: ["~", "="] };
-// маркировка выводов — как на нашем чертеже (ACE TERMnn): силовой полюс 1L1/2T1, полюс N — N/N, вспомогательная цепь 1/2;
-// двигатель U1 V1 W1, трансформатор 1U…/2U…, ПЧ L1…/U V W, лампа X1/X2, реле A1/A2, контакт 13/14 или 11/12.
-// top — выводы входа по фазам, bot — выхода; у источника нет входа, у нагрузки — выхода
-const one = (b) => (b.attrs.PH === "1" ? ["L", "N"] : ["L1", "L2", "L3"]);
-const CONTACT_TERMS = { NO: ["13", "14"], NC: ["11", "12"], CO: ["11", "14"] };
-function terms(b) {
-  if (!isWhole(b.fam)) {
-    const n = poles(b);
-    const pole = (i, k) => (n === 4 && i === 3 ? "N" : n >= 3 ? `${2 * i + k}${k === 1 ? "L" : "T"}${i + 1}` : String(2 * i + k));
-    const at = (k) => cond(b).map((_, i) => pole(i, k));
-    return { top: at(1), bot: at(2) };
-  }
-  const c = CONTACT_TERMS[b.attrs.CONTACT];
-  switch (b.fam) {
-    case "MO": return { top: b.attrs.PH === "1" ? ["U1", "U2"] : ["U1", "V1", "W1"], bot: [] };
-    case "LD": return { top: one(b), bot: [] };
-    case "SRC": case "LINE": return { top: [], bot: one(b) };
-    case "XF": return { top: ["1U", "1V", "1W"], bot: condOut(b).length === 2 ? ["2U", "2N"] : ["2U", "2V", "2W"] };
-    case "VF": return { top: one(b), bot: ["U", "V", "W"] };
-    case "LT": return { top: ["X1"], bot: ["X2"] };
-    case "KA": case "SH": return { top: ["A1"], bot: ["A2"] };
-    case "PW": return { top: ["L", "N"], bot: ["+", "−"] };
-    default: return { top: [c ? c[0] : "1"], bot: [c ? c[1] : "2"] };
-  }
-}
 const tone = (nm, U, base) => TONE[nm] || (U > 0 && U < 230 ? LOW : base);
 // линии шины: L1…Ln, N, PE
 const busLines = (a) => ["L1", "L2", "L3"].slice(0, +a.POL || 3).concat(a.NEUT === "NO" ? [] : ["N"], a.PE === "NO" ? [] : ["PE"]);
@@ -120,6 +101,8 @@ export function createSheet(ctx, el, calcMod, kind) {
   const { col: COL_W, wx: WX, row: ROW_H, head: HEAD_H, multi: MULTI, lib: LIB } = KINDS[kind];
   let rows = [], cols = 0; // ряды листа: { y, h }; столбцов с запасом справа
   let diff = null; // расхождения с калькулятором
+  el.classList.add("cad");
+  el.style.setProperty("--g", G + "px");
 
   const p = () => ctx.p;
   const sheet = () => p().sheets?.[kind];
@@ -167,7 +150,7 @@ export function createSheet(ctx, el, calcMod, kind) {
     for (let r = 0; r < nr; r++) {
       const here = its.filter((it) => it.r === r);
       const hgt = here.some((it) => !it.head && !it.tie) || r === nr - 1 ? ROW_H : here.length ? HEAD_H : GAP_H;
-      rows.push({ y, h: hgt, mid: y + hgt / 2 });
+      rows.push({ y, h: hgt, mid: y + G * Math.floor(hgt / G / 2) }); // середина — на линии сетки
       y += hgt;
     }
     return y;
@@ -206,7 +189,8 @@ export function createSheet(ctx, el, calcMod, kind) {
     if (!L) return def;
     const k = L.indexOf(nm);
     if (k < 0) return null;
-    return rows[it.r].mid + (k - (L.length - 1) / 2) * BUS_STEP;
+    const r = rows[it.r];
+    return r.y + G * Math.max(0, Math.floor((r.h / G - (L.length - 1)) / 2)) + k * BUS_STEP; // линии — на сетке
   }
 
   // ---------- лист ----------
@@ -306,7 +290,7 @@ export function createSheet(ctx, el, calcMod, kind) {
         for (const nm of (MULTI && headLines(b)) || []) {
           const y = lineY(it, b, nm);
           line(`M${colX(it.c) + 40} ${y}H${colX(it.c + spans(it)) - 10}`, b.gone ? BAD : tone(nm, calcMod.results().res[id]?.U, color(id)), b.gone ? 'stroke-dasharray="4 3"' : "");
-          wires.push(`<text x="${colX(it.c) + 20}" y="${y + 3}"${TONE[nm] ? ` style="fill:${TONE[nm]}"` : ""}>${nm}</text>`);
+          wires.push(svgText(colX(it.c) + 20, y + 4, nm, "start"));
         }
         continue;
       }
@@ -362,6 +346,8 @@ export function createSheet(ctx, el, calcMod, kind) {
     });
     grid.insertAdjacentHTML("afterbegin", `<svg class="wires" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${wires.join("")}${[...marks.values()].join("")}</svg>`);
     el.append(h("div", "fold-row"), grid);
+    // сетка всего поля — через оси фаз
+    el.style.backgroundPosition = `${grid.offsetLeft + ((X0 + WX) % G)}px ${grid.offsetTop}px`;
   }
 
   // маркировка выводов: вдоль провода слева от него, снизу вверх, как TERMnn вертикального символа ACE;
@@ -369,42 +355,66 @@ export function createSheet(ctx, el, calcMod, kind) {
   function termLabels(it, b, out) {
     const r = rows[it.r], e = ends(it, b), u = 1.5 * LK; // пикселей в единице крупного символа
     const x0 = colX(it.c) + WX;
-    const T = terms(b), names = cond(b), outs = condOut(b);
-    const text = (x, y, s, anchor, nm) =>
-      out.push(`<text x="${x - 2}" y="${y}" transform="rotate(-90 ${x - 2} ${y})" text-anchor="${anchor}"${TONE[nm] ? ` style="fill:${TONE[nm]}"` : ""}>${esc(s)}</text>`);
-    T.top.forEach((s, i) => text(x0 + i * PH_W, e.top - 2, s, "start", names[i]));
-    T.bot.forEach((s, i) => text(x0 + i * PH_W, e.bot + 2, s, "end", outs[i]));
-    // катушка контактора — A1 над ней, A2 под ней
-    if (b.fam === "CR") {
-      const cx = x0 + (poles(b) * 14 + 9 - 13) * u;
-      const y = (v) => r.y + LARGE_TOP + (v + 4) * u;
-      out.push(`<text x="${cx}" y="${y(16) - 2}" text-anchor="middle">A1</text><text x="${cx}" y="${y(28) + 9}" text-anchor="middle">A2</text>`);
+    // выводы — атрибуты TERMnn, видимые; катушка контактора — A1 над ней, A2 под ней
+    const cx = x0 + (poles(b) * 14 + 9 - 13) * u;
+    const cy = (v) => r.y + LARGE_TOP + (v + 4) * u;
+    for (const tm of termList(b)) {
+      if (!shown(b, tm.key)) continue;
+      const s = termOf(b, tm), x = x0 + tm.i * PH_W - 2;
+      if (tm.side === "top") out.push(svgText(x, e.top - 2, s, "start", true));
+      else if (tm.side === "bot") out.push(svgText(x, e.bot + 2, s, "end", true));
+      else out.push(svgText(cx, tm.i ? cy(28) + 3 * U : cy(16) - 2, s, "middle"));
     }
+  }
+
+  // строки подписи, как у AutoCAD Electrical: установка и место, обозначение, параметры, описания, производитель, артикул,
+  // свои атрибуты — только заполненные и видимые; характеристика автомата — в строке тока
+  function labelLines(b) {
+    const a = b.attrs;
+    const order = ["INST", "LOC", "TAG1", ...ATTRS.filter((x) => x.unit || x.type === "sel").map((x) => x.key), "DESC1", "DESC2", "DESC3", "MFG", "CAT", "CATDESC", "ASSYCODE", ...(p().attrs || []).map((x) => x.key)];
+    const val = (k) => {
+      const d = ATTRS.find((x) => x.key === k);
+      const v = k === "TAG1" ? tagOf(b) : a[k];
+      if (v == null || v === "" || !shown(b, k)) return "";
+      if (d?.say) return t(d.say + v);
+      return d?.unit ? `${v} ${UNIT[d.unit] || d.unit}` : String(v);
+    };
+    const out = [];
+    for (const k of new Set(order)) {
+      if (k === "CURVE" || k === "COLOR") continue;
+      let s = val(k);
+      if (k === "IN" && s && val("CURVE")) s += " " + val("CURVE");
+      else if (k === "IN" && !s && val("CURVE")) s = val("CURVE");
+      if (s) out.push({ key: k, text: s });
+    }
+    return out;
   }
 
   function blockEl(b, on, pick) {
     const d = h("div", "block" + (on ? " on" : "") + (b.gone ? " gone" : ""));
     d.title = famName(b.fam, getLang());
-    const a = b.attrs;
-    const ctl = FAMILIES[b.fam]?.kind === "ctl" && [a.UC ? String(a.UC).replace(" ", " V ") : "", a.LCOLOR ? t("color" + a.LCOLOR).toLowerCase() : "", a.CONTACT || ""].filter(Boolean).join(" ");
-    const rating = ctl ? ctl : a.IR ? `${a.IR} A` : a.IN ? `${a.IN} A${a.CURVE && FAMILIES[b.fam]?.chart === "cb" ? " " + a.CURVE : ""}` : a.P ? `${a.P} kW` : a.SN ? `${a.SN} kVA` : a.SEC ? `${a.SEC} mm²` : a.UN ? `${a.UN} V` : "";
-    const txt = `<div><b>${esc(tagOf(b))}</b></div><div>${esc(rating)}</div><div class="muted">${esc(a.DESC1 || "")}</div>`;
+    const L = labelLines(b);
+    const above = L.filter((l) => l.key === "INST" || l.key === "LOC").length; // строка обозначения — на середине символа
+    const txt = L.map((l) => {
+      const [hh, c] = styleOf(l.key);
+      return `<div style="font-size:${size(hh)}px;color:${c}"><span>${esc(l.text)}</span></div>`;
+    }).join("");
     const color = b.gone ? BAD : calcMod.colorOf(b.id);
     const left = `left:4px;right:${COL_W - WX + 18}px`;
     if (!MULTI) {
-      d.innerHTML = `<div class="sym" style="left:${WX - 14}px;top:${SMALL_TOP - 2}px${color ? ";color:" + color : ""}">${small(b)}</div><div class="txt" style="${left};top:${SMALL_TOP - 4}px">${txt}</div>`;
+      d.innerHTML = `<div class="sym" style="left:${WX - 14}px;top:${SMALL_TOP - 2}px${color ? ";color:" + color : ""}">${small(b)}</div><div class="txt" style="${left};top:${SMALL_TOP + 24 - (above + 0.5) * LINE - 2}px">${txt}</div>`;
       drag(d, b.id, pick);
       return d;
     }
     if (BOX[b.fam]) {
       const bx = boxOf(b);
-      d.innerHTML = `<div class="sym" style="left:${WX + bx.x - 2}px;top:${bx.y - 2}px;width:${bx.w}px;height:${bx.h}px${color ? ";color:" + color : ""}">${boxSym(b)}</div><div class="txt" style="${left};top:${LARGE_TOP + 18}px">${txt}</div>`;
+      d.innerHTML = `<div class="sym" style="left:${WX + bx.x - 2}px;top:${bx.y - 2}px;width:${bx.w}px;height:${bx.h}px${color ? ";color:" + color : ""}">${boxSym(b)}</div><div class="txt" style="${left};top:${bx.y + bx.h / 2 - (above + 0.5) * LINE - 2}px">${txt}</div>`;
       drag(d, b.id, pick);
       return d;
     }
     const gm = largeGeom(b);
     const off = isWhole(b.fam) ? ((cond(b).length - 1) * PH_W) / 2 : 0; // символ целиком — посередине фаз
-    d.innerHTML = `<div class="sym" style="left:${WX + off - gm.ax * LK - 2}px;top:${LARGE_TOP - 2}px;width:${gm.w * LK}px;height:${gm.h * LK}px${color ? ";color:" + color : ""}">${large(b).replace(/width="[\d.]+" height="[\d.]+"/, 'width="100%" height="100%"')}</div><div class="txt" style="${left};top:${LARGE_TOP + 18}px">${txt}</div>`;
+    d.innerHTML = `<div class="sym" style="left:${WX + off - gm.ax * LK - 2}px;top:${LARGE_TOP - 2}px;width:${gm.w * LK}px;height:${gm.h * LK}px${color ? ";color:" + color : ""}">${large(b).replace(/width="[\d.]+" height="[\d.]+"/, 'width="100%" height="100%"')}</div><div class="txt" style="${left};top:${LARGE_TOP + ((gm.top + gm.bot) / 2) * LK - (above + 0.5) * LINE - 2}px">${txt}</div>`;
     drag(d, b.id, pick);
     return d;
   }

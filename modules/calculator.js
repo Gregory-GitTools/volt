@@ -1,7 +1,8 @@
 // Калькулятор: поле со слоями и ветками, перетаскивание блоков, карточки левой панели, перечень аппаратуры.
 // Провода не трассируются: каждый блок соединяется вертикальной линией с тем, что его питает (core/calc.js).
 // Калькулятор всегда в линейном виде: одна линия на присоединение; все фазы — на своих листах (modules/control.js).
-import { FAMILIES, PALETTE, ACCESSORIES, HEADER_FAMILIES, TIE_FAMILIES, ATTRS, famName, attrName } from "../core/families.js";
+import { FAMILIES, PALETTE, ACCESSORIES, HEADER_FAMILIES, TIE_FAMILIES, ATTRS, famName, attrName, shown } from "../core/families.js";
+import { termList, termOf } from "../core/terms.js";
 import * as M from "../core/model.js";
 import { loads, above } from "../core/calc.js";
 import { small, icon, UI } from "../core/symbols.js";
@@ -732,21 +733,37 @@ export function createCalculator(ctx, el) {
       ctx.change(false);
     }, !fam(b).chart));
 
-    // атрибуты: включённые — на своих местах; остальные — в выпадающем списке, выбрать — включить
+    // атрибуты: в списке — добавленные и все заполненные, даже невидимые; галочка — виден ли на схеме;
+    // снять галочку у пустого — убрать его из списка. Выводы TERMnn — тоже атрибуты: всегда заполнены (по умолчанию —
+    // маркировка нашего чертежа), своё значение можно вписать, пустое — снова по умолчанию
     const custom = (pr.attrs || []).map((a) => ({ key: a.key, ru: a.name, en: a.name, type: "text" }));
     const all = [...ATTRS, ...custom];
-    const ab = part(body, "active");
-    for (const a of all) {
-      if (!b.on.includes(a.key)) continue;
-      const r = h("div", "field-row");
+    const filled = (k) => b.attrs[k] != null && b.attrs[k] !== "";
+    const listed = (a) => b.on.includes(a.key) || filled(a.key);
+    const setVis = (k, v) => {
+      b.vis = { ...b.vis, [k]: v };
+      ctx.change();
+    };
+    const visBox = (k, onOff) => {
       const c = h("input");
       c.type = "checkbox";
-      c.checked = true;
-      c.title = t("off");
-      c.onchange = () => {
-        b.on = b.on.filter((k) => k !== a.key);
-        ctx.change();
-      };
+      c.checked = shown(b, k);
+      c.title = t("shown");
+      c.onchange = () => (onOff ? onOff(c.checked) : setVis(k, c.checked));
+      return c;
+    };
+    const ab = part(body, "active");
+    for (const a of all) {
+      if (!listed(a)) continue;
+      const r = h("div", "field-row");
+      const c = visBox(a.key, (v) => {
+        if (!v && !filled(a.key)) {
+          b.on = b.on.filter((k) => k !== a.key);
+          if (b.vis) delete b.vis[a.key];
+          return ctx.change();
+        }
+        setVis(a.key, v);
+      });
       const lab = h("label", null, esc(attrName(a, lang)) + (a.unit ? ` <span class="unit">${a.unit}</span>` : ""));
       lab.title = a.ace ? `${attrName(a, lang)} — ${a.ace}` : attrName(a, lang);
       let inp;
@@ -764,7 +781,21 @@ export function createCalculator(ctx, el) {
       r.append(c, lab, inp);
       ab.append(r);
     }
-    const off = all.filter((a) => !b.on.includes(a.key));
+    for (const tm of termList(b)) {
+      const r = h("div", "field-row");
+      const lab = h("label", null, `${esc(t("terminal"))} ${+tm.key.slice(4)}`);
+      lab.title = `${t("terminal")} — ${tm.key}`;
+      const inp = input(termOf(b, tm), (v) => {
+        v = v.trim();
+        if (!v || v === tm.def) delete b.attrs[tm.key];
+        else b.attrs[tm.key] = v;
+        ctx.change();
+      });
+      inp.placeholder = tm.def;
+      r.append(visBox(tm.key), lab, inp);
+      ab.append(r);
+    }
+    const off = all.filter((a) => !listed(a));
     const more = select([["", `${t("inactive")} (${off.length})`], ...off.map((a) => [a.key, attrName(a, lang) + (a.ace && a.ace !== a.key ? ` · ${a.ace}` : "")])], "", (v) => {
       if (!v) return;
       b.on = [...b.on, v];
