@@ -155,4 +155,7 @@ export const UI = {
   install: I('<path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v3h16v-3"/>'),
   file: I('<path d="M6 2h8l5 5v15H6z"/><path d="M14 2v5h5"/>'),
   open: I('<path d="M3 6h7l2 2h9v12H3z"/>'),
+  save: I('<path d="M4 4h13l3 3v13H4z"/><path d="M8 4v5h8V4M7 20v-6h10v6"/>'),
+  merge: I('<path d="M6 2h8l5 5v15H6z"/><path d="M14 2v5h5M12.5 11v7M9 14.5h7"/>'),
+  catalog: I('<ellipse cx="12" cy="5.5" rx="7.5" ry="3"/><path d="M4.5 5.5v13c0 1.7 3.4 3 7.5 3s7.5-1.3 7.5-3v-13M4.5 12c0 1.7 3.4 3 7.5 3s7.5-1.3 7.5-3"/>'),
 };

@@ -42,7 +42,14 @@ export async function exportFile(p) {
   URL.revokeObjectURL(a.href);
 }
 
-export function importFile() {
+// открыть из файла — проект сохраняется на устройстве; readFile — только прочитать (для «Добавить (совместить)»)
+export async function importFile() {
+  const p = await readFile();
+  if (p) save(p);
+  return p;
+}
+
+export function readFile() {
   return new Promise((resolve) => {
     const inp = Object.assign(document.createElement("input"), { type: "file", accept: ".volt,application/json" });
     inp.onchange = async () => {
@@ -51,7 +58,6 @@ export function importFile() {
       try {
         const p = upgrade(JSON.parse(await f.text()));
         if (!p.layers || !p.blocks) throw new Error("not a Volt project");
-        save(p);
         resolve(p);
       } catch {
         resolve(null);

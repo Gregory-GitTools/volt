@@ -742,6 +742,17 @@ export function createCalculator(ctx, el) {
       b.vis = { ...b.vis, [k]: v };
       ctx.change();
     };
+    // английское имя атрибута — своим столбцом, описание его не закрывает
+    const aceCell = (s) => h("span", "ace", esc(s));
+    // производитель и артикул — с кнопкой базы аппаратов
+    const withBase = (inp) => {
+      const w = h("div", "with-base");
+      const k = h("button", "base-btn", UI.catalog);
+      k.title = t("catalog");
+      k.onclick = () => ctx.catalog();
+      w.append(inp, k);
+      return w;
+    };
     const visBox = (k, onOff) => {
       const c = h("input");
       c.type = "checkbox";
@@ -761,8 +772,7 @@ export function createCalculator(ctx, el) {
         }
         setVis(a.key, v);
       });
-      // подпись в две строки: сверху описание, ниже имя атрибута AutoCAD
-      const lab = h("label", null, `<span>${esc(attrName(a, lang))}${a.unit ? ` <span class="unit">${a.unit}</span>` : ""}</span><small>${esc(a.ace || a.key)}</small>`);
+      const lab = h("label", null, esc(attrName(a, lang)) + (a.unit ? ` <span class="unit">${a.unit}</span>` : ""));
       let inp;
       const set = (v) => {
         b.attrs[a.key] = a.type === "num" && v !== "" && !isNaN(+v.replace(",", ".")) ? +v.replace(",", ".") : v;
@@ -775,12 +785,12 @@ export function createCalculator(ctx, el) {
         inp.value = b.attrs[a.key] || "#ffffff";
         inp.onchange = () => set(inp.value);
       } else inp = input(b.attrs[a.key], set, a.type);
-      r.append(c, lab, inp);
+      r.append(c, lab, aceCell(a.ace || a.key), a.key === "MFG" || a.key === "CAT" ? withBase(inp) : inp);
       ab.append(r);
     }
     for (const tm of termList(b)) {
       const r = h("div", "field-row");
-      const lab = h("label", null, `<span>${esc(t("terminal"))} ${+tm.key.slice(4)}</span><small>${tm.key}</small>`);
+      const lab = h("label", null, `${esc(t("terminal"))} ${+tm.key.slice(4)}`);
       const inp = input(termOf(b, tm), (v) => {
         v = v.trim();
         if (!v || v === tm.def) delete b.attrs[tm.key];
@@ -788,11 +798,11 @@ export function createCalculator(ctx, el) {
         ctx.change();
       });
       inp.placeholder = tm.def;
-      r.append(visBox(tm.key), lab, inp);
+      r.append(visBox(tm.key), lab, aceCell(tm.key), inp);
       ab.append(r);
     }
     const off = all.filter((a) => !listed(a));
-    const more = select([["", `${t("inactive")} (${off.length})`], ...off.map((a) => [a.key, attrName(a, lang) + (a.ace && a.ace !== a.key ? ` · ${a.ace}` : "")])], "", (v) => {
+    const more = select([["", t("inactive")], ...off.map((a) => [a.key, attrName(a, lang) + (a.ace && a.ace !== a.key ? ` · ${a.ace}` : "")])], "", (v) => {
       if (!v) return;
       b.on = [...b.on, v];
       ctx.change();
@@ -960,7 +970,6 @@ export function createCalculator(ctx, el) {
     }
     tb.append(tbody);
     ld.append(tb);
-    row(body, tbtn("install", t("export"), () => store.exportFile(pr)));
   }
 
   function deleteProject() {

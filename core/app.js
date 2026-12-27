@@ -2,10 +2,11 @@
 // окно справа (настройки), левая панель, рабочее поле со схемой и графиком.
 import { t, getLang, setLang, LANGS, READY } from "./i18n.js";
 import { UI, icon } from "./symbols.js";
-import { PALETTE, ACCESSORIES, CONTROL, GROUPS, VARIANTS, famName } from "./families.js";
+import { PALETTE, ACCESSORIES, CONTROL, GROUPS, VARIANTS, ATTRS, famName } from "./families.js";
 import { createDrum, LABELS_MS } from "./drum.js";
 import * as store from "./store.js";
-import { newProject } from "./model.js";
+import { newProject, mergeProject } from "./model.js";
+import * as catalog from "./catalog.js";
 import { createCalculator } from "../modules/calculator.js";
 import { createSheet } from "../modules/sheet.js";
 import { createChart } from "../modules/chart.js";
@@ -29,7 +30,7 @@ let searchOpen = false; // лупа: строка поиска
 let modesOpen = false; // барабан режимов
 let partsOpen = false; // барабан аппаратуры
 let mode = "calc"; // последний выбранный режим — значок его кнопки
-let panel = null; // "settings"
+let panel = null; // "settings" или "catalog"
 let saveTimer = 0;
 
 const ctx = {
@@ -44,6 +45,12 @@ const ctx = {
     const p = ctx.p;
     saveTimer = setTimeout(() => p && store.save(p), 300);
     renderAll(side);
+  },
+  // база аппаратов для выбранного блока — в окне справа
+  catalog() {
+    panel = "catalog";
+    renderRail();
+    renderPanel();
   },
   select(sel) {
     ctx.sel = sel;
@@ -641,17 +648,54 @@ function projectList(list, query = "") {
     item("file", `${x.number} ${x.name}`, new Date(x.updated).toLocaleDateString(getLang()), ctx.p?.id === x.id, () => open(store.load(x.id)));
   }
   item("plus", t("newProject"), "", false, () => {
-    const nums = store.list().map((x) => parseInt(x.number, 10)).filter((n) => !isNaN(n));
-    const p = newProject(String((nums.length ? Math.max(...nums) : 0) + 1).padStart(3, "0"), query.trim() || t("newProject"));
-    store.save(p);
     $("search-input").value = "";
-    open(p);
+    create(query.trim());
   });
-  item("open", t("import"), "", false, async () => {
-    const p = await store.importFile();
-    if (p) open(p);
-    else toast(t("importFail"));
+  item("open", t("import"), "", false, openFile);
+}
+
+function create(name) {
+  const nums = store.list().map((x) => parseInt(x.number, 10)).filter((n) => !isNaN(n));
+  const p = newProject(String((nums.length ? Math.max(...nums) : 0) + 1).padStart(3, "0"), name || t("newProject"));
+  store.save(p);
+  open(p);
+}
+async function openFile() {
+  const p = await store.importFile();
+  if (p) open(p);
+  else toast(t("importFail"));
+}
+
+// ---------- диспетчер проектов: открыть файл, создать, сохранить в файл, добавить (совместить) файл справа; проекты устройства ----------
+function renderPM() {
+  const pm = $("pm");
+  pm.innerHTML = "";
+  const bar = document.createElement("div");
+  bar.className = "pm-bar";
+  const b = (ic, k, on, fn) => {
+    const x = document.createElement("button");
+    x.className = "ibtn" + (on ? "" : " pale");
+    x.innerHTML = UI[ic];
+    x.title = t(k);
+    x.onclick = () => on && fn();
+    bar.append(x);
+  };
+  b("open", "pmOpen", true, openFile);
+  b("plus", "pmNew", true, () => create());
+  b("save", "pmSave", !!ctx.p, () => store.exportFile(ctx.p));
+  b("merge", "pmMerge", !!ctx.p, async () => {
+    const o = await store.readFile();
+    if (!o) return toast(t("importFail"));
+    mergeProject(ctx.p, o);
+    ctx.change();
+    toast(t("merged"));
   });
+  const sel = document.createElement("select");
+  sel.className = "inp";
+  if (!ctx.p) sel.append(new Option(t("nothing"), ""));
+  for (const x of store.list()) sel.append(new Option(`${x.number} ${x.name}`, x.id, false, x.id === ctx.p?.id));
+  sel.onchange = () => sel.value && open(store.load(sel.value));
+  pm.append(bar, sel);
 }
 
 // ---------- окно справа ----------
@@ -664,6 +708,50 @@ function renderPanel() {
   const body = $("panel-body");
   body.innerHTML = "";
   if (panel === "settings") settings(body);
+  if (panel === "catalog") catalogPanel(body);
+}
+
+// база аппаратов: записи семейства выбранного блока; нажать — вписать производителя, артикул и номиналы
+function catalogPanel(body) {
+  const b = ctx.sel.type === "block" && ctx.p?.blocks[ctx.sel.id];
+  if (!b) return body.insertAdjacentHTML("beforeend", `<div class="muted">${t("nothing")}</div>`);
+  const head = document.createElement("div");
+  head.className = "acc-item";
+  head.innerHTML = `${icon(b.fam)}<span></span>`;
+  head.lastChild.textContent = `${b.attrs.TAG1 || ""} · ${famName(b.fam, getLang())}`;
+  const find = document.createElement("input");
+  find.className = "inp";
+  find.placeholder = t("catalogFind");
+  const list = document.createElement("div");
+  list.className = "cat-list";
+  const all = catalog.entries(b.fam, ctx.p);
+  const fill = () => {
+    const q = find.value.trim().toLowerCase();
+    list.innerHTML = "";
+    const rows = all.filter((e) => !q || Object.values(e.attrs).join(" ").toLowerCase().includes(q));
+    if (!rows.length) list.innerHTML = `<div class="muted">${t("catalogEmpty")}</div>`;
+    for (const e of rows) {
+      const it = document.createElement("button");
+      it.className = "cat-row" + (e.attrs.MFG === b.attrs.MFG && e.attrs.CAT === b.attrs.CAT ? " on" : "");
+      const rest = Object.entries(e.attrs).filter(([k]) => k !== "MFG" && k !== "CAT").map(([k, v]) => {
+        const a = ATTRS.find((x) => x.key === k);
+        return `${a?.ace || k} ${v}${a?.unit || ""}`;
+      }).join(" · ");
+      it.innerHTML = "<b></b><span></span><small></small>";
+      it.children[0].textContent = e.attrs.CAT || "—";
+      it.children[1].textContent = e.attrs.MFG || "";
+      it.children[2].textContent = rest;
+      it.onclick = () => {
+        Object.assign(b.attrs, e.attrs);
+        ctx.change();
+        togglePanel("catalog");
+      };
+      list.append(it);
+    }
+  };
+  find.oninput = fill;
+  fill();
+  body.append(head, find, list);
 }
 
 let installPrompt = null;
@@ -760,6 +848,10 @@ $("side-grip").onpointerdown = (e) => {
 
 function renderSide() {
   applySide();
+  $("pm-title").textContent = t("pm");
+  $("props-title").textContent = t("props");
+  renderPM();
+  if (panel === "catalog") renderPanel();
   if (ctx.p) return sheet().side($("side-title"), $("side-body"), $("side-tools"));
   $("side-title").innerHTML = `${UI.file}<span>${t("projects")}</span>`;
   $("side-tools").innerHTML = "";

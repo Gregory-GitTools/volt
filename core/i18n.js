@@ -10,7 +10,7 @@ const DICT = {
     addAbove: "Добавить точку выше", addBelow: "Добавить точку ниже", removeLayer: "Удалить точку", connections: "Подключений",
     header: "Заголовок точки", conn: "Соединение", bus: "Общее (шина)", direct: "Отдельное", split: "Разделить у столбца",
     withTie: "через аппарат", merge: "Объединить с соседним", family: "Семейство", master: "Мастер", masterOf: "Подчинён",
-    none: "—", onChart: "На графике", active: "Свойства", inactive: "Атрибуты", custom: "Свой атрибут", accessories: "Аксессуары",
+    none: "—", onChart: "На графике", active: "Атрибуты", inactive: "Добавить атрибут", custom: "Свой атрибут", accessories: "Аксессуары",
     add: "Добавить", load: "Нагрузка", loadTable: "Нагрузки точки", tag: "Обозн.", nothing: "Ничего не выбрано",
     current: "Ток", calcCurrent: "Iрасч", rated: "Iном", over: "Перегрузка", notConnected: "Не подключён",
     noCurves: "Отметьте «На графике» у аппаратов с характеристикой", instant: "мгновенно", noTrip: "не срабатывает",
@@ -24,6 +24,8 @@ const DICT = {
     redrawSheet: "Перерисовать из калькулятора", confirmRedraw: "Расставить схему заново по калькулятору? Своя расстановка и связи пропадут.",
     controlOnly: "На схему управления ставятся аппараты управления", powerOnly: "Аппараты управления — на схеме управления",
     notInCalc: "нет в калькуляторе",
+    pm: "Диспетчер проектов", props: "Свойства", pmOpen: "Открыть", pmNew: "Создать", pmSave: "Сохранить", pmMerge: "Добавить (совместить)",
+    catalog: "База аппаратов", catalogEmpty: "Нет записей", catalogFind: "Поиск в базе", merged: "Проект добавлен справа",
   },
   en: {
     search: "Search project", parts: "Equipment", point: "Point", sources: "Source", switches: "Switch", fusesXf: "Fuse and transformer", motorCtl: "Motor control", ctlDev: "Control and signalling", colorWHITE: "White", colorRED: "Red", colorGREEN: "Green", colorYELLOW: "Yellow", colorBLUE: "Blue", colorORANGE: "Orange", socketINT: "Integrated", socketBA9S: "BA9s", ynYES: "Yes", ynNO: "No", pbStart: "Start", pbStop: "Stop", pbLit: "Illuminated", pos2: "2 positions", pos3: "3 positions", poles1: "1-pole", poles2: "2-pole", poles3: "3-pole", poles4: "4-pole", contactNO: "Normally open", contactNC: "Normally closed", contactCO: "Changeover", ph3: "Three-phase", ph1: "Single-phase", terminals: "Terminal and connector", accGroup: "Accessory", ptT0: "Terminal", ptBB: "Busbar", ptATS: "ATS", ptCB: "Breaker", ptDS: "Disconnector", pol1: "1 phase", pol2: "2 phases", pol3: "3 phases", pointOnly: "Select a point line or a gap between sections", tieOnly: "A point gap takes a busbar, wire, ATS, disconnector or breaker", calc: "Calculator", line: "Single-line diagram", principal: "Schematic", viewLine: "Single-line", viewPrincipal: "Schematic", wire: "Wire", shown: "Visible on the drawing", terminal: "Terminal",
@@ -35,7 +37,7 @@ const DICT = {
     addAbove: "Add point above", addBelow: "Add point below", removeLayer: "Delete point", connections: "Connections",
     header: "Point header", conn: "Connection", bus: "Common (busbar)", direct: "Separate", split: "Split at column",
     withTie: "via device", merge: "Merge with next", family: "Family", master: "Master", masterOf: "Child of",
-    none: "—", onChart: "On chart", active: "Properties", inactive: "Attributes", custom: "Custom attribute", accessories: "Accessories",
+    none: "—", onChart: "On chart", active: "Attributes", inactive: "Add attribute", custom: "Custom attribute", accessories: "Accessories",
     add: "Add", load: "Load", loadTable: "Point loads", tag: "Tag", nothing: "Nothing selected",
     current: "Current", calcCurrent: "Icalc", rated: "In", over: "Overload", notConnected: "Not connected",
     noCurves: "Tick “On chart” on devices with a characteristic", instant: "instant", noTrip: "no trip",
@@ -49,6 +51,8 @@ const DICT = {
     redrawSheet: "Redraw from calculator", confirmRedraw: "Lay out the diagram again from the calculator? Your layout and links will be lost.",
     controlOnly: "The control circuit takes control devices", powerOnly: "Control devices go to the control circuit",
     notInCalc: "not in calculator",
+    pm: "Project manager", props: "Properties", pmOpen: "Open", pmNew: "New", pmSave: "Save", pmMerge: "Add (merge)",
+    catalog: "Device database", catalogEmpty: "No entries", catalogFind: "Search the database", merged: "Project added on the right",
   },
 };
 

@@ -163,6 +163,43 @@ export function changeFamily(p, id, fam) {
   b.chart = !!f.chart && b.chart !== false;
 }
 
+// добавить (совместить) другой проект справа: его столбцы — после наших, точки — по порядку, листы — со сдвигом;
+// у всего новые id, совпавшие обозначения — следующие свободные
+export function mergeProject(p, o) {
+  const ids = {};
+  for (const id of [...Object.keys(o.blocks), ...o.layers.map((l) => l.id)]) ids[id] = uid();
+  o = JSON.parse(JSON.stringify(o).replace(/[a-z0-9]+/g, (m) => ids[m] || m));
+  const off = p.cols, lmap = {};
+  setCols(p, off + o.cols);
+  while (p.layers.length < o.layers.length) addLayer(p, p.layers.length);
+  p.layers.forEach((l, i) => {
+    l.segs[l.segs.length - 1].to = off - 1;
+    const ol = o.layers[i];
+    if (!ol) {
+      const hb = makeBlock(p, "BUS", { conn: "direct", head: true, layer: l.id });
+      l.segs.push({ id: hb.id, from: off, to: p.cols - 1 });
+      return;
+    }
+    lmap[ol.id] = l.id;
+    l.segs.push(...ol.segs.map((s) => ({ ...s, from: s.from + off, to: s.to + off })));
+    l.ties.push(...ol.ties.map((x) => ({ ...x, at: x.at + off })));
+  });
+  for (const b of Object.values(o.blocks)) {
+    if (b.layer) b.layer = lmap[b.layer];
+    if (b.col != null) b.col += off;
+    const tag = b.attrs.TAG1;
+    if (tag && Object.values(p.blocks).some((x) => x.attrs.TAG1 === tag)) b.attrs.TAG1 = nextTag(p, FAMILIES[b.fam]?.letter || "X");
+    p.blocks[b.id] = b;
+  }
+  for (const [k, s] of Object.entries(o.sheets || {})) {
+    const to = p.sheets?.[k];
+    if (!to) continue; // листа ещё нет — соберётся из калькулятора целиком
+    for (const [id, it] of Object.entries(s.items)) to.items[id] = { ...it, c: it.c + off };
+    to.links.push(...s.links);
+  }
+  for (const a of o.attrs || []) if (!(p.attrs ||= []).some((x) => x.key === a.key)) p.attrs.push(a);
+}
+
 // разделить участок заголовка по столбцу at; новый участок ничего не наследует, кроме общего соединения —
 // у шины, АВР и прочих участков-шин правая часть становится шиной с теми же фазами;
 // withTie — поставить между участками секционный аппарат
