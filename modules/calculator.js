@@ -323,7 +323,7 @@ export function createCalculator(ctx, el) {
       removeEventListener("pointercancel", up);
       ghost.remove();
       target?.classList.remove("drop");
-      if (target) drop(target, payload);
+      if (target) withPreset(payload.fam, payload.attrs, () => drop(target, payload));
     };
     move(e);
     addEventListener("pointermove", move);
@@ -418,8 +418,20 @@ export function createCalculator(ctx, el) {
     ctx.change();
   }
 
+  // исполнение из барабана (attrs) — дописать в аппарат, который поставили или заменили
+  function withPreset(f, attrs, run) {
+    const pr = p();
+    if (!attrs || !pr) return run();
+    const before = new Set(Object.keys(pr.blocks));
+    run();
+    const hit = Object.values(pr.blocks).filter((b) => b.fam === f && (!before.has(b.id) || (ctx.sel.type === "block" && ctx.sel.id === b.id)));
+    hit.forEach((b) => Object.assign(b.attrs, attrs));
+    if (hit.length) ctx.change();
+  }
+
   // нажатие по аппарату — поставить туда, что выбрано
-  function place(f) {
+  function place(f, attrs) {
+    if (attrs) return withPreset(f, attrs, () => place(f));
     const pr = p();
     if (!pr) return;
     const sel = ctx.sel;

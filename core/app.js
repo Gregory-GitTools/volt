@@ -2,7 +2,7 @@
 // окно справа (настройки), левая панель, рабочее поле со схемой и графиком.
 import { t, getLang, setLang, LANGS, READY } from "./i18n.js";
 import { UI, icon } from "./symbols.js";
-import { PALETTE, ACCESSORIES, GROUPS, famName } from "./families.js";
+import { PALETTE, ACCESSORIES, GROUPS, VARIANTS, famName } from "./families.js";
 import { createDrum, LABELS_MS } from "./drum.js";
 import * as store from "./store.js";
 import { newProject } from "./model.js";
@@ -139,16 +139,39 @@ const partsDrum = createDrum({ onLayout: () => drawThreads(), onDragOut: (i, e) 
 const PARTS = [...GROUPS, ...[...PALETTE, ...ACCESSORIES].filter((f) => !GROUPS.some((g) => g.items.includes(f)))];
 partsDrum.el.addEventListener("wheel", () => closeSub());
 
-// ---------- барабан группы: левее на шаг значка, нити — от кнопки группы ----------
+// ---------- барабаны групп и исполнений: каждый следующий левее на шаг значка, нити — от нажатой кнопки ----------
 const SUB_STEP = 50;
-const subDrum = createDrum({ onLayout: () => drawThreads(), onDragOut: (i, e) => {
-  dragOut();
-  calc.startDrag({ kind: "new", fam: subItems[i] }, e);
-} });
-subDrum.el.classList.add("sub");
-subDrum.el.hidden = true;
-document.body.append(subDrum.el);
-let subItems = [], subOwner = null;
+const levels = []; // { drum, owner, items } — 0: группа, 1: аппарат группы, 2…: глубже
+function level(i) {
+  if (levels[i]) return levels[i];
+  const L = { owner: null, items: [] };
+  L.drum = createDrum({ onLayout: () => drawThreads(), onDragOut: (k, e) => {
+    const it = L.items[k];
+    if (it.key && !it.attrs) return; // группу не вытянуть
+    dragOut();
+    calc.startDrag({ kind: "new", fam: it.fam ?? it, attrs: it.attrs }, e);
+  } });
+  L.drum.el.classList.add("sub");
+  L.drum.el.hidden = true;
+  L.drum.el.addEventListener("wheel", () => closeSub(i + 1));
+  document.body.append(L.drum.el);
+  watch(L.drum.el);
+  return (levels[i] = L);
+}
+// кнопка перечня: группа или аппарат с исполнениями раскрывает барабан уровня next, остальное — ставит аппарат
+function partBtn(it, next) {
+  if (typeof it === "string" && VARIANTS[it]) it = { fam: it, items: VARIANTS[it].map((v) => ({ ...v, fam: it })) };
+  const f = typeof it === "string" ? it : it.icon || it.fam;
+  const label = typeof it === "string" ? famName(it, getLang()) : it.fam && !it.attrs ? famName(it.fam, getLang()) : t(it.key);
+  if (it.items) {
+    const b = btn(icon(f), label, false, () => openSub(it, b, next), { tone: famTone(f), label: true, cls: "fam group" });
+    return b;
+  }
+  return btn(icon(f), label, false, () => {
+    calc.place(f, it.attrs);
+    pick();
+  }, { tone: famTone(f), label: true, cls: "fam" });
+}
 
 // ---------- движение: с оттяжкой и инерцией, появление и угасание нелинейные ----------
 const EASE_OUT = "cubic-bezier(.16, 1, .3, 1)"; // быстро трогается, плавно замедляется к остановке
@@ -206,7 +229,7 @@ function foldAll(gap = CATCH_MS) {
   stopFold();
   picking = false;
   const queue = [];
-  if (subOwner) queue.push(() => hideDrum(subDrum.el, closeSub));
+  for (let k = levels.length - 1; k >= 0; k--) if (levels[k].owner) queue.push(() => hideDrum(levels[k].drum.el, () => closeSub(k)));
   if (partsOpen) queue.push(() => {
     partsOpen = false;
     renderRail();
@@ -217,7 +240,8 @@ function foldAll(gap = CATCH_MS) {
   });
   steps = queue.map((fold, i) => setTimeout(fold, i * gap));
 }
-for (const el of [$("rail"), subDrum.el]) {
+watch($("rail"));
+function watch(el) {
   el.addEventListener("pointermove", (e) => {
     if (e.pointerType !== "mouse") return;
     if (steps.length) return idle(); // подхватили материнский барабан
@@ -239,35 +263,38 @@ veil.className = "veil";
 document.body.append(veil);
 veil.addEventListener("pointerdown", () => foldAll(CANCEL_STEP));
 
-function openSub(g, owner) {
-  if (subOwner === owner) return closeSub();
-  closeSub();
-  subItems = g.items;
-  subOwner = owner;
+const parentOf = (i) => (i ? levels[i - 1].drum : partsDrum);
+function openSub(g, owner, i) {
+  if (levels[i]?.owner === owner) return closeSub(i);
+  closeSub(i);
+  const L = level(i), parent = parentOf(i);
+  L.items = g.items;
+  L.owner = owner;
   owner.classList.add("on");
-  subDrum.set(subItems.map((f) => btn(icon(f), famName(f, getLang()), false, () => {
-    calc.place(f);
-    pick();
-  }, { tone: famTone(f), label: true, cls: "fam" })));
-  subDrum.el.hidden = false;
-  partsDrum.el.classList.add("dim");
-  // по центру барабана: нажатая кнопка группы докручивается туда
-  const r = partsDrum.el.getBoundingClientRect();
-  const h = Math.min(subDrum.need(), innerHeight - 20);
-  subDrum.el.style.height = h + "px";
-  subDrum.el.style.left = r.left - SUB_STEP + "px";
-  subDrum.el.style.top = Math.max(10, Math.min(innerHeight - h - 10, r.top + r.height / 2 - h / 2)) + "px";
-  subDrum.layout();
-  subDrum.intro();
-  showDrum(subDrum.el);
+  L.drum.set(g.items.map((it) => partBtn(it, i + 1)));
+  L.drum.el.hidden = false;
+  parent.el.classList.add("dim");
+  // по центру барабана: нажатая кнопка докручивается туда
+  const r = parent.el.getBoundingClientRect();
+  const h = Math.min(L.drum.need(), innerHeight - 20);
+  L.drum.el.style.height = h + "px";
+  L.drum.el.style.left = r.left - SUB_STEP + "px";
+  L.drum.el.style.top = Math.max(10, Math.min(innerHeight - h - 10, r.top + r.height / 2 - h / 2)) + "px";
+  L.drum.layout();
+  L.drum.intro();
+  showDrum(L.drum.el);
   idle();
 }
-function closeSub() {
-  if (!subOwner) return;
-  subOwner.classList.remove("on");
-  subOwner = null;
-  subDrum.el.hidden = true;
-  partsDrum.el.classList.remove("dim");
+// закрыть барабаны с уровня i и глубже
+function closeSub(i = 0) {
+  for (let k = levels.length - 1; k >= i; k--) {
+    const L = levels[k];
+    if (!L.owner) continue;
+    L.owner.classList.remove("on");
+    L.owner = null;
+    L.drum.el.hidden = true;
+    parentOf(k).el.classList.remove("dim");
+  }
   drawThreads();
 }
 
@@ -290,7 +317,7 @@ function drawThreads() {
   };
   if (!modesDrum.el.hidden) branch(modesDrum, modeBtn);
   if (!partsDrum.el.hidden) branch(partsDrum, partsBtn);
-  if (subOwner && !subDrum.el.hidden) branch(subDrum, subOwner);
+  for (const L of levels) if (L.owner && !L.drum.el.hidden) branch(L.drum, L.owner);
   threads.innerHTML = out;
 }
 modesDrum.el.hidden = partsDrum.el.hidden = true; // первый показ — с подписями
@@ -390,14 +417,7 @@ function fillRail(intro) {
     renderRail(true);
   }, { pale: !ctx.p, tone: "#26a69a", label: true }));
   saveSession();
-  partsDrum.set(PARTS.map((f) => {
-    if (typeof f === "string") return btn(icon(f), famName(f, getLang()), false, () => {
-      calc.place(f);
-      pick();
-    }, { tone: famTone(f), label: true, cls: "fam" });
-    const b = btn(icon(f.icon), t(f.key), false, () => openSub(f, b), { tone: famTone(f.icon), label: true, cls: "fam group" });
-    return b;
-  }), wasParts);
+  partsDrum.set(PARTS.map((f) => partBtn(f, 0)), wasParts);
   showOrFold(modesDrum, modesOpen, wasModes);
   showOrFold(partsDrum, partsOpen, wasParts);
   sizeDrums();

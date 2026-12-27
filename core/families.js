@@ -41,6 +41,21 @@ export const GROUPS = [
   { key: "accessories", icon: "AX", items: ["AX", "SX", "SH", "DR"] },
 ];
 // семейства, которые могут быть заголовком слоя (горизонтальным соединением)
+// третий уровень барабана — исполнения аппарата, как «1-, 2-, 3-полюсный» в меню AutoCAD Electrical;
+// исполнение — это готовые значения атрибутов, семейство то же
+const poles = (...n) => n.map((v) => ({ key: "poles" + v, attrs: { POLES: v } }));
+const contacts = ["NO", "NC", "CO"].map((v) => ({ key: "contact" + v, attrs: { CONTACT: v } }));
+export const VARIANTS = {
+  CB: poles("1", "2", "3", "4"),
+  DS: poles("1", "2", "3", "4"),
+  FU: poles("1", "2", "3"),
+  ATS: poles("3", "4"),
+  CR: poles("3", "4"),
+  AX: contacts,
+  SX: contacts,
+  LD: [{ key: "ph3", attrs: { PH: "3" } }, { key: "ph1", attrs: { PH: "1" } }],
+};
+
 export const HEADER_FAMILIES = ["BUS", "ATS", "DS", "W0", "T0", "CB", "FU"];
 // секционные аппараты — встают в разрыв точки
 export const TIE_FAMILIES = ["ATS", "DS", "CB"];
