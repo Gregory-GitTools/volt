@@ -7,7 +7,7 @@ import { createDrum, LABELS_MS } from "./drum.js";
 import * as store from "./store.js";
 import { newProject } from "./model.js";
 import { createCalculator } from "../modules/calculator.js";
-import { createControl } from "../modules/control.js";
+import { createSheet } from "../modules/sheet.js";
 import { createChart } from "../modules/chart.js";
 
 const $ = (id) => document.getElementById(id);
@@ -17,8 +17,8 @@ document.documentElement.lang = getLang();
 // режимы барабана; ready — сделан, phone — доступен на телефоне; tone — цвет значка
 const MODES = [
   { key: "calc", ready: true, phone: true, tone: "#1a73e8" },
-  { key: "line", tone: "#43a047" },
-  { key: "principal", tone: "#fb8c00" },
+  { key: "line", ready: true, tone: "#43a047" },
+  { key: "principal", ready: true, tone: "#fb8c00" },
   { key: "control", ready: true, tone: "#7c4dff" },
   { key: "plc", tone: "#039be5" },
   { key: "chart", ready: true, tone: "#e53935" },
@@ -36,7 +36,7 @@ const ctx = {
   p: null,
   sel: { type: "project" },
   chart: localStorage.getItem("volt.chart") === "1",
-  view: "calc", // лист на поле: calc — калькулятор, control — схема управления
+  view: "calc", // на поле: calc — калькулятор или лист из SHEETS
   // изменилась модель: сохранить и перерисовать; side=false — не трогать левую панель (идёт ввод)
   change(side = true) {
     commit(!side);
@@ -54,11 +54,18 @@ const ctx = {
 };
 
 // у каждого листа своё поле; калькулятор считается всегда — его расчёт и цвета нужны и другим листам
-const calcEl = document.createElement("div"), sheetEl = document.createElement("div");
-$("scheme").append(calcEl, sheetEl);
+const SHEETS = ["line", "principal", "control"];
+const calcEl = document.createElement("div");
+$("scheme").append(calcEl);
 const calc = createCalculator(ctx, calcEl);
-const control = createControl(ctx, sheetEl, calc);
-const sheet = () => (ctx.view === "control" && ctx.p ? control : calc); // куда ставить и что удалять
+const sheets = {};
+for (const k of SHEETS) {
+  const el = document.createElement("div");
+  $("scheme").append(el);
+  sheets[k] = { el, mod: createSheet(ctx, el, calc, k) };
+}
+const onSheet = () => !!ctx.p && SHEETS.includes(ctx.view);
+const sheet = () => (onSheet() ? sheets[ctx.view].mod : calc); // куда ставить и что удалять
 const chart = createChart(ctx, $("chart"));
 
 // ---------- отмена (Ctrl+Z) и возврат (Ctrl+Y): снимок модели после каждого изменения; набор в поле — одним шагом ----------
@@ -96,11 +103,13 @@ function renderAll(side = true) {
   track();
   saveSession();
   calc.render();
-  const ctl = ctx.view === "control" && !!ctx.p;
-  calcEl.hidden = ctl;
-  sheetEl.hidden = !ctl;
-  if (ctl) control.render();
-  else sheetEl.innerHTML = "";
+  calcEl.hidden = onSheet();
+  for (const k of SHEETS) {
+    const on = onSheet() && ctx.view === k;
+    sheets[k].el.hidden = !on;
+    if (on) sheets[k].mod.render();
+    else sheets[k].el.innerHTML = "";
+  }
   if (side) renderSide();
   else calc.refreshSide();
   renderChartPane();
@@ -120,9 +129,9 @@ function restoreSession() {
   if (!p) return open(null);
   ctx.p = p;
   const sel = s.sel || {};
-  ctx.view = s.view === "control" ? "control" : "calc";
-  if (ctx.view === "control") mode = "control";
-  const ok = (sel.type === "block" && p.blocks[sel.id]) || (sel.type === "item" && p.control?.items[sel.id]) || sel.type === "spot" || (sel.type === "layer" && p.layers.some((l) => l.id === sel.id)) || sel.type === "cell" || (sel.type === "gap" && p.layers.some((l) => l.id === sel.layer));
+  ctx.view = SHEETS.includes(s.view) ? s.view : "calc";
+  mode = ctx.view;
+  const ok = (sel.type === "block" && p.blocks[sel.id]) || (sel.type === "item" && p.sheets?.[ctx.view]?.items[sel.id]) || sel.type === "spot" || (sel.type === "layer" && p.layers.some((l) => l.id === sel.id)) || sel.type === "cell" || (sel.type === "gap" && p.layers.some((l) => l.id === sel.layer));
   ctx.sel = ok ? sel : { type: "project" };
   sideWanted = !!s.side;
   partsOpen = !!s.parts;
@@ -145,7 +154,7 @@ function open(p) {
 // ---------- кнопки справа вверху ----------
 function modeOn(k) {
   if (k === "calc") return !!ctx.p && ctx.view === "calc";
-  if (k === "control") return !!ctx.p && ctx.view === "control";
+  if (SHEETS.includes(k)) return !!ctx.p && ctx.view === k;
   if (k === "chart") return ctx.chart;
   if (k === "settings") return panel === "settings";
   return false;
@@ -187,7 +196,7 @@ const partsDrum = createDrum({ onLayout: () => drawThreads(), onDragOut: (i, e) 
 // схема управления — аппараты управления
 const CALC_GROUPS = GROUPS.filter((g) => g.key !== "ctlDev");
 const PARTS = [...CALC_GROUPS, ...[...PALETTE, ...ACCESSORIES].filter((f) => !CONTROL.includes(f) && !GROUPS.some((g) => g.items.includes(f)))];
-const parts = () => (ctx.view === "control" && ctx.p ? CONTROL : PARTS);
+const parts = () => (onSheet() && ctx.view === "control" ? CONTROL : PARTS);
 partsDrum.el.addEventListener("wheel", () => closeSub());
 
 // ---------- барабаны групп и исполнений: каждый следующий левее на шаг значка, нити — от нажатой кнопки ----------
@@ -502,12 +511,13 @@ function famTone(f) {
 function pickMode(m, ready) {
   if (!ready) return toast(m.ready ? t("phoneOnly") : t("soon"));
   mode = m.key;
-  if ((m.key === "calc" || m.key === "control") && ctx.p && ctx.view !== m.key) {
+  const field = m.key === "calc" || SHEETS.includes(m.key);
+  if (field && ctx.p && ctx.view !== m.key) {
     ctx.view = m.key;
     ctx.sel = { type: "project" };
     renderAll();
   }
-  if ((m.key === "calc" || m.key === "control") && !ctx.p) {
+  if (field && !ctx.p) {
     ctx.view = m.key;
     searchOpen = true;
     renderRail();
@@ -526,7 +536,7 @@ function pickMode(m, ready) {
 
 function modeOff(k) {
   if (k === "calc") open(null);
-  if (k === "control") {
+  if (SHEETS.includes(k)) {
     ctx.view = "calc";
     mode = "calc";
     ctx.sel = { type: "project" };

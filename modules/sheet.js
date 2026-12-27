@@ -1,8 +1,8 @@
-// Схема управления — свой лист проекта: все фазы, N и PE, крупные символы.
-// Аппараты листа — те же блоки проекта (F1 здесь и в калькуляторе — один аппарат: параметры общие),
-// а расстановка и связи листа хранятся в pr.control и сами не перерисовываются. Что разошлось с калькулятором —
-// аппарат удалён, связь не та или не проведена — помечается на листе и собирается в список; аппараты калькулятора,
-// которых нет на листе, — в списке «Не нарисованы». Аппараты управления ставятся только сюда (block.sheet = "control").
+// Листы проекта — линейная схема, принципиальная схема, схема управления: у каждого своя детализация, графика и библиотека.
+// Аппараты листа — те же блоки проекта (F1 на листе и в калькуляторе — один аппарат: параметры общие),
+// а расстановка и связи листа хранятся в pr.sheets[вид] и сами не перерисовываются. Что разошлось с калькулятором —
+// аппарат удалён или есть только на листе, связь не та или не проведена — помечается на листе и собирается в список;
+// аппараты калькулятора, которых нет на листе, — в списке «Не нарисованы». Аппарат, поставленный прямо на лист, — block.sheet = вид.
 import { FAMILIES, DEFAULTS, CONTROL, famName } from "../core/families.js";
 import * as M from "../core/model.js";
 import { small, large, largeGeom, poles, isWhole, icon, UI } from "../core/symbols.js";
@@ -10,8 +10,15 @@ import { t, getLang } from "../core/i18n.js";
 import * as store from "../core/store.js";
 
 const X0 = 16; // левое поле листа
-const COL_W = 190, WX = 120; // ширина столбца; ось первой фазы — справа в столбце, подпись — слева от неё
-const ROW_H = 116, HEAD_H = 72, GAP_H = 20; // ряд аппаратов, ряд шин, пустой ряд
+// col — ширина столбца; wx — ось первой фазы справа в столбце, подпись — слева от неё; row — ряд аппаратов, head — ряд шин;
+// multi — все фазы, N и PE крупными символами, иначе одна линия; lib — библиотека: силовая или управления
+const KINDS = {
+  line: { col: 150, wx: 104, row: 84, head: 26, multi: false, lib: "power" },
+  principal: { col: 190, wx: 120, row: 116, head: 72, multi: true, lib: "power" },
+  control: { col: 190, wx: 120, row: 116, head: 72, multi: true, lib: "control" },
+};
+const GAP_H = 20; // пустой ряд
+const SMALL_TOP = 16;
 const BUS_STEP = 11; // шаг линий шины
 const PH_W = BUS_STEP; // шаг вертикальных фаз — такой же
 const LK = PH_W / (14 * 1.5); // масштаб крупных символов: шаг их полюсов (14 единиц по 1,5 px) равен шагу фаз
@@ -78,12 +85,13 @@ function calcLinks(p, g, items) {
   return out;
 }
 
-export function createControl(ctx, el, calcMod) {
+export function createSheet(ctx, el, calcMod, kind) {
+  const { col: COL_W, wx: WX, row: ROW_H, head: HEAD_H, multi: MULTI, lib: LIB } = KINDS[kind];
   let rows = [], cols = 0; // ряды листа: { y, h }; столбцов с запасом справа
   let diff = null; // расхождения с калькулятором
 
   const p = () => ctx.p;
-  const sheet = () => p().control;
+  const sheet = () => p().sheets?.[kind];
   const colX = (c) => X0 + c * COL_W;
   const tagOf = (b) => (b.of && p().blocks[b.of] ? p().blocks[b.of].attrs.TAG1 : b.attrs.TAG1) || "";
   // блок аппарата листа; удалённый в калькуляторе — по последнему виду, который запомнил лист
@@ -103,12 +111,14 @@ export function createControl(ctx, el, calcMod) {
 
   // ---------- сравнение с калькулятором ----------
   function compare(pr, g) {
-    const s = pr.control;
+    const s = sheet();
     const now = new Set(calcLinks(pr, g, s.items));
     const have = new Set(s.links);
-    const calcOnly = (id) => pr.blocks[id] && pr.blocks[id].sheet !== "control";
+    const calcOnly = (id) => pr.blocks[id] && !pr.blocks[id].sheet;
     return {
       gone: Object.keys(s.items).filter((id) => !pr.blocks[id]),
+      // силовой аппарат, поставленный прямо на лист, в калькуляторе не участвует
+      sheetOnly: LIB === "power" ? Object.keys(s.items).filter((id) => pr.blocks[id]?.sheet === kind) : [],
       undrawn: Object.values(pr.blocks).filter((b) => drawable(b) && !s.items[b.id]),
       extra: s.links.filter((k) => !now.has(k) && k.split(">").every(calcOnly)),
       missing: [...now].filter((k) => !have.has(k)),
@@ -141,13 +151,14 @@ export function createControl(ctx, el, calcMod) {
   function ends(it, b) {
     const r = rows[it.r];
     if (it.head || it.tie) return { top: r.mid, bot: r.mid };
+    if (!MULTI) return { top: r.y + SMALL_TOP, bot: r.y + SMALL_TOP + 48 };
     const gm = largeGeom(b);
     const top = r.y + LARGE_TOP + gm.top * LK, bot = r.y + LARGE_TOP + gm.bot * LK;
     return isWhole(b.fam) ? { top: top - FAN, bot: bot + FAN, sym: [top, bot] } : { top, bot };
   }
   // высота линии nm шины; у остального — сама точка
   function lineY(it, b, nm, def) {
-    const L = it.head && b.conn === "bus" ? headLines(b) : null;
+    const L = MULTI && it.head && b.conn === "bus" ? headLines(b) : null;
     if (!L) return def;
     const k = L.indexOf(nm);
     if (k < 0) return null;
@@ -161,11 +172,11 @@ export function createControl(ctx, el, calcMod) {
     if (!pr) return;
     const calc = calcMod.results();
     // первый раз — как в калькуляторе; дальше лист живёт сам
-    if (!pr.control) {
-      pr.control = sheetFrom(pr, calc.g);
+    if (!sheet()) {
+      (pr.sheets ||= {})[kind] = sheetFrom(pr, calc.g);
       store.save(pr);
     }
-    const s = pr.control;
+    const s = sheet();
     for (const [id, it] of Object.entries(s.items)) if (pr.blocks[id]) Object.assign(it, look(pr.blocks[id]));
     diff = compare(pr, calc.g);
     const H = layout(s) + 6;
@@ -183,11 +194,12 @@ export function createControl(ctx, el, calcMod) {
       if (!it.head || b.conn !== "bus") return;
       c ||= "var(--wire)";
       let m;
-      if (b.fam === "T0") m = `<circle cx="${x}" cy="${y}" r="3.5" fill="var(--soft)" stroke="${c}" stroke-width="1.2"/>`;
+      const hh = MULTI ? 36 : 20; // символ на проводе
+      if (b.fam === "T0") m = `<circle cx="${x}" cy="${y}" r="${MULTI ? 3.5 : 3}" fill="var(--soft)" stroke="${c}" stroke-width="1.2"/>`;
       else if (PERWIRE.includes(b.fam))
-        m = `<rect x="${x - 3}" y="${y - 18}" width="6" height="36" fill="var(--soft)"/>` +
-          small(b).replace('class="sym"', `x="${x - 9}" y="${y - 18}" style="color:${c}"`).replace('width="24" height="48"', 'width="18" height="36"');
-      else m = `<circle cx="${x}" cy="${y}" r="2.2" fill="${c}"/>`;
+        m = `<rect x="${x - 3}" y="${y - hh / 2}" width="6" height="${hh}" fill="var(--soft)"/>` +
+          small(b).replace('class="sym"', `x="${x - hh / 4}" y="${y - hh / 2}" style="color:${c}"`).replace('width="24" height="48"', `width="${hh / 2}" height="${hh}"`);
+      else m = `<circle cx="${x}" cy="${y}" r="${MULTI ? 2.2 : 3}" fill="${c}"/>`;
       marks.set(x + "," + y, m);
     };
 
@@ -201,7 +213,7 @@ export function createControl(ctx, el, calcMod) {
       // к шине — в столбце того, что к ней подключено
       const x1 = colX(A.head ? B.c : A.c) + WX, x2 = B.head ? x1 : colX(B.c) + WX;
       const y1 = ends(A, a).bot, y2 = ends(B, b).top;
-      const names = A.head ? cond(b) : B.head ? condOut(a) : cond(b).slice(0, condOut(a).length);
+      const names = !MULTI ? ["L1"] : A.head ? cond(b) : B.head ? condOut(a) : cond(b).slice(0, condOut(a).length);
       const U = calcMod.results().res[ia]?.U ?? calcMod.results().res[ib]?.U;
       const n = names.length;
       names.forEach((nm, i) => {
@@ -235,17 +247,19 @@ export function createControl(ctx, el, calcMod) {
       const r = rows[it.r];
       const pick = () => ctx.select(b.gone ? { type: "item", id } : { type: "block", id });
       if (it.head) {
-        const d = h("div", "seg multi" + (on(id) ? " on" : "") + (b.gone ? " gone" : ""));
+        const multi = MULTI || PERWIRE.includes(b.fam);
+        const d = h("div", "seg" + (multi ? " multi" : "") + (on(id) ? " on" : "") + (b.gone ? " gone" : ""));
         d.style.left = colX(it.c) + 4 + "px";
         d.style.top = r.y + "px";
         d.style.height = r.h + "px";
         d.style.width = spans(it) * COL_W - 8 + "px";
         const label = `${tagOf(b)} ${famName(b.fam, getLang())}${b.attrs.IN ? " " + b.attrs.IN + " A" : ""}`;
-        d.innerHTML = `<div class="bar"></div><div class="lab">${esc(label)}</div>`;
+        const bar = b.gone ? BAD : color(id);
+        d.innerHTML = `<div class="bar"${bar ? ` style="background:${bar}"` : ""}></div><div class="lab">${esc(label)}</div>`;
         drag(d, id, pick);
         grid.append(d);
         // шина — по линии на фазу, имена линий у левого торца
-        for (const nm of headLines(b) || []) {
+        for (const nm of (MULTI && headLines(b)) || []) {
           const y = lineY(it, b, nm);
           line(`M${colX(it.c) + 40} ${y}H${colX(it.c + spans(it)) - 10}`, b.gone ? BAD : tone(nm, calcMod.results().res[id]?.U, color(id)), b.gone ? 'stroke-dasharray="4 3"' : "");
           wires.push(`<text x="${colX(it.c) + 20}" y="${y + 3}"${TONE[nm] ? ` style="fill:${TONE[nm]}"` : ""}>${nm}</text>`);
@@ -256,8 +270,11 @@ export function createControl(ctx, el, calcMod) {
         const d = h("div", "tie" + (on(id) ? " on" : "") + (b.gone ? " gone" : ""), small(b).replace('width="24" height="48"', 'width="13" height="26"'));
         d.title = `${tagOf(b)} ${famName(b.fam, getLang())}`;
         d.style.left = colX(it.c) + "px";
-        d.style.top = r.y + "px";
-        d.style.height = r.h + "px";
+        // все фазы — разрыв на всю высоту шины; одна линия — знак на ней
+        if (MULTI) {
+          d.style.top = r.y + "px";
+          d.style.height = r.h + "px";
+        } else d.style.top = r.mid - 15 + "px";
         drag(d, id, pick);
         grid.append(d);
         continue;
@@ -305,10 +322,16 @@ export function createControl(ctx, el, calcMod) {
     const ctl = FAMILIES[b.fam]?.kind === "ctl" && [a.UC ? String(a.UC).replace(" ", " V ") : "", a.LCOLOR ? t("color" + a.LCOLOR).toLowerCase() : "", a.CONTACT || ""].filter(Boolean).join(" ");
     const rating = ctl ? ctl : a.IR ? `${a.IR} A` : a.IN ? `${a.IN} A${a.CURVE && FAMILIES[b.fam]?.chart === "cb" ? " " + a.CURVE : ""}` : a.P ? `${a.P} kW` : a.SN ? `${a.SN} kVA` : a.SEC ? `${a.SEC} mm²` : a.UN ? `${a.UN} V` : "";
     const txt = `<div><b>${esc(tagOf(b))}</b></div><div>${esc(rating)}</div><div class="muted">${esc(a.DESC1 || "")}</div>`;
+    const color = b.gone ? BAD : calcMod.colorOf(b.id);
+    const left = `left:4px;right:${COL_W - WX + 18}px`;
+    if (!MULTI) {
+      d.innerHTML = `<div class="sym" style="left:${WX - 14}px;top:${SMALL_TOP - 2}px${color ? ";color:" + color : ""}">${small(b)}</div><div class="txt" style="${left};top:${SMALL_TOP - 4}px">${txt}</div>`;
+      drag(d, b.id, pick);
+      return d;
+    }
     const gm = largeGeom(b);
     const off = isWhole(b.fam) ? ((cond(b).length - 1) * PH_W) / 2 : 0; // символ целиком — посередине фаз
-    const color = b.gone ? BAD : calcMod.colorOf(b.id);
-    d.innerHTML = `<div class="sym" style="left:${WX + off - gm.ax * LK - 2}px;top:${LARGE_TOP - 2}px;width:${gm.w * LK}px;height:${gm.h * LK}px${color ? ";color:" + color : ""}">${large(b).replace(/width="[\d.]+" height="[\d.]+"/, 'width="100%" height="100%"')}</div><div class="txt" style="left:4px;right:${COL_W - WX + 18}px;top:${LARGE_TOP + 18}px">${txt}</div>`;
+    d.innerHTML = `<div class="sym" style="left:${WX + off - gm.ax * LK - 2}px;top:${LARGE_TOP - 2}px;width:${gm.w * LK}px;height:${gm.h * LK}px${color ? ";color:" + color : ""}">${large(b).replace(/width="[\d.]+" height="[\d.]+"/, 'width="100%" height="100%"')}</div><div class="txt" style="${left};top:${LARGE_TOP + 18}px">${txt}</div>`;
     drag(d, b.id, pick);
     return d;
   }
@@ -340,7 +363,7 @@ export function createControl(ctx, el, calcMod) {
 
   function startDrag(payload, e) {
     const pr = p();
-    if (!pr?.control) return;
+    if (!pr || !sheet()) return;
     const f = payload.id ? blockOf(payload.id).fam : payload.fam;
     const ghost = h("div", "ghost", `${icon(f)}<span>${esc(payload.id ? tagOfId(payload.id) : famName(f, getLang()))}</span>`);
     document.body.append(ghost);
@@ -361,7 +384,7 @@ export function createControl(ctx, el, calcMod) {
       if (!target) return;
       const spot = { r: +target.dataset.r, c: +target.dataset.c };
       if (payload.id) moveTo(payload.id, spot);
-      else add(payload.fam, payload.attrs, spot);
+      else if (fits(payload.fam)) add(payload.fam, payload.attrs, spot, payload.point);
     };
     move(e);
     addEventListener("pointermove", move);
@@ -392,24 +415,40 @@ export function createControl(ctx, el, calcMod) {
     return { r, c };
   }
 
-  // аппарат управления — только на этот лист
-  function add(f, attrs, spot = freeSpot()) {
+  // своя библиотека листа: схема управления — аппараты управления и клеммы, силовые листы — всё, кроме управления
+  function fits(f) {
+    const ok = LIB === "control" ? CONTROL.includes(f) || f === "T0" : !CONTROL.includes(f);
+    if (!ok) ctx.toast(t(LIB === "control" ? "controlOnly" : "powerOnly"));
+    return ok;
+  }
+  // аппарат прямо на лист; шина и аппарат из группы «Точка» — участком точки
+  function add(f, attrs, spot = freeSpot(), point = false) {
     const pr = p();
-    const b = M.makeBlock(pr, f, { sheet: "control" });
+    const head = point || f === "BB";
+    const b = M.makeBlock(pr, f, head ? { sheet: kind, head: true, conn: "bus" } : { sheet: kind });
     if (attrs) Object.assign(b.attrs, attrs);
-    pr.control.items[b.id] = { ...spot, ...look(b) };
+    sheet().items[b.id] = { ...spot, ...look(b), ...(head ? { head: true, w: 1 } : {}) };
     ctx.sel = { type: "block", id: b.id };
     ctx.change();
   }
-  function place(f, attrs) {
-    if (!p()?.control) return;
-    if (!CONTROL.includes(f) && f !== "T0") return ctx.toast(t("controlOnly"));
-    if (ctx.sel.type === "block" && p().blocks[ctx.sel.id]?.sheet === "control" && FAMILIES[f].kind === "ctl") {
-      M.replaceBlock(p(), ctx.sel.id, f);
-      if (attrs) Object.assign(p().blocks[ctx.sel.id].attrs, attrs);
+  function place(f, attrs, point = false) {
+    const pr = p();
+    if (!pr || !sheet()) return;
+    const sel = ctx.sel.type === "block" ? pr.blocks[ctx.sel.id] : null;
+    // аксессуар — выбранному аппарату
+    if (FAMILIES[f].kind === "acc") {
+      if (!sel || sel.owner) return ctx.toast(t("accessories"));
+      M.makeBlock(pr, f, { owner: sel.id });
       return ctx.change();
     }
-    add(f, attrs);
+    if (!fits(f)) return;
+    // выбран аппарат этого листа — заменить
+    if (sel?.sheet === kind && !sel.head) {
+      M.replaceBlock(pr, sel.id, f);
+      if (attrs) Object.assign(sel.attrs, attrs);
+      return ctx.change();
+    }
+    add(f, attrs, freeSpot(), point);
   }
 
   // нарисовать аппарат калькулятора: на его место в калькуляторе, если там свободно; связи не проводятся
@@ -427,12 +466,12 @@ export function createControl(ctx, el, calcMod) {
     }
   }
 
-  // убрать со листа: аппарат калькулятора остаётся в проекте (уходит в «Не нарисованы»), аппарат управления — удаляется
+  // убрать с листа: аппарат калькулятора остаётся в проекте (уходит в «Не нарисованы»), поставленный прямо на лист — удаляется
   function unplace(id) {
     const pr = p(), s = sheet();
     delete s.items[id];
     s.links = s.links.filter((k) => !k.split(">").includes(id));
-    if (pr.blocks[id]?.sheet === "control") M.removeBlock(pr, id);
+    if (pr.blocks[id]?.sheet === kind) M.removeBlock(pr, id);
   }
   function removeSelected() {
     const sel = ctx.sel;
@@ -446,20 +485,20 @@ export function createControl(ctx, el, calcMod) {
   // ---------- левая панель: карточка аппарата — общая с калькулятором; без выбора — расхождения ----------
   function side(title, body, tools) {
     const pr = p();
-    if (!pr?.control) return;
+    if (!pr || !sheet()) return;
     const sel = ctx.sel;
     if (sel.type === "block" && pr.blocks[sel.id]) {
       calcMod.side(title, body, tools);
       tools.innerHTML = "";
       if (sheet().items[sel.id]) {
         const del = h("button", "ibtn", UI.trash);
-        del.title = t(pr.blocks[sel.id].sheet === "control" ? "removeBlock" : "unplace");
+        del.title = t(pr.blocks[sel.id].sheet === kind ? "removeBlock" : "unplace");
         del.onclick = removeSelected;
         tools.append(del);
       }
       return;
     }
-    title.innerHTML = `${UI.control}<span>${esc(t("control"))}</span>`;
+    title.innerHTML = `${UI[kind]}<span>${esc(t(kind))}</span>`;
     body.innerHTML = "";
     tools.innerHTML = "";
     const d = diff || compare(pr, calcMod.results().g);
@@ -480,9 +519,10 @@ export function createControl(ctx, el, calcMod) {
       box.append(it);
     };
     const pair = (k) => k.split(">").map(tagOfId).join(" → ");
-    const n = d.gone.length + d.extra.length + d.missing.length;
+    const n = d.gone.length + d.sheetOnly.length + d.extra.length + d.missing.length;
     const mm = partBox(body, "mismatch", `${t("mismatch")} · ${n}`);
     for (const id of d.gone) item(mm, id, `${tagOfId(id)} — ${t("goneInCalc")}`, act(t("unplace"), () => unplace(id)));
+    for (const id of d.sheetOnly) item(mm, id, `${tagOfId(id)} — ${t("notInCalc")}`, act(t("removeBlock"), () => unplace(id)));
     for (const k of d.extra) item(mm, k.split(">")[1], `${pair(k)} — ${t("extraLink")}`, act(t("unplace"), () => (sheet().links = sheet().links.filter((x) => x !== k))));
     for (const k of d.missing) item(mm, k.split(">")[1], `${pair(k)} — ${t("missingLink")}`, act(t("drawLink"), () => sheet().links.push(k)));
     const ud = partBox(body, "undrawn", `${t("undrawn")} · ${d.undrawn.length}`);
@@ -491,7 +531,7 @@ export function createControl(ctx, el, calcMod) {
     const again = act(t("redrawSheet"), () => {});
     again.onclick = () => {
       if (!confirm(t("confirmRedraw"))) return;
-      pr.control = sheetFrom(pr, calcMod.results().g);
+      pr.sheets[kind] = sheetFrom(pr, calcMod.results().g);
       ctx.change();
     };
     const r = h("div", "row");

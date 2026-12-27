@@ -62,8 +62,13 @@ export function trimEdges(p) {
   while (p.layers.length > 1 && rowEmpty(p, p.layers.at(-1)) && plainHead(p, p.layers.at(-1))) removeLayer(p, p.layers.length - 1);
 }
 
-// старые проекты: заголовок «Провод» с общим соединением — это шина
+// старые проекты: заголовок «Провод» с общим соединением — это шина; лист схемы управления — в pr.sheets
 export function upgrade(p) {
+  // схема управления была единственным листом
+  if (p?.control) {
+    (p.sheets ||= {}).control = p.control;
+    delete p.control;
+  }
   for (const b of Object.values(p?.blocks || {})) {
     if (!b.head || b.fam !== "BUS" || b.conn !== "bus") continue;
     b.fam = "BB";
