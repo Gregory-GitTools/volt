@@ -152,12 +152,19 @@ export function changeFamily(p, id, fam) {
   b.chart = !!f.chart && b.chart !== false;
 }
 
-// разделить участок заголовка по столбцу at; новый участок ничего не наследует; withTie — поставить между участками секционный аппарат
+// разделить участок заголовка по столбцу at; новый участок ничего не наследует, кроме шины — шина остаётся шиной с теми же фазами;
+// withTie — поставить между участками секционный аппарат
 export function splitSeg(p, li, at, withTie) {
   const l = p.layers[li];
   const s = segAt(p, li, at);
   if (!s || s.from >= at) return;
+  const was = p.blocks[s.id];
   const nb = makeBlock(p, "BUS", { conn: "direct", head: true, layer: l.id });
+  if (was.fam === "BB") {
+    changeFamily(p, nb.id, "BB");
+    Object.assign(nb.attrs, { IN: was.attrs.IN, POL: was.attrs.POL, NEUT: was.attrs.NEUT, PE: was.attrs.PE });
+    nb.conn = "bus";
+  }
   l.segs.splice(l.segs.indexOf(s) + 1, 0, { id: nb.id, from: at, to: s.to });
   s.to = at - 1;
   if (withTie) {

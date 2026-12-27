@@ -874,8 +874,10 @@ body.no-side .fold-row {
   visibility: hidden;
 }
 
+/* провода поверх клеток и участков: выделение не закрывает графику */
 .wires {
   position: absolute;
+  z-index: 1;
   left: 0;
   top: 0;
   pointer-events: none;
@@ -967,9 +969,9 @@ body.no-side .fold-row {
   position: absolute;
   left: 6px;
   right: 6px;
-  top: 11px;
-  height: 4px;
-  border-radius: 2px;
+  top: 11.5px;
+  height: 3px;
+  border-radius: 1.5px;
   background: var(--wire);
 }
 
@@ -1019,8 +1021,8 @@ body.no-side .fold-row {
   display: none;
 }
 
-.seg.multi > .lab {
-  top: 0;
+.seg > .lab {
+  z-index: 2;
 }
 
 .seg.direct > .bar {

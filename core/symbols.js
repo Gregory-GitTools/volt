@@ -3,12 +3,15 @@
 // Мелкий вид — один полюс (однолинейная схема), крупный — все полюсы с номерами выводов и механической связью.
 
 const S = 'fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"';
+// на схеме линии тоньше, чем на кнопках
+const SCH = S.replace('stroke-width="1.6"', 'stroke-width="1.3"');
+const SCH_L = S.replace('stroke-width="1.6"', 'stroke-width="1.5"');
 
 // контакт: подвижный нож от нижней точки вверх влево
 const blade = '<path d="M12 0V14M12 48V32L4 15"/>';
 const POLE = {
   CB: blade + '<path d="M9.5 11.5l5 5M14.5 11.5l-5 5"/>',
-  MS: blade + '<path d="M9.5 11.5l5 5M14.5 11.5l-5 5"/><path d="M15 22h6v6h-6"/>',
+  MS: blade + '<path d="M9.5 11.5l5 5M14.5 11.5l-5 5"/><path d="M14.5 22.5h4.5v5h-4.5"/>',
   DS: blade + '<path d="M8 14h8"/><circle cx="12" cy="14" r="0.1"/>',
   CR: blade + '<path d="M8.5 14a3.5 3.5 0 0 1 7 0"/>',
   FU: '<path d="M12 0V48"/><rect x="7" y="12" width="10" height="24"/>',
@@ -41,7 +44,7 @@ const WHOLE = {
   DR: '<circle cx="12" cy="24" r="10"/><text x="12" y="28" font-size="11" text-anchor="middle" fill="currentColor" stroke="none">M</text>',
 };
 
-const POLE_W = 26;
+const POLE_W = 14; // шаг полюсов крупного символа — как шаг линий шины
 
 export function poles(b) {
   if (WHOLE[b.fam]) return 1;
@@ -61,7 +64,7 @@ export function largeGeom(b) {
 // мелкий вид — один полюс
 export function small(b) {
   const g = WHOLE[b.fam] || POLE[b.fam] || POLE.BUS;
-  return `<svg class="sym" viewBox="0 0 24 48" width="24" height="48"><g ${S}>${g}</g></svg>`;
+  return `<svg class="sym" viewBox="0 0 24 48" width="24" height="48"><g ${SCH}>${g}</g></svg>`;
 }
 
 // крупный вид — все полюсы, номера выводов 1/2, 3/4, 5/6, N; пунктир механической связи
@@ -69,7 +72,7 @@ export function large(b) {
   if (WHOLE[b.fam]) {
     const n = b.fam === "MO" ? ["U1", "V1", "W1"] : null;
     const label = n ? `<text x="12" y="-3" font-size="7" text-anchor="middle" fill="currentColor" stroke="none">${n.join(" ")}</text>` : "";
-    return `<svg class="sym" viewBox="0 -12 24 64" width="36" height="96"><g ${S}>${WHOLE[b.fam]}${label}</g></svg>`;
+    return `<svg class="sym" viewBox="0 -12 24 64" width="36" height="96"><g ${SCH_L}>${WHOLE[b.fam]}${label}</g></svg>`;
   }
   const n = poles(b);
   const g = POLE[b.fam] || POLE.BUS;
@@ -82,10 +85,11 @@ export function large(b) {
     s += `<g transform="translate(${x} 0)">${g}<text x="15" y="5" font-size="6" fill="currentColor" stroke="none">${top}</text><text x="15" y="47" font-size="6" fill="currentColor" stroke="none">${bot}</text></g>`;
   }
   const linked = ["CB", "MS", "DS", "CR", "ATS"].includes(b.fam) && n > 1;
-  const link = linked ? `<path d="M4 22H${w - 18}" stroke-dasharray="2 2"/>` : "";
-  const coil = b.fam === "CR" ? `<path d="M${w - 10} 22h6"/><rect x="${w - 4}" y="16" width="10" height="12"/><text x="${w + 1}" y="13" font-size="6" text-anchor="middle" fill="currentColor" stroke="none">A1</text><text x="${w + 1}" y="36" font-size="6" text-anchor="middle" fill="currentColor" stroke="none">A2</text>` : "";
+  const link = linked ? `<path d="M4 22H${w - 6}" stroke-dasharray="2 2"/>` : "";
+  const c0 = w - 6;
+  const coil = b.fam === "CR" ? `<path d="M${c0} 22h4"/><rect x="${c0 + 4}" y="16" width="10" height="12"/><text x="${c0 + 9}" y="13" font-size="6" text-anchor="middle" fill="currentColor" stroke="none">A1</text><text x="${c0 + 9}" y="36" font-size="6" text-anchor="middle" fill="currentColor" stroke="none">A2</text>` : "";
   const extra = b.fam === "CR" ? 14 : 0;
-  return `<svg class="sym" viewBox="0 -4 ${w + extra} 56" width="${(w + extra) * 1.5}" height="84"><g ${S}>${s}${link}${coil}</g></svg>`;
+  return `<svg class="sym" viewBox="0 -4 ${w + extra} 56" width="${(w + extra) * 1.5}" height="84"><g ${SCH_L}>${s}${link}${coil}</g></svg>`;
 }
 
 // значки только для барабана (на схеме — с выводами): клемма — перечёркнутый кружок
