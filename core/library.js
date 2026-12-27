@@ -10,6 +10,37 @@ const TABLE = { CB: "CB", MS: "MS", FU: "FU", DS: "DS", ATS: "DS", CR: "CR", KA:
 // таблица без колонки VOLT_FAM — семейство по ней, если оно одно
 const FROM_TABLE = { CB: "CB", MS: "MS", FU: "FU", DS: "DS", CR: "CR", OL: "OL", MO: "MO", XF: "XF", W0: "W0", TRMS: "T0", LT: "LT", PB: "PB", SS: "SS", LS: "LS", PW: "PW", PS: "PW" };
 export const tableOf = (fam) => TABLE[fam] || "MISC_CAT";
+// категории — таблицы каталога AutoCAD Electrical, все заранее; описания — из _FAMILY_DESCRIPTION (ru-RU), пустые там дописаны
+export const CATS = [
+  ["AM", "Амперметры", "Ammeters"], ["AN", "Зуммеры, сирены, звонки", "Annunciators, buzzers, bells"], ["C0", "Соединители/выводы", "Connectors"],
+  ["CA", "Конденсаторы", "Capacitors"], ["CB", "Автоматические выключатели", "Circuit breakers"], ["CR", "Реле управления", "Control relays"],
+  ["DI", "DIN-рейка", "DIN rail"], ["DN", "Сети устройств", "Device networks"], ["DO", "", ""], ["DR", "Приводные узлы", "Drives"],
+  ["DS", "Выключатели", "Disconnects"], ["EN", "Шкафы/аппаратные средства", "Enclosures/hardware"], ["FM", "Частотомеры", "Frequency meters"],
+  ["FS", "Датчики расхода", "Flow switches"], ["FT", "Педальные выключатели", "Foot switches"], ["FU", "Предохранители", "Fuses"],
+  ["LR", "Реле с механической блокировкой", "Latching relays"], ["LS", "Концевые выключатели", "Limit switches"],
+  ["LT", "Светильники, сигнальные лампы", "Lights, pilot lights"], ["MISC_CAT", "Разное", "Miscellaneous"], ["MO", "Двигатели", "Motors"],
+  ["MS", "Пускатели/контакторы двигателей", "Motor starters/contactors"], ["NP", "Таблички", "Nameplates"], ["OL", "Реле перегрузки", "Overloads"],
+  ["PB", "Кнопки включения", "Push buttons"], ["PE", "Фотоэлементы", "Photo eyes"], ["PLCIO", "Программируемые логические контроллеры", "PLC I/O"],
+  ["PM", "Ваттметры", "Power meters"], ["PNEU-ACT", "Приводы", "Actuators"], ["PNEU-ALU", "Маслораспылители", "Lubricators"],
+  ["PNEU-CYL", "Цилиндры", "Cylinders"], ["PNEU-FLC", "Регуляторы расхода", "Flow controls"], ["PNEU-FLT", "Фильтры", "Filters"],
+  ["PNEU-MET", "Счетчики", "Meters"], ["PNEU-MFL", "Глушители", "Mufflers"], ["PNEU-MNF", "Коллекторы", "Manifolds"],
+  ["PNEU-MOT", "Пневмодвигатели", "Air motors"], ["PNEU-NOZ", "Сопла", "Nozzles"], ["PNEU-OPR", "Манипуляторы", "Operators"],
+  ["PNEU-PMP", "Насосы", "Pumps"], ["PNEU-TNK", "Резервуары", "Tanks"], ["PNEU-VAC", "Пневматические захваты", "Vacuum"],
+  ["PNEU-VLV", "Клапаны", "Valves"], ["PS", "Реле давления", "Pressure switches"], ["PW", "Блоки питания", "Power supplies"],
+  ["PX", "Датчики приближения", "Proximity sensors"], ["RE", "Резисторы", "Resistors"], ["SS", "Переключатели", "Selector switches"],
+  ["SU", "Интерфейсные модули", "Interface modules"], ["SW", "Датчики", "Sensors"], ["TD", "Реле времени", "Timers"],
+  ["TRMS", "Клеммы", "Terminals"], ["TS", "Термодатчики", "Temperature switches"], ["VM", "Вольтметры", "Voltmeters"],
+  ["W0", "Кабели", "Cables"], ["WW", "", ""], ["XF", "Трансформаторы", "Transformers"],
+];
+// категория записи и её подпись «AM (Амперметры)»
+export const catOf = (r) => r.table || tableOf(r.fam);
+export function catName(c, lang) {
+  const x = CATS.find((y) => y[0] === c);
+  const d = x && (lang === "en" ? x[2] : x[1]);
+  return d ? `${c} (${d})` : c || "—";
+}
+// новая запись в категории: класс блока — по категории, если он один
+export const famOfCat = (c) => FROM_TABLE[c] || "";
 const ACE_COLS = ["CATALOG", "MANUFACTURER", "DESCRIPTION", "TYPE", "RATING", "MISCELLANEOUS1", "MISCELLANEOUS2", "ASSEMBLYCODE", "ASSEMBLYLIST", "ASSEMBLYQUANTITY", "USER1", "USER2", "USER3", "TEXTVALUE", "WEBLINK", "WDBLKNAM", "SYMBOL2D", "SYMBOL3D", "RECNUM"];
 // размеры внешнего вида, мм
 export const SIZE = ["VOLT_W", "VOLT_H", "VOLT_D"];
@@ -244,6 +275,9 @@ export function edit(r, col, v) {
   if (col === "fam") {
     r.fam = v;
     delete r.table;
+  } else if (col === "table") {
+    r.table = v;
+    if (FROM_TABLE[v]) r.fam = FROM_TABLE[v];
   } else r[col] = v;
   keep();
   write(was);
@@ -262,7 +296,7 @@ export function add(r) {
   const x = { fam: "LD", MANUFACTURER: "", CATALOG: "", DESCRIPTION: "", ...r };
   rows.push(x);
   keep();
-  write(tableOf(x.fam));
+  write(catOf(x));
   changed();
   return x;
 }

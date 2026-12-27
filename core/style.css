@@ -976,7 +976,7 @@ svg {
 }
 
 .cat-bar > .cat-fam {
-  width: 170px;
+  width: 250px;
   flex: none;
   margin-right: 4px;
 }
@@ -1038,7 +1038,7 @@ svg {
   background: var(--active);
 }
 
-.cat-table tr.mine td:nth-child(4) {
+.cat-table tr.mine td:nth-child(3) {
   color: var(--accent);
 }
 

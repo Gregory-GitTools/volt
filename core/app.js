@@ -35,7 +35,7 @@ let viewOpen = false; // барабан «Вид»
 let viewCmd = localStorage.getItem("volt-view-cmd") || "zExtents"; // последняя команда вида — значок его кнопки
 let mode = "calc"; // последний выбранный режим — значок его кнопки
 let panel = null; // "settings" или "catalog"
-let catFam = null; // класс в таблице базы; "" — все
+let catFam = null; // категория (таблица каталога) в таблице базы; "" — все
 // закладки рабочего поля — открытые виды; окно, вынесенное из закладки, открыто с ?view=…&p=… и помнит только себя
 const SOLO = new URLSearchParams(location.search);
 const solo = SOLO.get("view");
@@ -59,7 +59,7 @@ const ctx = {
   // база аппаратов для выбранного блока — в окне справа
   catalog() {
     const b = ctx.sel.type === "block" && ctx.p?.blocks[ctx.sel.id];
-    if (b) catFam = b.fam;
+    if (b) catFam = lib.tableOf(b.fam);
     panel = "catalog";
     renderRail();
     renderPanel();
@@ -1023,6 +1023,7 @@ function renderPanel() {
 let catRow = null; // выбранная запись
 const RATE = ["VOLT_IN", "RATING"];
 const famLabel = (f) => (FAMILIES[f] ? famName(f, getLang()) : f || "—");
+const catLabel = (c) => lib.catName(c, getLang());
 const sizeOf = (r) => ["VOLT_W", "VOLT_H", "VOLT_D"].map((k) => r[k]).filter(Boolean).join("×");
 const params = (r) =>
   Object.entries(r)
@@ -1035,11 +1036,13 @@ const params = (r) =>
 // столбцы: подпись, значение, правка (нет — не правится)
 const CAT_COLS = [
   ["colLook", null],
-  ["colFam", (r) => famLabel(r.fam), (r, v) => lib.edit(r, "fam", v)],
-  ["colMfg", (r) => r.MANUFACTURER || "", (r, v) => lib.edit(r, "MANUFACTURER", v)],
+  ["colTable", (r) => lib.catOf(r), (r, v) => lib.edit(r, "table", v)],
   ["colCat", (r) => r.CATALOG || "", (r, v) => lib.edit(r, "CATALOG", v)],
+  ["colMfg", (r) => r.MANUFACTURER || "", (r, v) => lib.edit(r, "MANUFACTURER", v)],
   ["colDesc", (r) => r.DESCRIPTION || "", (r, v) => lib.edit(r, "DESCRIPTION", v)],
   ["colRate", (r) => r.VOLT_IN || r.RATING || "", (r, v) => lib.edit(r, r.VOLT_IN || !r.RATING ? "VOLT_IN" : "RATING", v)],
+  ["colType", (r) => r.TYPE || "", (r, v) => lib.edit(r, "TYPE", v)],
+  ["colFam", (r) => famLabel(r.fam), (r, v) => lib.edit(r, "fam", v)],
   ["colParams", params, (r, v) => {
     for (const k of Object.keys(r)) if (k.startsWith("VOLT_") && !lib.SIZE.includes(k) && k !== "VOLT_IN") delete r[k];
     for (const part of v.split(/[;\n]/)) {
@@ -1061,14 +1064,13 @@ const CAT_COLS = [
 ];
 function catalogPanel(body) {
   const b = ctx.sel.type === "block" && ctx.p?.blocks[ctx.sel.id];
-  if (catFam == null) catFam = b ? b.fam : "";
+  if (catFam == null) catFam = b ? lib.tableOf(b.fam) : "";
   const bar = document.createElement("div");
   bar.className = "cat-bar";
   const fam = document.createElement("select");
   fam.className = "inp cat-fam";
   fam.append(new Option(t("allFams"), ""));
-  const used = new Set(lib.all().map((r) => r.fam));
-  for (const f of Object.keys(FAMILIES)) if (used.has(f) || f === b?.fam || f === catFam) fam.append(new Option(famLabel(f), f, false, f === catFam));
+  for (const [c] of lib.CATS) fam.append(new Option(catLabel(c), c, false, c === catFam));
   fam.value = catFam;
   fam.onchange = () => {
     catFam = fam.value;
@@ -1090,10 +1092,10 @@ function catalogPanel(body) {
   };
   bar.append(fam, find);
   btn("plus", "libAdd", () => {
-    catRow = lib.add({ ...(b ? lib.fromBlock(b) : {}), fam: catFam || b?.fam || "LD" });
+    catRow = lib.add({ ...(b ? lib.fromBlock(b) : {}), fam: lib.famOfCat(catFam) || b?.fam || "LD", ...(catFam ? { table: catFam } : {}) });
     find.value = catalogPanel.q = "";
     renderPanel();
-    body.querySelector(".cat-table tr.on td:nth-child(4)")?.click();
+    body.querySelector(".cat-table tr.on td:nth-child(3)")?.click();
   });
   btn("fromProjects", "libFromProjects", () => {
     let n = 0;
@@ -1143,9 +1145,9 @@ function catalogPanel(body) {
     const q = (catalogPanel.q = find.value).trim().toLowerCase();
     const rows = lib
       .all()
-      .filter((r) => !catFam || r.fam === catFam)
-      .filter((r) => !q || `${famLabel(r.fam)} ${Object.values(r).join(" ")}`.toLowerCase().includes(q))
-      .sort((x, y) => (x.fam || "").localeCompare(y.fam || "") || (x.MANUFACTURER || "").localeCompare(y.MANUFACTURER || "") || (x.CATALOG || "").localeCompare(y.CATALOG || ""));
+      .filter((r) => !catFam || lib.catOf(r) === catFam)
+      .filter((r) => !q || `${catLabel(lib.catOf(r))} ${famLabel(r.fam)} ${Object.values(r).join(" ")}`.toLowerCase().includes(q))
+      .sort((x, y) => lib.catOf(x).localeCompare(lib.catOf(y)) || (x.MANUFACTURER || "").localeCompare(y.MANUFACTURER || "") || (x.CATALOG || "").localeCompare(y.CATALOG || ""));
     tb.innerHTML = "";
     if (!rows.length) tb.innerHTML = `<tr><td colspan="${CAT_COLS.length}" class="muted">${t("catalogEmpty")}</td></tr>`;
     for (const r of rows.slice(0, MAX)) {
@@ -1176,9 +1178,11 @@ function catalogPanel(body) {
   // правка ячейки на месте: Enter или уход — записать, Esc — отменить; класс — списком
   function editCell(td, k, r, val, set) {
     let inp;
-    if (k === "colFam") {
+    const list = k === "colFam" ? Object.keys(FAMILIES).map((f) => [f, famLabel(f)]) : k === "colTable" ? lib.CATS.map(([c]) => [c, catLabel(c)]) : null;
+    if (list) {
       inp = document.createElement("select");
-      for (const f of Object.keys(FAMILIES)) inp.append(new Option(famLabel(f), f, false, f === r.fam));
+      for (const [v, l] of list) inp.append(new Option(l, v));
+      inp.value = k === "colFam" ? r.fam : val(r);
     } else {
       inp = document.createElement("input");
       inp.value = val(r);
@@ -1190,7 +1194,7 @@ function catalogPanel(body) {
     const save = (ok) => {
       if (done) return;
       done = true;
-      const v = k === "colFam" ? inp.value : inp.value.trim();
+      const v = list ? inp.value : inp.value.trim();
       if (ok && v !== (k === "colFam" ? r.fam : val(r))) set(r, v);
       else renderPanel();
     };
@@ -1198,7 +1202,7 @@ function catalogPanel(body) {
       if (e.key === "Enter") save(true);
       if (e.key === "Escape") save(false);
     };
-    inp.onchange = () => k === "colFam" && save(true);
+    inp.onchange = () => list && save(true);
     inp.onblur = () => save(true);
   }
   find.oninput = fill;
