@@ -303,7 +303,6 @@ export function createSheet(ctx, el, calcMod, kind) {
       }
       if (it.tie) {
         const d = h("div", "tie" + (on(id) ? " on" : "") + (b.gone ? " gone" : ""), small(b).replace('width="24" height="48"', 'width="13" height="26"'));
-        d.title = `${tagOf(b)} ${famName(b.fam, getLang())}`;
         d.style.left = colX(it.c) + "px";
         // все фазы — разрыв на всю высоту шины; одна линия — знак на ней
         if (MULTI) {
@@ -408,7 +407,6 @@ export function createSheet(ctx, el, calcMod, kind) {
 
   function blockEl(b, on, pick) {
     const d = h("div", "block" + (on ? " on" : "") + (b.gone ? " gone" : ""));
-    d.title = famName(b.fam, getLang());
     const L = labelLines(b);
     const above = L.filter((l) => l.key === "INST" || l.key === "LOC").length; // строка обозначения — на середине символа
     const txt = L.map((l) => {

@@ -515,31 +515,39 @@ body.no-side .search {
   font-size: 12px;
   font-weight: 600;
   color: var(--muted);
+  text-transform: uppercase;
 }
 
 .sec:first-child {
   margin-top: 4px;
 }
 
-/* раздел левой панели: заголовок подсвечен, нажать — свернуть или развернуть */
+/* раздел левой панели — как в палитре «Свойства» AutoCAD: тёмная полоса во всю ширину, прописными;
+   нажать — свернуть или развернуть */
 .part-head {
   display: flex;
   align-items: center;
   gap: 6px;
-  width: 100%;
-  margin: 10px 0 4px;
-  padding: 5px 8px;
+  width: calc(100% + 24px);
+  margin: 0 -12px;
+  padding: 7px 8px 7px 12px;
   border: none;
-  border-radius: 8px;
-  background: var(--active);
+  border-radius: 0;
+  background: var(--line);
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
   text-align: left;
   cursor: pointer;
 }
 
+.side-body > .part-head:first-child {
+  margin-top: -8px;
+}
+
 .part-head:hover {
-  background: var(--active-dark);
+  background: #262b35;
 }
 
 .part-head > svg {
@@ -555,6 +563,67 @@ body.no-side .search {
 
 .part[hidden] {
   display: none;
+}
+
+/* строки раздела — сетка из двух ячеек: подпись | значение, тонкие тёмные швы */
+.part {
+  margin: 0 -12px;
+}
+
+.part > .row {
+  margin: 0;
+  padding: 5px 12px;
+  border-bottom: 2px solid var(--line);
+}
+
+.part > .field-row {
+  grid-template-columns: 26px minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0;
+  min-height: 34px;
+  border-bottom: 2px solid var(--line);
+}
+
+.part > .field-row > :first-child {
+  justify-self: center;
+}
+
+.part > .field-row > label {
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 3px 8px 3px 2px;
+  border-right: 2px solid var(--line);
+  line-height: 1.25;
+}
+
+.part > .field-row > label > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.part > .field-row > label > small {
+  color: var(--muted);
+  font-size: 10px;
+  letter-spacing: 0.03em;
+}
+
+.part > .field-row > .inp {
+  height: 100%;
+  min-height: 32px;
+  padding: 0 8px;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+}
+
+.part > .field-row > .inp:focus {
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}
+
+.part > .field-row > input[type="color"].inp {
+  padding: 4px 8px;
 }
 
 /* имя в шапке левой панели: двойной щелчок — переименовать */
@@ -575,6 +644,9 @@ body.no-side .search {
 
 /* ---------- левая панель: одна развёрнутая карточка ---------- */
 .side {
+  --panel: #3b4453;
+  --panel-hover: #46505f;
+  --line: #2e3440;
   position: fixed;
   left: 0;
   top: 0;
@@ -585,6 +657,23 @@ body.no-side .search {
   flex-direction: column;
   background: var(--panel);
   box-shadow: var(--shadow);
+}
+
+/* правый край левой панели — тянуть, чтобы сузить или раздвинуть */
+.side-grip {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: -4px;
+  width: 8px;
+  z-index: 2;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.side-grip:hover,
+.side-grip.on {
+  background: linear-gradient(to right, transparent 3px, var(--accent) 3px, var(--accent) 5px, transparent 5px);
 }
 
 .side[hidden] {
@@ -691,6 +780,29 @@ body.no-side .search {
 .calc-box b {
   font-weight: 600;
   text-align: right;
+}
+
+/* расчёт в разделе — такой же сеткой, как свойства */
+.part > .calc-box {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0;
+  padding: 0;
+  background: none;
+  border-radius: 0;
+}
+
+.part > .calc-box > * {
+  padding: 6px 8px 6px 28px;
+  border-bottom: 2px solid var(--line);
+}
+
+.part > .calc-box > :nth-child(even) {
+  padding-left: 8px;
+  text-align: left;
+}
+
+.part > .calc-box > :nth-child(odd) {
+  border-right: 2px solid var(--line);
 }
 
 .warn {
@@ -1297,6 +1409,10 @@ body.no-side .fold-row {
     bottom: var(--gap);
   }
 
+  .side-grip {
+    display: none;
+  }
+
   .panel {
     left: var(--gap);
     right: calc(2 * var(--gap) + var(--button));
@@ -1361,7 +1477,7 @@ body.no-side .fold-row {
 }
 
 .cad svg :is(path, circle, rect, line) {
-  stroke-width: 1px;
+  stroke-width: var(--hair, 1px);
   vector-effect: non-scaling-stroke;
 }
 

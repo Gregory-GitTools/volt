@@ -185,7 +185,6 @@ export function createCalculator(ctx, el) {
       for (const tie of headed ? l.ties : []) {
         const b = pr.blocks[tie.id];
         const d = h("div", "tie" + (sel.type === "block" && sel.id === tie.id ? " on" : ""), small(b).replace('width="24" height="48"', 'width="13" height="26"'));
-        d.title = `${tagOf(b)} ${famName(b.fam, getLang())}`;
         d.style.left = colX(tie.at) + "px";
         d.style.top = r.bus - 15 + "px";
         d.onclick = () => ctx.select({ type: "block", id: tie.id });
@@ -260,7 +259,6 @@ export function createCalculator(ctx, el) {
   function blockEl(b) {
     const sel = ctx.sel;
     const d = h("div", "block" + (sel.type === "block" && sel.id === b.id ? " on" : ""));
-    d.title = famName(b.fam, getLang());
     const r = calc.res[b.id];
     const a = b.attrs;
     // аппарат управления: напряжение («24 DC» → «24 V DC»), цвет, контакт
@@ -556,7 +554,7 @@ export function createCalculator(ctx, el) {
   // раздел: подсвеченный заголовок, нажать — свернуть; свёрнутые помнятся
   function part(body, key, text) {
     const shut = localStorage.getItem("volt.shut." + key) === "1";
-    const head = h("button", "part-head" + (shut ? " shut" : ""), `<span>${esc(text ?? t(key))}</span>${UI.chev}`);
+    const head = h("button", "part-head" + (shut ? " shut" : ""), `<span>${esc(text ?? t(key))}</span><svg viewBox="0 0 24 24"><path d="M7 9.5h10L12 15.5z" fill="currentColor"/></svg>`);
     const box = h("div", "part");
     box.hidden = shut;
     head.onclick = () => {
@@ -748,7 +746,6 @@ export function createCalculator(ctx, el) {
       const c = h("input");
       c.type = "checkbox";
       c.checked = shown(b, k);
-      c.title = t("shown");
       c.onchange = () => (onOff ? onOff(c.checked) : setVis(k, c.checked));
       return c;
     };
@@ -764,8 +761,8 @@ export function createCalculator(ctx, el) {
         }
         setVis(a.key, v);
       });
-      const lab = h("label", null, esc(attrName(a, lang)) + (a.unit ? ` <span class="unit">${a.unit}</span>` : ""));
-      lab.title = a.ace ? `${attrName(a, lang)} — ${a.ace}` : attrName(a, lang);
+      // подпись в две строки: сверху описание, ниже имя атрибута AutoCAD
+      const lab = h("label", null, `<span>${esc(attrName(a, lang))}${a.unit ? ` <span class="unit">${a.unit}</span>` : ""}</span><small>${esc(a.ace || a.key)}</small>`);
       let inp;
       const set = (v) => {
         b.attrs[a.key] = a.type === "num" && v !== "" && !isNaN(+v.replace(",", ".")) ? +v.replace(",", ".") : v;
@@ -783,8 +780,7 @@ export function createCalculator(ctx, el) {
     }
     for (const tm of termList(b)) {
       const r = h("div", "field-row");
-      const lab = h("label", null, `${esc(t("terminal"))} ${+tm.key.slice(4)}`);
-      lab.title = `${t("terminal")} — ${tm.key}`;
+      const lab = h("label", null, `<span>${esc(t("terminal"))} ${+tm.key.slice(4)}</span><small>${tm.key}</small>`);
       const inp = input(termOf(b, tm), (v) => {
         v = v.trim();
         if (!v || v === tm.def) delete b.attrs[tm.key];
@@ -901,7 +897,7 @@ export function createCalculator(ctx, el) {
         P += r.P;
         Q += r.Q;
       }
-      const tr = h("tr", r.over ? "warn" : "", `<td title="${esc(famName(b.fam, lang))}">${esc(tagOf(b))}</td><td class="n">${fmt(r.P, 2)}</td><td class="n">${fmt(r.I)}</td><td class="n">${r.In ? fmt(r.In) : "—"}</td>`);
+      const tr = h("tr", r.over ? "warn" : "", `<td>${esc(tagOf(b))}</td><td class="n">${fmt(r.P, 2)}</td><td class="n">${fmt(r.I)}</td><td class="n">${r.In ? fmt(r.In) : "—"}</td>`);
       tr.onclick = () => ctx.select({ type: "block", id: b.id });
       tbody.append(tr);
     }

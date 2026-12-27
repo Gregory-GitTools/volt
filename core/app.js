@@ -73,6 +73,11 @@ const zooms = JSON.parse(localStorage.getItem("volt-zoom") || "{}");
 const zoomKey = () => (onSheet() ? ctx.view : "calc");
 const zoomEl = (k) => (k === "calc" ? calcEl : sheets[k].el);
 for (const k of ["calc", ...SHEETS]) zoomEl(k).style.zoom = zooms[k] || 1;
+// линии листов — в один пиксель экрана, как AutoCAD, при любой плотности экрана и масштабе поля
+const hair = () => SHEETS.forEach((k) => zoomEl(k).style.setProperty("--hair", 1 / devicePixelRatio / (+zoomEl(k).style.zoom || 1) + "px"));
+const watchDpr = () => matchMedia(`(resolution: ${devicePixelRatio}dppx)`).addEventListener("change", () => (hair(), watchDpr()), { once: true });
+hair();
+watchDpr();
 function zoomTo(z, cx, cy) {
   const k = zoomKey(), el = zoomEl(k), sc = $("scheme"), r = sc.getBoundingClientRect();
   const old = +el.style.zoom || 1;
@@ -83,6 +88,7 @@ function zoomTo(z, cx, cy) {
   const x = (sc.scrollLeft + px) / old, y = (sc.scrollTop + py) / old;
   el.style.zoom = z;
   zooms[k] = z;
+  hair();
   localStorage.setItem("volt-zoom", JSON.stringify(zooms));
   sc.scrollLeft = x * z - px;
   sc.scrollTop = y * z - py;
@@ -732,6 +738,26 @@ $("side-show").innerHTML = UI.right;
 $("side-hide").onclick = () => showSide(false);
 $("side-show").onclick = () => showSide(true);
 
+// ширина левой панели — тянуть за правый край; помнится
+const SIDE_MIN = 240, SIDE_MAX = 720;
+const sideW = (w) => {
+  w = Math.round(Math.max(SIDE_MIN, Math.min(SIDE_MAX, innerWidth * 0.6, w)));
+  document.documentElement.style.setProperty("--side", w + "px");
+  return w;
+};
+if (localStorage.getItem("volt-side")) sideW(+localStorage.getItem("volt-side"));
+$("side-grip").onpointerdown = (e) => {
+  e.preventDefault();
+  const g = e.currentTarget;
+  g.setPointerCapture(e.pointerId);
+  g.classList.add("on");
+  g.onpointermove = (m) => localStorage.setItem("volt-side", sideW(m.clientX));
+  g.onpointerup = g.onpointercancel = () => {
+    g.onpointermove = null;
+    g.classList.remove("on");
+  };
+};
+
 function renderSide() {
   applySide();
   if (ctx.p) return sheet().side($("side-title"), $("side-body"), $("side-tools"));
@@ -803,9 +829,11 @@ tip.className = "tip";
 document.body.append(tip);
 let tipTimer = 0, tipOff = 0;
 addEventListener("pointerover", (e) => {
-  if (e.pointerType !== "mouse") return;
   const el = e.target.closest?.("[title], [data-tip]");
   if (!el) return;
+  // подписи — только у кнопок; у остального описание убирается совсем
+  if (!el.matches("button, .btn")) return el.removeAttribute("title");
+  if (e.pointerType !== "mouse") return;
   if (el.title) {
     el.dataset.tip = el.title;
     el.removeAttribute("title");
