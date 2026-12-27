@@ -1,7 +1,7 @@
 // Семейства блоков и зарезервированный перечень атрибутов.
 // code — значение FAMILY в логике AutoCAD Electrical (CB, FU, DS, CR, OL, MO, XF, W0, T0…);
 // где у AutoCAD Electrical своего кода нет (ввод, шина, АВР, нагрузка, ПЧ) — свой короткий код.
-// letter — буква класса по IEC 81346-2 для обозначения (Q1, K1, M1…).
+// letter — буква обозначения по нашей практике (как в чертежах): контактор K, автоматы F, разъединитель Q, лампа H…
 // kind: source — ввод, header — может стоять в заголовке слоя, load — потребитель, acc — аксессуар,
 // ctl — аппарат цепей управления (пока ставится на поле как есть, в схему управления — следующим шагом).
 // chart — у блока есть время-токовая характеристика (галочка «на график»).
@@ -11,11 +11,11 @@ export const FAMILIES = {
   LINE: { ru: "Линия", en: "Line", letter: "W", kind: "source", on: ["TAG1", "DESC1", "UN", "IK"] },
   BUS: { ru: "Провод", en: "Wire", letter: "W", kind: "header", on: ["TAG1", "DESC1", "IN", "COLOR"] },
   ATS: { ru: "АВР", en: "ATS", letter: "Q", kind: "header", on: ["TAG1", "DESC1", "MFG", "CAT", "IN", "POLES"] },
-  CB: { ru: "Автоматический выключатель", en: "Circuit breaker", letter: "Q", chart: "cb", on: ["TAG1", "DESC1", "MFG", "CAT", "IN", "CURVE", "POLES", "ICU"] },
-  MS: { ru: "Автомат защиты двигателя", en: "Motor protection breaker", letter: "Q", chart: "ms", on: ["TAG1", "DESC1", "MFG", "CAT", "IN", "IR", "POLES"] },
+  CB: { ru: "Автоматический выключатель", en: "Circuit breaker", letter: "F", chart: "cb", on: ["TAG1", "DESC1", "MFG", "CAT", "IN", "CURVE", "POLES", "ICU"] },
+  MS: { ru: "Автомат защиты двигателя", en: "Motor protection breaker", letter: "F", chart: "ms", on: ["TAG1", "DESC1", "MFG", "CAT", "IN", "IR", "POLES"] },
   FU: { ru: "Предохранитель", en: "Fuse", letter: "F", chart: "fu", on: ["TAG1", "DESC1", "MFG", "CAT", "IN", "POLES"] },
   DS: { ru: "Выключатель-разъединитель", en: "Switch disconnector", letter: "Q", kind: "header", on: ["TAG1", "DESC1", "MFG", "CAT", "IN", "POLES"] },
-  CR: { ru: "Контактор", en: "Contactor", letter: "Q", on: ["TAG1", "DESC1", "MFG", "CAT", "IN", "POLES", "UC"] },
+  CR: { ru: "Контактор", en: "Contactor", letter: "K", on: ["TAG1", "DESC1", "MFG", "CAT", "IN", "POLES", "UC"] },
   OL: { ru: "Тепловое реле", en: "Overload relay", letter: "F", chart: "ol", on: ["TAG1", "DESC1", "MFG", "CAT", "IR"] },
   VF: { ru: "Преобразователь частоты", en: "Frequency converter", letter: "T", on: ["TAG1", "DESC1", "MFG", "CAT", "P", "IN"] },
   XF: { ru: "Трансформатор", en: "Transformer", letter: "T", on: ["TAG1", "DESC1", "MFG", "CAT", "SN", "UN", "UK"] },
@@ -23,7 +23,7 @@ export const FAMILIES = {
   T0: { ru: "Клеммы", en: "Terminals", letter: "X", kind: "header", on: ["TAG1", "MFG", "CAT", "SEC"] },
   MO: { ru: "Двигатель", en: "Motor", letter: "M", kind: "load", on: ["TAG1", "DESC1", "P", "UN", "COS", "EFF", "KI"] },
   LD: { ru: "Нагрузка", en: "Load", letter: "E", kind: "load", on: ["TAG1", "DESC1", "P", "UN", "PH", "COS"] },
-  LT: { ru: "Сигнальная лампа", en: "Pilot light", letter: "P", kind: "ctl", on: ["TAG1", "DESC1", "MFG", "CAT", "UC", "SOCKET", "LED", "LCOLOR"] },
+  LT: { ru: "Сигнальная лампа", en: "Pilot light", letter: "H", kind: "ctl", on: ["TAG1", "DESC1", "MFG", "CAT", "UC", "SOCKET", "LED", "LCOLOR"] },
   PB: { ru: "Кнопка", en: "Pushbutton", letter: "S", kind: "ctl", on: ["TAG1", "DESC1", "MFG", "CAT", "CONTACT", "LCOLOR", "LED"] },
   ES: { ru: "Аварийный стоп", en: "Emergency stop", letter: "S", kind: "ctl", on: ["TAG1", "DESC1", "MFG", "CAT", "CONTACT"] },
   SS: { ru: "Переключатель", en: "Selector switch", letter: "S", kind: "ctl", on: ["TAG1", "DESC1", "MFG", "CAT", "CONTACT", "POS"] },

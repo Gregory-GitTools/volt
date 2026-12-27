@@ -455,6 +455,15 @@ export function createCalculator(ctx, el) {
       }
     }
     if (isAcc) return ctx.toast(t("accessories"));
+    // выделена точка, выбран провод — заголовок точки становится шиной по всей длине
+    if (sel.type === "layer" && f === "BUS" && M.layerIndex(pr, sel.id) > 0) {
+      const l = pr.layers.find((x) => x.id === sel.id);
+      for (const s of l.segs) {
+        M.changeFamily(pr, s.id, "BUS");
+        pr.blocks[s.id].conn = "bus";
+      }
+      return ctx.change();
+    }
     let li = 0, col = pr.cols;
     if (sel.type === "cell") {
       li = grow(pr, sel.layer === "top" ? -1 : sel.layer === "bottom" ? pr.layers.length : M.layerIndex(pr, sel.layer));
@@ -896,15 +905,19 @@ export function createCalculator(ctx, el) {
     location.reload();
   }
 
-  // ---------- над шапкой, на уровне строки поиска: свернуть все / развернуть все ----------
+  // ---------- над шапкой, на уровне строки поиска: все точки по кругу, как имя точки — свернуть → мелко → крупно ----------
+  const FOLD = { collapsed: ["fold", "foldAll"], small: ["unfold", "unfoldAll"], large: ["largeView", "large"] };
   function foldRow(pr) {
-    const shut = pr.head !== "large" && pr.edges !== "small" && pr.layers.every((l) => l.view === "collapsed");
+    const all = (v) => pr.layers.every((l) => l.view === v);
+    const shut = pr.head !== "large" && pr.edges !== "small" && all("collapsed");
+    // следующий вид; вперемешку — сначала свернуть
+    const next = shut ? "small" : all("small") ? "large" : "collapsed";
     const box = h("div", "fold-row");
-    const b = h("button", "lname", `${UI[shut ? "unfold" : "fold"].replace(/width="24" height="24"/, 'width="14" height="14"')}<span>${t(shut ? "unfoldAll" : "foldAll")}</span>`);
+    const b = h("button", "lname", `${UI[FOLD[next][0]].replace(/width="24" height="24"/, 'width="14" height="14"')}<span>${t(FOLD[next][1])}</span>`);
     b.onclick = () => {
-      pr.head = shut ? "large" : "collapsed";
-      pr.edges = shut ? "small" : "collapsed";
-      for (const l of pr.layers) l.view = shut ? "small" : "collapsed";
+      pr.head = next === "collapsed" ? "collapsed" : "large";
+      pr.edges = next === "collapsed" ? "collapsed" : "small";
+      for (const l of pr.layers) l.view = next;
       ctx.change();
     };
     box.append(b);
