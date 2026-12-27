@@ -135,8 +135,8 @@ const partsDrum = createDrum({ onLayout: () => drawThreads(), onDragOut: (i, e) 
   dragOut();
   calc.startDrag({ kind: "new", fam: PARTS[i] }, e);
 } });
-// перечень: сначала группы, потом аппараты не из групп, потом аксессуары
-const PARTS = [...GROUPS, ...PALETTE.filter((f) => !GROUPS.some((g) => g.items.includes(f))), ...ACCESSORIES];
+// перечень: сначала группы, потом аппараты и аксессуары не из групп
+const PARTS = [...GROUPS, ...[...PALETTE, ...ACCESSORIES].filter((f) => !GROUPS.some((g) => g.items.includes(f)))];
 partsDrum.el.addEventListener("wheel", () => closeSub());
 
 // ---------- барабан группы: левее на шаг значка, нити — от кнопки группы ----------

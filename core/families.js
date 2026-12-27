@@ -31,10 +31,14 @@ export const FAMILIES = {
 // порядок в перечне аппаратуры
 export const PALETTE = ["LINE", "SRC", "BUS", "ATS", "DS", "CB", "MS", "FU", "CR", "OL", "VF", "XF", "W0", "T0", "MO", "LD"];
 export const ACCESSORIES = ["AX", "SX", "SH", "DR"];
-// группы барабана аппаратуры: кнопка группы раскрывает барабан левее
+// группы барабана аппаратуры — по образцу графического меню AutoCAD Electrical (IEC): кнопка группы раскрывает барабан левее
 export const GROUPS = [
-  { key: "sources", icon: "SOURCES", items: ["LINE", "T0", "SRC", "XF"] },
+  { key: "sources", icon: "SOURCES", items: ["LINE", "SRC"] },
   { key: "switches", icon: "CB", items: ["CB", "MS", "DS", "ATS"] },
+  { key: "fusesXf", icon: "FU", items: ["FU", "XF"] },
+  { key: "motorCtl", icon: "MO", items: ["MO", "CR", "OL", "VF"] },
+  { key: "terminals", icon: "T0", items: ["T0", "W0", "BUS"] },
+  { key: "accessories", icon: "AX", items: ["AX", "SX", "SH", "DR"] },
 ];
 // семейства, которые могут быть заголовком слоя (горизонтальным соединением)
 export const HEADER_FAMILIES = ["BUS", "ATS", "DS", "W0", "T0", "CB", "FU"];
