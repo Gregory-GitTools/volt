@@ -460,6 +460,27 @@ svg {
   background: var(--active);
 }
 
+.search-item > .item-del {
+  display: grid;
+  place-items: center;
+  width: var(--ibtn);
+  height: var(--ibtn);
+  margin: -6px -6px -6px auto;
+  flex: none;
+  border-radius: 6px;
+  color: var(--muted);
+}
+
+.search-item > .item-del:hover {
+  background: var(--panel);
+  color: var(--text);
+}
+
+.search-item > .item-del > svg {
+  width: var(--ico);
+  height: var(--ico);
+}
+
 .search-item > svg {
   width: 22px;
   height: 22px;

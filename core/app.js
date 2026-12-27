@@ -886,11 +886,28 @@ function projectList(list, query = "") {
     b.children[2].textContent = sub || "";
     b.onclick = onClick;
     list.append(b);
+    return b;
   };
   for (const x of store.list()) {
     const hit = q ? projectHit(x, q) : "";
     if (hit == null) continue;
-    item("file", `${x.number} ${x.name}`, hit || new Date(x.updated).toLocaleDateString(getLang()), ctx.p?.id === x.id, () => open(store.load(x.id)));
+    const b = item("file", `${x.number} ${x.name}`, hit || new Date(x.updated).toLocaleDateString(getLang()), ctx.p?.id === x.id, () => open(store.load(x.id)));
+    b.classList.add("proj");
+    // корзина — удалить проект с устройства, не открывая; открытый удаляется корзиной в «Свойствах»
+    const del = document.createElement("span");
+    del.className = "item-del";
+    del.innerHTML = UI.trash;
+    del.title = t("delete");
+    if (ctx.p?.id === x.id) del.style.visibility = "hidden";
+    else
+      del.onclick = (e) => {
+        e.stopPropagation();
+        if (!confirm(`${t("confirmDelete")}\n${x.number} ${x.name}`)) return;
+        store.remove(x.id);
+        findText.delete(x.id);
+        projectList(list, query);
+      };
+    b.append(del);
   }
   item("plus", t("newProject"), "", false, () => create(query.trim()));
   item("open", t("import"), "", false, openFile);
@@ -1005,7 +1022,8 @@ function renderPM() {
   inp.oninput = show;
   inp.onkeydown = (e) => {
     if (e.key === "Escape") return shut();
-    if (e.key === "Enter") list.querySelector(".search-item")?.click();
+    // Enter — открыть первый найденный проект; новый так не создаётся
+    if (e.key === "Enter") list.querySelector(".search-item.proj")?.click();
   };
   // ушли из поля — список закрывается; нажатие в списке успевает сработать
   field.addEventListener("focusout", () => setTimeout(() => !field.contains(document.activeElement) && field.isConnected && shut()));
