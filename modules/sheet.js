@@ -42,11 +42,16 @@ const h = (tag, cls, html) => {
 function cond(b) {
   if (!isWhole(b.fam)) return poles(b) === 4 ? ["L1", "L2", "L3", "N"] : ["L1", "L2", "L3"].slice(0, poles(b));
   const k = FAMILIES[b.fam]?.kind;
+  if (b.fam === "PW") return ["L1", "N"];
   if (k === "ctl" || k === "acc") return ["L1"];
   return b.attrs.PH === "1" ? ["L1", "N"] : ["L1", "L2", "L3"];
 }
 // проводники на выходе: трансформатор на 250 В и ниже — два провода, правый — N
-const condOut = (b) => (b.fam === "XF" && +b.attrs.UN > 0 && +b.attrs.UN <= 250 ? ["L1", "N"] : cond(b));
+// у блока питания — плюс и минус
+const condOut = (b) => (b.fam === "PW" ? ["+", "−"] : b.fam === "XF" && +b.attrs.UN > 0 && +b.attrs.UN <= 250 ? ["L1", "N"] : cond(b));
+// символ-прямоугольник во всю ширину фаз: провода входят в него каждый на своей оси, как в нашем чертеже
+// (нагрузка, ПЧ, блок питания); знаки внутри: ~ вход, ~ или = выход
+const BOX = { LD: [], VF: ["~", "~"], PW: ["~", "="] };
 // маркировка выводов — как на нашем чертеже (ACE TERMnn): силовой полюс 1L1/2T1, полюс N — N/N, вспомогательная цепь 1/2;
 // двигатель U1 V1 W1, трансформатор 1U…/2U…, ПЧ L1…/U V W, лампа X1/X2, реле A1/A2, контакт 13/14 или 11/12.
 // top — выводы входа по фазам, bot — выхода; у источника нет входа, у нагрузки — выхода
@@ -68,7 +73,7 @@ function terms(b) {
     case "VF": return { top: one(b), bot: ["U", "V", "W"] };
     case "LT": return { top: ["X1"], bot: ["X2"] };
     case "KA": case "SH": return { top: ["A1"], bot: ["A2"] };
-    case "PW": return { top: ["L"], bot: ["+"] };
+    case "PW": return { top: ["L", "N"], bot: ["+", "−"] };
     default: return { top: [c ? c[0] : "1"], bot: [c ? c[1] : "2"] };
   }
 }
@@ -181,6 +186,19 @@ export function createSheet(ctx, el, calcMod, kind) {
     const gm = largeGeom(b);
     const top = r.y + LARGE_TOP + gm.top * LK, bot = r.y + LARGE_TOP + gm.bot * LK;
     return isWhole(b.fam) ? { top: top - FAN, bot: bot + FAN, sym: [top, bot] } : { top, bot };
+  }
+  // прямоугольник символа: слева от оси первой фазы, сверху от верха клетки — в пикселях
+  function boxOf(b) {
+    const u = 1.5 * LK, span = (Math.max(cond(b).length, condOut(b).length) - 1) * PH_W;
+    const w = Math.max(span + 14, 30), y = LARGE_TOP + largeGeom(b).top * LK + 4 * u;
+    return { x: span / 2 - w / 2, y, w, h: 38 * u };
+  }
+  function boxSym(b) {
+    const { w, h } = boxOf(b), [a, z] = BOX[b.fam];
+    const wave = (x, y) => `M${x} ${y}c1.5-3 2.5-3 4 0s2.5 3 4 0`;
+    const sign = (s, x, y) => (s === "~" ? wave(x, y) : s === "=" ? `M${x} ${y - 1.5}h8M${x} ${y + 1.5}h8` : "");
+    const d = `M.6 .6H${w - 0.6}V${h - 0.6}H.6zM.6 ${h - 0.6}L${w - 0.6} .6${a ? sign(a, 3, 7) : ""}${z ? sign(z, w - 11, h - 7) : ""}`;
+    return `<svg class="sym" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><path d="${d}" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/></svg>`;
   }
   // высота линии nm шины; у остального — сама точка
   function lineY(it, b, nm, def) {
@@ -319,8 +337,12 @@ export function createSheet(ctx, el, calcMod, kind) {
       const e = ends(it, b);
       if (e.sym && !b.gone) {
         const x = colX(it.c) + WX, cx = x + ((cond(b).length - 1) * PH_W) / 2;
-        if (s.links.some((k) => k.endsWith(">" + id))) cond(b).forEach((nm, i) => line(`M${x + i * PH_W} ${e.top}L${cx} ${e.sym[0]}`, tone(nm, 0, color(id))));
-        if (s.links.some((k) => k.startsWith(id + ">"))) condOut(b).forEach((nm, i) => line(`M${cx} ${e.sym[1]}L${x + i * PH_W} ${e.bot}`, tone(nm, calcMod.results().res[id]?.U, color(id))));
+        // в прямоугольник — прямо, каждый провод на своей оси
+        const bx = BOX[b.fam] && boxOf(b);
+        const to = (i) => (bx ? x + i * PH_W : cx), y0 = bx ? r.y + bx.y + 1 : e.sym[0], y1 = bx ? r.y + bx.y + bx.h - 1 : e.sym[1]; // до линии рамки
+        if (s.links.some((k) => k.endsWith(">" + id))) cond(b).forEach((nm, i) => line(`M${x + i * PH_W} ${e.top}L${to(i)} ${y0}`, tone(nm, 0, color(id))));
+        // у блока питания выводы есть и без провода дальше — к ним подписаны + и −
+        if (s.links.some((k) => k.startsWith(id + ">")) || b.fam === "PW") condOut(b).forEach((nm, i) => line(`M${to(i)} ${y1}L${x + i * PH_W} ${e.bot}`, tone(nm, calcMod.results().res[id]?.U, color(id))));
       }
     }
     // пустые клетки: выбрать место или перетащить сюда
@@ -371,6 +393,12 @@ export function createSheet(ctx, el, calcMod, kind) {
     const left = `left:4px;right:${COL_W - WX + 18}px`;
     if (!MULTI) {
       d.innerHTML = `<div class="sym" style="left:${WX - 14}px;top:${SMALL_TOP - 2}px${color ? ";color:" + color : ""}">${small(b)}</div><div class="txt" style="${left};top:${SMALL_TOP - 4}px">${txt}</div>`;
+      drag(d, b.id, pick);
+      return d;
+    }
+    if (BOX[b.fam]) {
+      const bx = boxOf(b);
+      d.innerHTML = `<div class="sym" style="left:${WX + bx.x - 2}px;top:${bx.y - 2}px;width:${bx.w}px;height:${bx.h}px${color ? ";color:" + color : ""}">${boxSym(b)}</div><div class="txt" style="${left};top:${LARGE_TOP + 18}px">${txt}</div>`;
       drag(d, b.id, pick);
       return d;
     }
@@ -462,7 +490,7 @@ export function createSheet(ctx, el, calcMod, kind) {
 
   // своя библиотека листа: схема управления — аппараты управления и клеммы, силовые листы — всё, кроме управления
   function fits(f) {
-    const ok = LIB === "control" ? CONTROL.includes(f) || f === "T0" : !CONTROL.includes(f);
+    const ok = LIB === "control" ? CONTROL.includes(f) || f === "T0" : !CONTROL.includes(f) || f === "PW";
     if (!ok) ctx.toast(t(LIB === "control" ? "controlOnly" : "powerOnly"));
     return ok;
   }

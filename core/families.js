@@ -47,7 +47,7 @@ export const GROUPS = [
   { key: "point", icon: "BB", point: true, items: ["T0", "BB", "ATS", "CB", "DS"] },
   { key: "sources", icon: "SOURCES", items: ["LINE", "SRC"] },
   { key: "switches", icon: "CB", items: ["CB", "MS", "DS"] },
-  { key: "fusesXf", icon: "FU", items: ["FU", "XF"] },
+  { key: "fusesXf", icon: "FU", items: ["FU", "XF", "PW"] },
   { key: "motorCtl", icon: "MO", items: ["MO", "CR", "OL", "VF"] },
   { key: "terminals", icon: "T0", items: ["T0", "W0", "BUS"] },
   { key: "ctlDev", icon: "PB", items: CONTROL },

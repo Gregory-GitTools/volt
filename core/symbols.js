@@ -11,7 +11,8 @@ const SCH_L = S.replace('stroke-width="1.6"', 'stroke-width="1.5"');
 const blade = '<path d="M12 0V14M12 48V32L4 15"/>';
 const POLE = {
   CB: blade + '<path d="M9.5 11.5l5 5M14.5 11.5l-5 5"/>',
-  MS: blade + '<path d="M9.5 11.5l5 5M14.5 11.5l-5 5"/><path d="M14.5 22.5h4.5v5h-4.5"/>',
+  // автомат защиты двигателя: на выводе под ножом — тепловой (сверху) и электромагнитный I> (снизу) расцепители
+  MS: '<path d="M12 0V14M12 48V46M12 34V32L4 15"/><path d="M9.5 11.5l5 5M14.5 11.5l-5 5"/><path d="M5 34h14v12H5zM5 40h14"/><path d="M7.5 38.5h3v-3h3v3h3"/><path d="M9 41.5v3M11 41.5l3 1.5-3 1.5"/>',
   DS: blade + '<path d="M8 14h8"/><circle cx="12" cy="14" r="0.1"/>',
   CR: blade + '<path d="M8.5 14a3.5 3.5 0 0 1 7 0"/>',
   FU: '<path d="M12 0V48"/><rect x="7" y="12" width="10" height="24"/>',
@@ -79,12 +80,22 @@ export function large(b) {
   for (let i = 0; i < n; i++) {
     s += `<g transform="translate(${i * POLE_W + 1} 0)">${g}</g>`;
   }
-  const linked = ["CB", "MS", "DS", "CR", "ATS"].includes(b.fam) && n > 1;
-  const link = linked ? `<path d="M4 22H${b.fam === "CR" ? w : w - 6}" stroke-dasharray="2 2"/>` : ""; // у контактора — до катушки
-  const c0 = w; // катушка — правее последнего полюса
-  const coil = b.fam === "CR" ? `<path d="M${c0} 22h4"/><rect x="${c0 + 4}" y="16" width="10" height="12"/>` : "";
+  // механическая связь — по одной тонкой чёрточке между ножами (нож на высоте связи — x = 8.3 + 14i);
+  // у контактора — и до катушки, у автомата защиты двигателя — от ручного привода слева
+  const at = [];
+  if (["CB", "MS", "DS", "CR", "ATS"].includes(b.fam) && (n > 1 || b.fam !== "CB")) for (let i = 0; i < n; i++) at.push(8.3 + i * POLE_W);
+  if (b.fam === "MS") at.unshift(-1);
+  if (b.fam === "CR") at.push(w + 4);
+  let link = "";
+  for (let i = 1; i < at.length; i++) {
+    const c = (at[i - 1] + at[i]) / 2;
+    link += `M${c - 3} 22H${c + 3}`;
+  }
+  link = link ? `<path d="${link}" stroke-width=".7"/>` : "";
+  const hand = b.fam === "MS" ? '<path d="M-7 19h6v6h-6zM-4 19v6M-7 22h6"/>' : "";
+  const coil = b.fam === "CR" ? `<rect x="${w + 4}" y="16" width="10" height="12"/>` : "";
   const extra = b.fam === "CR" ? 18 : 0;
-  return `<svg class="sym" viewBox="0 -4 ${w + extra} 56" width="${(w + extra) * 1.5}" height="84" ${OPEN}><g ${SCH_L}>${s}${link}${coil}</g></svg>`;
+  return `<svg class="sym" viewBox="0 -4 ${w + extra} 56" width="${(w + extra) * 1.5}" height="84" ${OPEN}><g ${SCH_L}>${s}${link}${hand}${coil}</g></svg>`;
 }
 
 // значки только для барабана (на схеме — с выводами): клемма — перечёркнутый кружок

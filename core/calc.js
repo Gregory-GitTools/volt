@@ -59,6 +59,8 @@ export function graph(p) {
 function own(b) {
   const a = b.attrs;
   const kind = FAMILIES[b.fam]?.kind;
+  // блок питания для сети — потребитель: выходное напряжение × ток
+  if (b.fam === "PW") return { P: (parseFloat(a.UC) * num(a.IN)) / 1000 || 0, Q: 0 };
   if (kind !== "load") return null;
   const cos = Math.min(Math.max(num(a.COS, 1), 0.05), 1);
   const pe = num(a.P) / (b.fam === "MO" ? num(a.EFF, 1) || 1 : 1);
@@ -80,6 +82,7 @@ function voltage(p, g, id, seen = new Set()) {
 // однофазная ли ветвь: задано у самого блока или все потребители ниже однофазные
 function single(p, g, id, seen = new Set()) {
   const b = p.blocks[id];
+  if (b.fam === "PW") return true;
   if (b.attrs.PH) return b.attrs.PH === "1";
   if (seen.has(id)) return null;
   seen.add(id);
