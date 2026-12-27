@@ -21,7 +21,7 @@ const DICT = {
     blocks: "блоков", close: "Закрыть", off: "Выключить", power: "Мощность", cursor: "Курсор", time: "Время",
   },
   en: {
-    search: "Search project", parts: "Equipment", sources: "Sources", switches: "Switches", fusesXf: "Fuses and transformers", motorCtl: "Motor control", terminals: "Terminals and connectors", accessories: "Accessories", tieOnly: "Point takes a wire, ATS, switch disconnector or breaker", calc: "Calculator", line: "Single-line diagram", principal: "Schematic",
+    search: "Search project", parts: "Equipment", sources: "Sources", switches: "Switches", fusesXf: "Fuses and transformers", motorCtl: "Motor control", terminals: "Terminals and connectors", tieOnly: "Point takes a wire, ATS, switch disconnector or breaker", calc: "Calculator", line: "Single-line diagram", principal: "Schematic",
     control: "Control circuit", plc: "PLC logic", chart: "Chart", settings: "Settings", soon: "In development",
     phoneOnly: "On phone: calculator and settings only", newProject: "Project", projects: "Projects", field: "Field", foldAll: "Collapse", unfoldAll: "Expand", customField: "Custom field", customer: "Customer", customerAddr: "Customer address", customerContact: "Customer contacts", contractor: "Contractor", contractorAddr: "Contractor address", contractorContact: "Contractor contacts", siteAddr: "Site address", noProjects: "No projects",
     share: "Share", install: "Install", language: "Interface language", panel: "Properties panel",
