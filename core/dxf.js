@@ -1,8 +1,8 @@
 // Импорт чертежа AutoCAD (DXF — «Сохранить как» в AutoCAD): все листы — разом на поле «Схема управления»,
-// аппараты чертежа (вставки блоков с атрибутом TAG1) — блоками проекта, Layout чертежа — их внешним видом.
+// аппараты чертежа (вставки блоков с атрибутом TAG1 или TAG1F) — блоками проекта, Layout чертежа — их внешним видом.
 // Лист — вставка рамки (атрибут WD_TB или имя блока «рамка/штамп/frame/title»); что вне рамок — отдельным листом.
-// Внешний вид аппарата на Layout ищется так: вставка с атрибутом P_TAG1 (посадочное место AutoCAD Electrical)
-// или надпись, равная обозначению аппарата, внутри наименьшего замкнутого контура, где других обозначений нет.
+// Внешний вид аппарата на Layout ищется так: вставка с атрибутом P_TAG1 (посадочное место AutoCAD Electrical) или NAME = обозначению,
+// иначе надпись, равная обозначению аппарата, внутри наименьшего замкнутого контура, где других обозначений нет.
 import { FAMILIES, ATTRS } from "./families.js";
 import { makeBlock } from "./model.js";
 import { famByTag } from "./library.js";
@@ -315,7 +315,9 @@ export function importInto(p, buf) {
   const D = parse(decode(buf));
   const { prims, inserts } = flatten(D);
   if (!prims.length) return null;
-  const tagged = inserts.filter((x) => x.attrs.TAG1 && !x.attrs.WD_TB);
+  // обозначение: TAG1, у закреплённых — TAG1F; рамки листов — не аппараты
+  const tagOf = (x) => x.attrs.TAG1 || x.attrs.TAG1F || "";
+  const tagged = inserts.filter((x) => tagOf(x) && !("WD_TB" in x.attrs) && !FRAME.test(x.name));
   const frames = inserts.filter((x) => "WD_TB" in x.attrs || FRAME.test(x.name)).map((x) => bboxOf(prims, x.from, x.to)).filter((b) => b[2] > b[0]);
   // аппараты: по обозначению — один блок; дочерние (контакты с TAG2) — к нему же
   const byTag = new Map();
@@ -332,9 +334,9 @@ export function importInto(p, buf) {
   const fromFile = {};
   const attrDef = (k) => ATTRS.find((a) => a.key === k || a.ace === k);
   for (const ins of tagged) {
-    const b = blockOf(ins.attrs.TAG1, ins);
+    const b = blockOf(tagOf(ins), ins);
     for (const [k, v] of Object.entries(ins.attrs)) {
-      if (!v || k === "TAG1" || JUNK.test(k)) continue;
+      if (!v || k === "TAG1" || JUNK.test(k) || /^\d+$/.test(k)) continue;
       const a = attrDef(k);
       let key = a?.key;
       if (!key) {
@@ -350,7 +352,7 @@ export function importInto(p, buf) {
     }
     hits.push({ id: b.id, b: bboxOf(prims, ins.from, ins.to) });
   }
-  for (const ins of inserts.filter((x) => x.attrs.TAG2 && !x.attrs.TAG1)) {
+  for (const ins of inserts.filter((x) => x.attrs.TAG2 && !tagOf(x))) {
     const b = byTag.get(ins.attrs.TAG2);
     if (b) hits.push({ id: b.id, b: bboxOf(prims, ins.from, ins.to) });
   }
@@ -360,12 +362,17 @@ export function importInto(p, buf) {
   const own = new Set(); // примитивы внутри вставок-аппаратов — не надписи Layout
   for (const ins of [...tagged, ...inserts.filter((x) => x.attrs.TAG2)]) for (let i = ins.from; i < ins.to; i++) own.add(i);
   const looks = [];
-  for (const ins of inserts.filter((x) => x.attrs.P_TAG1 && byTag.has(x.attrs.P_TAG1))) looks.push({ b: byTag.get(ins.attrs.P_TAG1), box: bboxOf(prims, ins.from, ins.to) });
+  // посадочное место: P_TAG1 AutoCAD Electrical или NAME (подпись блока Layout) = обозначение аппарата
+  const placeOf = (x) => (byTag.has(x.attrs.P_TAG1) && x.attrs.P_TAG1) || (!tagOf(x) && byTag.has(x.attrs.NAME) && x.attrs.NAME) || "";
+  for (const ins of inserts) {
+    const t = placeOf(ins);
+    if (t && !looks.some((x) => x.b === byTag.get(t))) looks.push({ b: byTag.get(t), box: bboxOf(prims, ins.from, ins.to) });
+  }
   const labels = [];
   prims.forEach((q, i) => q.t === "text" && !own.has(i) && byTag.has(q.s.trim()) && labels.push({ tag: q.s.trim(), x: q.x, y: q.y + q.h / 2 }));
   const shapes = [];
   prims.forEach((q, i) => q.t === "line" && q.closed && !own.has(i) && shapes.push(bboxOf(prims, i, i + 1)));
-  for (const ins of inserts) if (!ins.attrs.TAG1 && !ins.attrs.TAG2 && !ins.attrs.P_TAG1 && !("WD_TB" in ins.attrs) && !FRAME.test(ins.name)) shapes.push(bboxOf(prims, ins.from, ins.to));
+  for (const ins of inserts) if (!tagOf(ins) && !ins.attrs.TAG2 && !placeOf(ins) && !("WD_TB" in ins.attrs) && !FRAME.test(ins.name)) shapes.push(bboxOf(prims, ins.from, ins.to));
   const at = (b, l) => l.x >= b[0] && l.x <= b[2] && l.y >= b[1] && l.y <= b[3];
   for (const l of labels) {
     const b = byTag.get(l.tag);
