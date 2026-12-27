@@ -49,7 +49,7 @@ export function createCalculator(ctx, el) {
     const margin = hasBlocks(pr);
     let y = margin ? ROW_H + 6 + HEAD_H : 0;
     pr.layers.forEach((l, li) => {
-      const head = li ? HEAD_H : 0; // над верхним рядом слоя нет
+      const head = M.hasHead(pr, l) ? HEAD_H : 0; // над верхним рядом слоя — только если там шина или аппарат
       rows.push({ l, y, cy: y + head, hgt: ROW_H, bus: y + head / 2 });
       y += head + ROW_H + 6;
     });
@@ -138,12 +138,13 @@ export function createCalculator(ctx, el) {
       name.style.height = HEAD_H + "px";
       name.style.width = NAME_W - 8 + "px";
       name.innerHTML = `<span>${esc(M.layerName(pr, l, t("layer")) || t("inputs"))}</span>`;
-      if (!li) name.style.top = r.cy + "px";
+      const headed = M.hasHead(pr, l);
+      if (!headed) name.style.top = r.cy + "px";
       name.onclick = () => li && ctx.select({ type: "layer", id: l.id });
       grid.append(name);
 
-      // участки заголовка (у верхнего ряда заголовка нет)
-      for (const s of li ? l.segs : []) {
+      // участки заголовка (у верхнего ряда — простой провод, его не рисуем)
+      for (const s of headed ? l.segs : []) {
         const b = pr.blocks[s.id];
         const bus = b.conn === "bus";
         const multi = bus && PERWIRE.includes(b.fam);
@@ -167,7 +168,7 @@ export function createCalculator(ctx, el) {
       }
       // швы точки: наведение — «×», нажатие — выделить место; точка здесь замкнута,
       // пока сюда не поставят секционный аппарат (провод — снова замкнуть)
-      for (let c = 1; li && c < pr.cols; c++) {
+      for (let c = 1; headed && c < pr.cols; c++) {
         if (l.ties.some((x) => x.at === c)) continue;
         const on = sel.type === "gap" && sel.layer === l.id && sel.at === c;
         const j = h("div", "joint" + (on ? " on" : ""), on ? "" : "×");
@@ -180,7 +181,7 @@ export function createCalculator(ctx, el) {
         grid.append(j);
       }
       // секционные аппараты
-      for (const tie of li ? l.ties : []) {
+      for (const tie of headed ? l.ties : []) {
         const b = pr.blocks[tie.id];
         const d = h("div", "tie" + (sel.type === "block" && sel.id === tie.id ? " on" : ""), small(b).replace('width="24" height="48"', 'width="13" height="26"'));
         d.title = `${tagOf(b)} ${famName(b.fam, getLang())}`;
@@ -239,7 +240,7 @@ export function createCalculator(ctx, el) {
       edge("top", -1, 0);
       edge("bottom", pr.layers.length, geo.bottom);
       // точка под последним рядом — видна сразу, становится настоящей, когда ниже ставят аппарат
-      const name = h("div", "lname pale", `<span>${esc(t("layer"))} ${pr.layers.length}</span>`);
+      const name = h("div", "lname pale", `<span>${esc(t("layer"))} ${pr.layers.length + (M.hasHead(pr, pr.layers[0]) ? 1 : 0)}</span>`);
       name.style.top = geo.strip + "px";
       name.style.height = HEAD_H + "px";
       name.style.width = NAME_W - 8 + "px";

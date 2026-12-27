@@ -62,8 +62,9 @@ export function sheetFrom(p, g) {
   const put = (b, it) => (items[b.id] = { ...it, ...look(b) });
   p.layers.forEach((l, li) => {
     const head = 2 * li - 1, row = 2 * li;
-    for (const s of li ? l.segs : []) if (drawable(p.blocks[s.id])) put(p.blocks[s.id], { c: s.from, r: head, w: s.to - s.from + 1, head: true });
-    for (const x of li ? l.ties : []) put(p.blocks[x.id], { c: x.at, r: head, tie: true });
+    const headed = M.hasHead(p, l);
+    for (const s of headed ? l.segs : []) if (drawable(p.blocks[s.id])) put(p.blocks[s.id], { c: s.from, r: head, w: s.to - s.from + 1, head: true });
+    for (const x of headed ? l.ties : []) put(p.blocks[x.id], { c: x.at, r: head, tie: true });
     for (const b of Object.values(p.blocks)) if (b.layer === l.id && !b.head && !b.tie && b.col != null && drawable(b)) put(b, { c: b.col, r: row });
   });
   // пустые ряды точек сверху не нужны

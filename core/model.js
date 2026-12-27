@@ -33,7 +33,11 @@ function nextTag(p, letter) {
 
 export const layerIndex = (p, id) => p.layers.findIndex((l) => l.id === id);
 // слой 0 — верхний ряд (вводы): без заголовка и без имени; дальше «Точка 1», «Точка 2»…
-export const layerName = (p, l, word = "Точка") => l.name || (p.layers.indexOf(l) ? `${word} ${p.layers.indexOf(l)}` : "");
+// если вводы убрали и наверху осталась шина — номера точек прежние
+export function layerName(p, l, word = "Точка") {
+  const n = p.layers.indexOf(l) + (plainHead(p, p.layers[0]) ? 0 : 1);
+  return l.name || (n ? `${word} ${n}` : "");
+}
 
 export function addLayer(p, index) {
   const head = makeBlock(p, "BUS", { conn: "direct", head: true });
@@ -50,12 +54,14 @@ export function removeLayer(p, index) {
   p.layers.splice(index, 1);
 }
 
-// крайний ряд опустел — убрать его: сверху источником становится следующая точка, снизу — предыдущая;
-// заголовок, который при этом пропадает, должен быть пустым — аппараты в нём молча не теряем
+// крайний ряд опустел — убрать только его, схема не меняется: сверху верхним становится следующий слой со своим заголовком
+// (шина остаётся шиной), снизу — предыдущий; заголовок, который при этом пропадает, должен быть пустым
 const rowEmpty = (p, l) => !Object.values(p.blocks).some((b) => b.layer === l.id && !b.head);
 const plainHead = (p, l) => !l.ties.length && l.segs.every((s) => p.blocks[s.id]?.fam === "BUS" && p.blocks[s.id].conn === "direct");
+// заголовок виден у всех слоёв, кроме верхнего; у верхнего — только если он не простой провод
+export const hasHead = (p, l) => p.layers.indexOf(l) > 0 || !plainHead(p, l);
 export function trimEdges(p) {
-  while (p.layers.length > 1 && rowEmpty(p, p.layers[0]) && plainHead(p, p.layers[1])) {
+  while (p.layers.length > 1 && rowEmpty(p, p.layers[0]) && plainHead(p, p.layers[0])) {
     const l = p.layers.shift();
     for (const b of Object.values(p.blocks)) if (b.layer === l.id) removeBlock(p, b.id);
   }
@@ -157,7 +163,8 @@ export function changeFamily(p, id, fam) {
   b.chart = !!f.chart && b.chart !== false;
 }
 
-// разделить участок заголовка по столбцу at; новый участок ничего не наследует, кроме шины — шина остаётся шиной с теми же фазами;
+// разделить участок заголовка по столбцу at; новый участок ничего не наследует, кроме общего соединения —
+// у шины, АВР и прочих участков-шин правая часть становится шиной с теми же фазами;
 // withTie — поставить между участками секционный аппарат
 export function splitSeg(p, li, at, withTie) {
   const l = p.layers[li];
@@ -165,9 +172,9 @@ export function splitSeg(p, li, at, withTie) {
   if (!s || s.from >= at) return;
   const was = p.blocks[s.id];
   const nb = makeBlock(p, "BUS", { conn: "direct", head: true, layer: l.id });
-  if (was.fam === "BB") {
+  if (was.conn === "bus") {
     changeFamily(p, nb.id, "BB");
-    Object.assign(nb.attrs, { IN: was.attrs.IN, POL: was.attrs.POL, NEUT: was.attrs.NEUT, PE: was.attrs.PE });
+    for (const k of ["IN", "POL", "NEUT", "PE"]) if (was.attrs[k] != null) nb.attrs[k] = was.attrs[k];
     nb.conn = "bus";
   }
   l.segs.splice(l.segs.indexOf(s) + 1, 0, { id: nb.id, from: at, to: s.to });
