@@ -1,0 +1,92 @@
+// Маркировка проводов: список бирок проекта p.marks и его проверка.
+// Бирка: { id, m: "-X3:L", n: проводов в точке, ok: проверена, note: уточнение, at: [{ s: "/3.B2", x, y }] — места на листах чертежа }
+import { termList, termOf } from "./terms.js";
+
+const uid = () => Math.random().toString(36).slice(2, 10);
+export const newMark = (m = "", extra = {}) => ({ id: uid(), m, n: 1, ...extra });
+
+// «-X3:L» → аппарат и вывод; двоеточие может быть и в обозначении — вывод после последнего
+export function split(m) {
+  const i = m.lastIndexOf(":");
+  return i < 0 ? { tag: m.trim(), term: "" } : { tag: m.slice(0, i).trim(), term: m.slice(i + 1).trim() };
+}
+const bare = (tag) => String(tag || "").trim().replace(/^-/, "").toUpperCase();
+
+// похожие русские буквы — латиницей, регистр и нули впереди не важны: так видно повтор, который глазом не отличить
+const LOOK = { "А": "A", "В": "B", "Е": "E", "К": "K", "М": "M", "Н": "H", "О": "O", "Р": "P", "С": "C", "Т": "T", "У": "Y", "Х": "X" };
+const same = (m) => m.toUpperCase().replace(/[АВЕКМНОРСТУХ]/g, (c) => LOOK[c]).replace(/\s+/g, "").replace(/:0+(?=\d)/, ":");
+
+// аппараты проекта, у которых бывают бирки: не шины-провода, не кабели, не аксессуары
+const devices = (p) => Object.values(p.blocks).filter((b) => !b.owner && !b.of && b.attrs.TAG1 && !["BUS", "W0"].includes(b.fam));
+
+// обозначение → аппарат
+export function finder(p) {
+  const map = new Map();
+  for (const b of devices(p)) if (!map.has(bare(b.attrs.TAG1))) map.set(bare(b.attrs.TAG1), b);
+  return (m) => map.get(bare(split(m).tag)) || null;
+}
+
+// список проверки: { kind: error | double | note, code, text, ids: бирки, block: аппарат }
+export function check(p) {
+  const marks = p.marks || [], find = finder(p), out = [];
+  const add = (kind, code, text, ids, block) => out.push({ kind, code, text, ids, block });
+  const groups = new Map();
+  for (const x of marks) {
+    const m = x.m.trim(), { tag, term } = split(m);
+    if (!m) {
+      add("error", "mkEmpty", "", [x.id]);
+      continue;
+    }
+    groups.set(same(m), [...(groups.get(same(m)) || []), x]);
+    if (/[^\x20-\x7e]/.test(m)) add("error", "mkLetters", m, [x.id]);
+    else if (!/^-[^:\s][^\s]*$/.test(m) || (m.includes(":") && !term) || tag === "-") add("error", "mkForm", m, [x.id]);
+    if (!find(m)) add("error", "mkNoDevice", m, [x.id]);
+    if (!term) add("note", "mkNoTerm", m, [x.id]);
+    if (x.n > 1) add("note", "mkWires", `${m} × ${x.n}`, [x.id]);
+    if (x.note) add("note", "", `${m} — ${x.note}`, [x.id]);
+  }
+  for (const g of groups.values()) if (g.length > 1) add("double", "mkDouble", `${g[0].m} × ${g.length}`, g.map((x) => x.id));
+  // одно обозначение у двух аппаратов в одном месте
+  const tags = new Map();
+  for (const b of devices(p)) {
+    const k = [b.attrs.INST || "", b.attrs.LOC || "", bare(b.attrs.TAG1)].join("|");
+    tags.set(k, [...(tags.get(k) || []), b]);
+  }
+  for (const g of tags.values()) if (g.length > 1) add("double", "mkTagDouble", `${g[0].attrs.TAG1} × ${g.length}`, [], g[1].id);
+  // аппараты того же шкафа (места), у которых нет ни одной бирки
+  const marked = new Set(marks.map((x) => find(x.m)).filter(Boolean));
+  const places = new Set([...marked].map((b) => b.attrs.LOC || ""));
+  for (const b of devices(p)) if (!marked.has(b) && places.has(b.attrs.LOC || "")) add("note", "mkNoMarks", b.attrs.TAG1, [], b.id);
+  return out;
+}
+
+// повторы — в одну бирку: провода складываются, места и уточнения собираются
+export function merge(p, ids) {
+  const [first, ...rest] = p.marks.filter((x) => ids.includes(x.id));
+  for (const x of rest) {
+    first.n += x.n;
+    first.at = [...(first.at || []), ...(x.at || [])].filter((a, i, l) => l.findIndex((b) => b.x === a.x && b.y === a.y) === i);
+    first.note = [first.note, x.note].filter(Boolean).join("; ");
+  }
+  first.ok = false;
+  p.marks = p.marks.filter((x) => x === first || !ids.includes(x.id));
+}
+
+// бирки из выводов аппаратов проекта: аппараты, у которых бирки уже есть, не трогаются; у аппарата с чертежа — только
+// выводы, которые на нём подписаны (TERMnn): остальные номера — наши, по умолчанию, чертежу они не принадлежат
+export function collect(p) {
+  const have = new Set((p.marks || []).map((x) => bare(split(x.m).tag)));
+  const drawn = new Set(Object.values(p.sheets || {}).flatMap((s) => (s.dxf?.hits || []).map((h) => h.id)));
+  const out = new Set();
+  for (const b of Object.values(p.blocks)) {
+    const main = p.blocks[b.owner] || p.blocks[b.of] || b, tag = main.attrs.TAG1;
+    if (!tag || have.has(bare(tag))) continue;
+    for (const x of termList(b)) {
+      if (drawn.has(main.id) && !b.attrs[x.key]) continue;
+      const v = termOf(b, x);
+      if (v) out.add(`${tag.startsWith("-") ? "" : "-"}${tag}:${v}`);
+    }
+  }
+  (p.marks ||= []).push(...[...out].map((m) => newMark(m)));
+  return out.size;
+}

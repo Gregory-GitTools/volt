@@ -8,6 +8,7 @@ so drawings open in AutoCAD Electrical as native.
 
 - [docs/ace-symbols-rules.md](docs/ace-symbols-rules.md) — symbol generation rules (RU)
 - [docs/ace-symbols-appendix-families.md](docs/ace-symbols-appendix-families.md) — attribute table per family
+- [docs/terminal-numbering.md](docs/terminal-numbering.md) — terminal and contact numbering guide, drawing checklist (RU)
 - `tools/` — extraction of the AutoCAD Electrical 2020 libraries: `mk_scr.py` → accoreconsole → `parse.py` → `fam.py`
 
 ## Calculator (first module)
@@ -20,6 +21,7 @@ Open `index.html` over HTTP in Chrome (GitHub Pages or any local server). The on
   in its branch. Move a block to change its connection; occupied cells push neighbours aside.
 - Loads are summed downstream (worst case for multiple supplies / ATS); current, rated current and overload per node.
 - Chart: generic trip bands (IEC 60898 B/C/D, IEC 60947-4-1 class 10, gG) with a cursor readout.
+- Wire marking: `modules/marking.js` (editable label list, links to the drawing, own window), `core/marks.js` (checks: errors, duplicates, points to clarify), `core/xls.js` (`.xls` export, one column, text cells).
 - `core/model.js` — data model, `core/calc.js` — connections and calculation, `core/families.js` — families and
   reserved attributes (ACE names), `core/symbols.js` — symbols, `modules/` — calculator and chart.
 

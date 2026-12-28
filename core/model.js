@@ -169,7 +169,7 @@ export function mergeProject(p, o) {
   const ids = {};
   for (const id of [...Object.keys(o.blocks), ...o.layers.map((l) => l.id)]) ids[id] = uid();
   o = JSON.parse(JSON.stringify(o).replace(/[a-z0-9]+/g, (m) => ids[m] || m));
-  const off = p.cols, lmap = {};
+  const off = p.cols, lmap = {}, tags = {};
   setCols(p, off + o.cols);
   while (p.layers.length < o.layers.length) addLayer(p, p.layers.length);
   p.layers.forEach((l, i) => {
@@ -188,7 +188,7 @@ export function mergeProject(p, o) {
     if (b.layer) b.layer = lmap[b.layer];
     if (b.col != null) b.col += off;
     const tag = b.attrs.TAG1;
-    if (tag && Object.values(p.blocks).some((x) => x.attrs.TAG1 === tag)) b.attrs.TAG1 = nextTag(p, FAMILIES[b.fam]?.letter || "X");
+    if (tag && Object.values(p.blocks).some((x) => x.attrs.TAG1 === tag)) tags["-" + tag.replace(/^-/, "")] = "-" + (b.attrs.TAG1 = nextTag(p, FAMILIES[b.fam]?.letter || "X"));
     p.blocks[b.id] = b;
   }
   for (const [k, s] of Object.entries(o.sheets || {})) {
@@ -197,6 +197,11 @@ export function mergeProject(p, o) {
     for (const [id, it] of Object.entries(s.items)) to.items[id] = { ...it, c: it.c + off };
     to.links.push(...s.links);
   }
+  // бирки — в конец списка; места чертежа другого проекта сюда не переносятся
+  if (o.marks?.length) (p.marks ||= []).push(...o.marks.map(({ at, ...x }) => {
+    const i = x.m.lastIndexOf(":"), tag = i < 0 ? x.m : x.m.slice(0, i);
+    return { ...x, id: uid(), m: (tags[tag] || tag) + (i < 0 ? "" : x.m.slice(i)) };
+  }));
   for (const a of o.attrs || []) if (!(p.attrs ||= []).some((x) => x.key === a.key)) p.attrs.push(a);
 }
 

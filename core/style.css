@@ -2076,3 +2076,114 @@ body.no-side .fold-row {
   color: #ff00bf;
   -webkit-text-stroke: 0.6px currentColor;
 }
+
+/* ---------- маркировка: таблица бирок слева, проверка справа; справа поле под кнопки ---------- */
+.marking {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  gap: 10px;
+  padding: 10px 64px 10px 10px;
+}
+
+.marking[hidden] {
+  display: none;
+}
+
+.mark-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.mark-main > .cat-bar > .check-row {
+  margin: 0 8px;
+  white-space: nowrap;
+}
+
+.mark-main > .cat-bar > .tbtn {
+  white-space: nowrap;
+  flex: none;
+}
+
+.mark-count {
+  margin: 0 8px 0 2px;
+  white-space: nowrap;
+}
+
+.mark-table td:has(> .mk-m) {
+  min-width: 130px;
+}
+
+.mark-table td:has(> .mk-n) {
+  width: 62px;
+}
+
+.mark-table td:has(> .mk-note) {
+  width: 32%;
+  max-width: none;
+}
+
+.mark-table td > .inp {
+  min-width: 0;
+  background: transparent;
+  border-color: transparent;
+}
+
+.mark-table td > .inp:focus {
+  background: var(--panel);
+  border-color: var(--accent);
+}
+
+.mark-table input[type="checkbox"] {
+  display: block;
+  margin: auto;
+}
+
+.mark-table tr.ok .mk-m {
+  color: var(--muted);
+}
+
+.mark-table tr.bad-error .mk-m {
+  color: var(--warn);
+}
+
+.mark-table tr.bad-double .mk-m,
+.sec.mk-double {
+  color: #f9a825;
+}
+
+.sec.mk-error {
+  color: var(--warn);
+}
+
+.mark-link {
+  padding: 0;
+  margin-right: 8px;
+  border: none;
+  background: none;
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.mark-link:hover {
+  text-decoration: underline;
+}
+
+.mark-side {
+  width: 340px;
+  flex: none;
+  overflow: auto;
+}
+
+/* вывод, на который ведёт ссылка из маркировки */
+.dxf-pin {
+  position: absolute;
+  width: 34px;
+  height: 34px;
+  margin: -17px 0 0 -17px;
+  border: 2px solid var(--warn);
+  border-radius: 50%;
+  pointer-events: none;
+}

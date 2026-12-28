@@ -12,6 +12,7 @@ import * as DXF from "./dxf.js";
 import { createView, VIEW_CMDS, needsField } from "./view.js";
 import { createCalculator } from "../modules/calculator.js";
 import { createSheet } from "../modules/sheet.js";
+import { createMarking } from "../modules/marking.js";
 import { createChart } from "../modules/chart.js";
 
 const $ = (id) => document.getElementById(id);
@@ -24,6 +25,7 @@ const MODES = [
   { key: "line", ready: true, tone: "#43a047" },
   { key: "principal", ready: true, tone: "#fb8c00" },
   { key: "control", ready: true, tone: "#7c4dff" },
+  { key: "marking", ready: true, tone: "#00acc1" },
   { key: "plc", tone: "#039be5" },
   { key: "chart", ready: true, tone: "#e53935" },
   { key: "settings", ready: true, phone: true, tone: "#546e7a" },
@@ -68,7 +70,10 @@ const ctx = {
     ctx.sel = sel;
     if (phone.matches && sel.type !== "project") showSide(true);
     renderAll(true);
+    // маркировка в другом окне покажет бирки этого аппарата
+    if (ctx.view !== "marking" && sel.type === "block") link.postMessage({ do: "device", p: ctx.p.id, id: sel.id });
   },
+  goto: (a) => goto(a),
   // внешний вид аппарата: из Layout проекта, иначе из базы по производителю и артикулу
   lookOf(b) {
     const own = ctx.p?.looks?.[b.id];
@@ -96,15 +101,20 @@ for (const k of SHEETS) {
   $("scheme").append(el);
   sheets[k] = { el, mod: createSheet(ctx, el, calc, k) };
 }
+// маркировка — таблица: своё поле без сетки, вместо листа
+const markEl = document.createElement("div");
+$("scheme").append(markEl);
+const marking = createMarking(ctx, markEl, calc);
+const onMarks = () => !!ctx.p && ctx.view === "marking";
 const onSheet = () => !!ctx.p && SHEETS.includes(ctx.view);
 
 // масштаб рабочего поля, а не браузера: Ctrl+колесо (и щипок тачпада), Ctrl+плюс/минус/0, два пальца на экране.
 // У калькулятора и каждого листа свой масштаб, точка под курсором остаётся на месте
 const ZOOM_MIN = 0.1, ZOOM_MAX = 4;
 const zooms = JSON.parse(localStorage.getItem("volt-zoom") || "{}");
-const zoomKey = () => (onSheet() ? ctx.view : "calc");
-const zoomEl = (k) => (k === "calc" ? calcEl : sheets[k].el);
-for (const k of ["calc", ...SHEETS]) zoomEl(k).style.zoom = zooms[k] || 1;
+const zoomKey = () => (onSheet() || onMarks() ? ctx.view : "calc");
+const zoomEl = (k) => (k === "calc" ? calcEl : k === "marking" ? markEl : sheets[k].el);
+for (const k of ["calc", ...SHEETS, "marking"]) zoomEl(k).style.zoom = zooms[k] || 1;
 // линии листов и калькулятора — в один пиксель экрана, как AutoCAD, при любой плотности экрана и масштабе поля
 const hair = () => ["calc", ...SHEETS].forEach((k) => zoomEl(k).style.setProperty("--hair", 1 / devicePixelRatio / (+zoomEl(k).style.zoom || 1) + "px"));
 const watchDpr = () => matchMedia(`(resolution: ${devicePixelRatio}dppx)`).addEventListener("change", () => (hair(), watchDpr()), { once: true });
@@ -153,7 +163,7 @@ $("scheme").addEventListener("touchmove", (e) => {
 $("scheme").addEventListener("touchend", (e) => {
   if (e.touches.length < 2) pinch.d = 0;
 });
-const sheet = () => (onSheet() ? sheets[ctx.view].mod : calc); // куда ставить и что удалять
+const sheet = () => (onSheet() ? sheets[ctx.view].mod : onMarks() ? marking : calc); // куда ставить и что удалять
 const view = createView({ scheme: $("scheme"), el: () => zoomEl(zoomKey()), key: zoomKey, zoom: zoomNow, zoomTo, onTool: () => renderRail() });
 const chart = createChart(ctx, $("chart"));
 
@@ -192,7 +202,9 @@ function renderAll(side = true) {
   track();
   saveSession();
   calc.render();
-  calcEl.hidden = onSheet();
+  calcEl.hidden = onSheet() || onMarks();
+  markEl.hidden = !onMarks();
+  if (onMarks()) marking.render();
   for (const k of SHEETS) {
     const on = onSheet() && ctx.view === k;
     sheets[k].el.hidden = !on;
@@ -207,7 +219,7 @@ function renderAll(side = true) {
 
 // ---------- закладки: нажать — вид; перетащить по полосе — порядок; утащить с полосы — вид в своём окне,
 // его можно поставить на другой монитор; окна одного проекта видят изменения друг друга ----------
-const VIEWS = ["calc", ...SHEETS];
+const VIEWS = ["calc", ...SHEETS, "marking"];
 function renderTabs() {
   const bar = $("tabs");
   bar.hidden = phone.matches;
@@ -388,6 +400,67 @@ addEventListener("storage", (e) => {
   renderAll(!document.activeElement?.closest?.("#side input, #side select, #side textarea"));
 });
 
+// ---------- ссылка из маркировки: показать вывод на чертеже. Показывает окно, где чертёж уже открыт, потом главное окно,
+// а если других окон нет — новое ----------
+const link = new BroadcastChannel("volt");
+let answered = null;
+link.onmessage = ({ data: d }) => {
+  if (d.do === "taken") return answered?.(d.n);
+  if (!ctx.p || d.p !== ctx.p.id) return;
+  if (d.do === "device" && onMarks()) return marking.showDevice(d.id);
+  if (d.do !== "goto") return;
+  const view = placeView(d.a);
+  const mine = d.main ? !solo : ctx.view === view;
+  if (!mine) return;
+  link.postMessage({ do: "taken", n: d.n });
+  showPlace(d.a);
+};
+// вид, где есть это место: чертёж с координатами или местом аппарата, лист с аппаратом, иначе калькулятор
+function placeView(a) {
+  const has = (k) => ctx.p.sheets?.[k];
+  return SHEETS.find((k) => has(k)?.dxf && (a.x != null || has(k).dxf.hits.some((x) => x.id === a.id))) || SHEETS.find((k) => has(k)?.items[a.id]) || "calc";
+}
+const ask = (msg, ms) => new Promise((ok) => {
+  const n = Math.random(), done = (v) => {
+    clearTimeout(timer);
+    answered = null;
+    ok(v);
+  };
+  const timer = setTimeout(() => done(false), ms);
+  answered = (k) => k === n && done(true);
+  link.postMessage({ do: "goto", p: ctx.p.id, n, ...msg });
+});
+async function goto(a) {
+  if (await ask({ a }, 150)) return;
+  if (!solo) return showPlace(a);
+  if (await ask({ a, main: true }, 250)) return;
+  localStorage.setItem("volt.goto", JSON.stringify({ p: ctx.p.id, a, t: Date.now() }));
+  if (!openView(placeView(a), screenX + 120, screenY + 60)) toast(t("popupBlocked"));
+}
+function showPlace(a) {
+  const view = placeView(a), b = ctx.p.blocks[a.id];
+  mode = ctx.view = view;
+  ctx.sel = b ? { type: "block", id: b.id } : { type: "project" };
+  renderRail();
+  renderAll();
+  const el = zoomEl(view), dxf = el.querySelector(".dxf");
+  el.querySelector(".dxf-pin")?.remove();
+  const hit = ctx.p.sheets?.[view]?.dxf?.hits.find((x) => x.id === a.id);
+  const at = a.x != null ? a : hit && { x: hit.x + hit.w / 2, y: hit.y + hit.h / 2 };
+  if (!dxf || !at) return el.querySelector(".block.on, .seg.on, .tie.on")?.scrollIntoView({ block: "center", inline: "center" });
+  if (zoomNow() < 0.8) zoomTo(1);
+  if (a.x != null) {
+    const pin = document.createElement("div");
+    pin.className = "dxf-pin";
+    pin.style.left = at.x + "px";
+    pin.style.top = at.y + "px";
+    dxf.append(pin);
+  }
+  const sc = $("scheme"), s = sc.getBoundingClientRect(), d = dxf.getBoundingClientRect(), z = zoomNow();
+  sc.scrollLeft += d.left + at.x * z - (s.left + sc.clientWidth / 2);
+  sc.scrollTop += d.top + at.y * z - (s.top + sc.clientHeight / 2);
+}
+
 // ---------- прошлое окно: открытый проект, выбранное, левая панель, барабан аппаратуры ----------
 function saveSession() {
   if (solo) return;
@@ -404,7 +477,7 @@ function restoreSession() {
   if (!p) return open(null);
   ctx.p = p;
   const sel = s.sel || {};
-  ctx.view = SHEETS.includes(s.view) ? s.view : "calc";
+  ctx.view = VIEWS.includes(s.view) ? s.view : "calc";
   tabs = (s.tabs || []).filter((k) => VIEWS.includes(k));
   mode = ctx.view;
   const ok = (sel.type === "block" && p.blocks[sel.id]) || (sel.type === "item" && p.sheets?.[ctx.view]?.items[sel.id]) || sel.type === "spot" || (sel.type === "layer" && p.layers.some((l) => l.id === sel.id)) || sel.type === "cell" || (sel.type === "gap" && p.layers.some((l) => l.id === sel.layer));
@@ -413,6 +486,12 @@ function restoreSession() {
   partsOpen = !!s.parts;
   renderRail(true);
   renderAll();
+  // окно открыли по ссылке из маркировки
+  const g = JSON.parse(localStorage.getItem("volt.goto") || "null");
+  if (solo && g?.p === p.id && Date.now() - g.t < 15000) {
+    localStorage.removeItem("volt.goto");
+    showPlace(g.a);
+  }
 }
 
 // ---------- открыть проект ----------
@@ -434,7 +513,7 @@ function open(p) {
 // ---------- кнопки справа вверху ----------
 function modeOn(k) {
   if (k === "calc") return !!ctx.p && ctx.view === "calc";
-  if (SHEETS.includes(k)) return !!ctx.p && ctx.view === k;
+  if (VIEWS.includes(k)) return !!ctx.p && ctx.view === k;
   if (k === "chart") return ctx.chart;
   if (k === "settings") return panel === "settings";
   return false;
@@ -746,11 +825,11 @@ function fillRail(intro) {
   closeSub();
   // вид: рука и показать — до границ, рамкой, предыдущий…; значок — последняя команда
   viewBtn.replaceChildren(btn(UI[viewCmd], t(viewCmd), viewOpen, () => {
-    if (!ctx.p) return;
+    if (!ctx.p || onMarks()) return;
     viewOpen = !viewOpen;
     if (viewOpen) modesOpen = partsOpen = false;
     renderRail(true);
-  }, { pale: !ctx.p, tone: VIEW_TONE, label: true }));
+  }, { pale: !ctx.p || onMarks(), tone: VIEW_TONE, label: true }));
   const wasView = !viewDrum.el.hidden && !fading.has(viewDrum);
   viewDrum.set(VIEW_CMDS.map((k) => {
     const ready = !!ctx.p && (k !== "zPrev" || view.hasPrev()) && (k !== "zObject" || view.hasSelected());
@@ -779,11 +858,11 @@ function fillRail(intro) {
     }, { pale: !ready, off: () => modeOff(m.key), tone: m.tone, label: true });
   }), wasModes);
   partsBtn.replaceChildren(btn(UI.parts, t("parts"), partsOpen, () => {
-    if (!ctx.p) return;
+    if (!ctx.p || onMarks()) return;
     partsOpen = !partsOpen;
     if (partsOpen) modesOpen = viewOpen = false;
     renderRail(true);
-  }, { pale: !ctx.p, tone: "#26a69a", label: true }));
+  }, { pale: !ctx.p || onMarks(), tone: "#26a69a", label: true }));
   saveSession();
   partsDrum.set(parts().map((f) => partBtn(f, 0)), wasParts);
   showOrFold(viewDrum, viewOpen, wasView);
@@ -815,7 +894,7 @@ function famTone(f) {
 function pickMode(m, ready) {
   if (!ready) return toast(m.ready ? t("phoneOnly") : t("soon"));
   mode = m.key;
-  const field = m.key === "calc" || SHEETS.includes(m.key);
+  const field = VIEWS.includes(m.key);
   if (field && ctx.p && ctx.view !== m.key) {
     ctx.view = m.key;
     ctx.sel = { type: "project" };
@@ -837,7 +916,7 @@ function pickMode(m, ready) {
 
 function modeOff(k) {
   if (k === "calc") open(null);
-  if (SHEETS.includes(k)) {
+  if (k !== "calc" && VIEWS.includes(k)) {
     if (!tabs.includes("calc")) tabs.unshift("calc");
     closeTab(k);
   }
