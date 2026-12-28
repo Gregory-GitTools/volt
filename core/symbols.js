@@ -9,6 +9,12 @@ const SCH_L = S.replace('stroke-width="1.6"', 'stroke-width="1.5"');
 
 // контакт: подвижный нож от нижней точки вверх влево
 const blade = '<path d="M12 0V14M12 48V32L4 15"/>';
+// тот же контакт в исходном состоянии по атрибуту CONTACT: НЗ — нож справа касается верхнего вывода;
+// переключающий — общий вывод сверху, НО снизу по оси, НЗ снизу слева
+const BLADES = {
+  NC: '<path d="M12 0V14H20M12 48V32L19 11.5"/>',
+  CO: '<path d="M12 0V14L4 34M12 48V32M1 48V31.5H7"/>',
+};
 const POLE = {
   CB: blade + '<path d="M9.5 11.5l5 5M14.5 11.5l-5 5"/>',
   // автомат защиты двигателя: на выводе под ножом — тепловой (сверху) и электромагнитный I> (снизу) расцепители
@@ -39,11 +45,18 @@ const WHOLE = {
   LS: blade + '<path d="M8 23.5H5l-3 4h6z"/>',
   KA: '<path d="M12 0V15M12 33V48"/><rect x="4" y="15" width="16" height="18"/>',
   PW: '<path d="M12 0V8"/><rect x="1" y="8" width="22" height="30"/><path d="M1 38L23 8"/><path d="M4 17c1.5-3 2.5-3 4 0s2.5 3 4 0"/><path d="M13 30h7M13 33h7"/><path d="M12 38V48"/>',
-  AX: '<path d="M12 0V14M12 48V32L4 15"/>',
-  SX: '<path d="M12 0V14M12 48V32L4 15"/><path d="M3 6h4"/>',
+  AX: blade,
+  SX: blade + '<path d="M3 6h4"/>',
   SH: '<rect x="4" y="14" width="16" height="20"/><path d="M12 0V14M12 34V48"/>',
   DR: '<circle cx="12" cy="24" r="10"/><text x="12" y="28" font-size="11" text-anchor="middle" fill="currentColor" stroke="none">M</text>',
 };
+
+// символ аппарата целиком: контакт рисуется таким, какой выбран; у НЗ привод дотягивается до ножа справа
+function whole(b) {
+  const g = WHOLE[b.fam], v = BLADES[b.attrs?.CONTACT];
+  if (!v || !g?.startsWith(blade)) return g;
+  return v + g.slice(blade.length) + (b.attrs.CONTACT === "NC" && /M8 23\.5H/.test(g) ? '<path d="M15 23.5H8" stroke-dasharray="2 1.5"/>' : "");
+}
 
 const POLE_W = 14; // шаг полюсов крупного символа — как шаг линий шины
 
@@ -65,14 +78,14 @@ export function largeGeom(b) {
 
 // мелкий вид — один полюс
 export function small(b) {
-  const g = WHOLE[b.fam] || POLE[b.fam] || POLE.BUS;
+  const g = whole(b) || POLE[b.fam] || POLE.BUS;
   return `<svg class="sym" viewBox="0 0 24 48" width="24" height="48"><g ${SCH}>${g}</g></svg>`;
 }
 
 // крупный вид — все полюсы и пунктир механической связи; маркировку выводов подписывает лист — шрифтом линий шины
 const OPEN = 'style="overflow:visible"'; // крайний полюс с приводом шире своего шага — не обрезать
 export function large(b) {
-  if (WHOLE[b.fam]) return `<svg class="sym" viewBox="0 -12 24 64" width="36" height="96" ${OPEN}><g ${SCH_L}>${WHOLE[b.fam]}</g></svg>`;
+  if (WHOLE[b.fam]) return `<svg class="sym" viewBox="0 -12 24 64" width="36" height="96" ${OPEN}><g ${SCH_L}>${whole(b)}</g></svg>`;
   const n = poles(b);
   const g = POLE[b.fam] || POLE.BUS;
   const w = n * POLE_W;
@@ -143,6 +156,7 @@ export const UI = {
   line: I('<path d="M12 2v4M12 18v4"/><rect x="9" y="6" width="6" height="5"/><path d="M12 11v2"/><circle cx="12" cy="15.5" r="2.5"/>'),
   principal: I('<path d="M6 2v6l-3 6M6 22v-8M12 2v6l-3 6M12 22v-8M18 2v6l-3 6M18 22v-8"/><path d="M4.5 11H16" stroke-dasharray="1.5 2"/>'),
   control: I('<path d="M3 4v16M21 4v16M3 8h5l3-3M14 8h7M3 16h6"/><rect x="9" y="13" width="7" height="6"/><path d="M16 16h5"/>'),
+  marking: I('<path d="M2 12h3M9 5h11a1.5 1.5 0 0 1 1.5 1.5v11A1.5 1.5 0 0 1 20 19H9l-4-7z"/><path d="M11.5 10h6.5M11.5 14h6.5"/>'),
   plc: I('<rect x="6" y="4" width="12" height="16" rx="1"/><path d="M3 8h3M3 12h3M3 16h3M18 8h3M18 12h3M18 16h3"/>'),
   chart: I('<path d="M3 3v18h18"/><path d="M6 6c3 0 4 6 7 9s4 2 7 2"/><path d="M14 3v18" stroke-dasharray="2 2"/>'),
   // шестерёнка — по мотивам Lucide «settings» (ISC)

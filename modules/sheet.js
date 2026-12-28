@@ -375,6 +375,7 @@ export function createSheet(ctx, el, calcMod, kind) {
       const s = termOf(b, tm), x = x0 + tm.i * PH_W - 2;
       if (tm.side === "top") out.push(svgText(x, e.top - 2, s, "start", true));
       else if (tm.side === "bot") out.push(svgText(x, e.bot + 2, s, "end", true));
+      else if (tm.side === "nc") out.push(svgText(x0 - 11 * u - 2, e.bot + 2, s, "end", true));
       else out.push(svgText(cx, tm.i ? cy(28) + 3 * U : cy(16) - 2, s, "middle"));
     }
   }

@@ -380,7 +380,8 @@ export function importInto(p, buf) {
       // из чертежа — вместо значений по умолчанию; у повторов (контакты, катушка) — только пустое
       const mine = (fromFile[b.id] ||= new Set());
       const n = a?.type === "num" && v.match(/^(\d+(?:[.,]\d+)?)\s*[^\d\s.,]*$/); // «16A» — число 16, единица у атрибута своя
-      if (!mine.has(key)) b.attrs[key] = n ? +n[1].replace(",", ".") : v;
+      // переключающий контакт в AutoCAD Electrical — NCNO, у нас CO
+      if (!mine.has(key)) b.attrs[key] = n ? +n[1].replace(",", ".") : key === "CONTACT" && /^(NCNO|NONC)$/i.test(v) ? "CO" : v;
       mine.add(key);
       if (!b.on.includes(key)) b.on.push(key);
     }
@@ -473,8 +474,8 @@ export function importInto(p, buf) {
 // разветвление — шина слоя; параллельные одинаковые аппараты (реверс K1F/K1R) — первым; кабели на проводе — между аппаратами.
 const POWER = new Set(["DS", "CB", "MS", "FU", "CR", "OL", "VF", "XF", "W0", "T0", "MO", "LD", "BB", "ATS"]);
 const WIRE = /wire|провод|abiliin/i;
-// выводы цепей управления: катушка A1/A2, лампа X1/X2, блок-контакты 11…44 — силовую цепочку не соединяют
-const CTL_PIN = /^(A\d|X\d|\d\d)$/i;
+// выводы цепей управления: катушка A1/A2, расцепители C1/C2 и D1/D2, лампа X1/X2, блок-контакты 11…44 — силовую цепочку не соединяют
+const CTL_PIN = /^([A-EX]\d|\d\d)$/i;
 function power(p, D, inserts, byTag, tagOf, tables) {
   const segs = [];
   for (const e of D.ents) {

@@ -15,10 +15,11 @@ export function cond(b) {
 export const condOut = (b) => (b.fam === "PW" ? ["+", "−"] : b.fam === "XF" && +b.attrs.UN > 0 && +b.attrs.UN <= 250 ? ["L1", "N"] : cond(b));
 
 // маркировка выводов — как на нашем чертеже: силовой полюс 1L1/2T1, полюс N — N/N, вспомогательная цепь 1/2;
-// двигатель U1 V1 W1, трансформатор 1U…/2U…, ПЧ L1…/U V W, лампа X1/X2, реле A1/A2, контакт 13/14 или 11/12.
+// двигатель U1 V1 W1, трансформатор 1U…/2U…, ПЧ L1…/U V W, лампа X1/X2, реле A1/A2, расцепитель C1/C2,
+// контакт 13/14, 11/12 или 11/14/12 (правила — docs/terminal-numbering.md).
 // top — выводы входа по фазам, bot — выхода; у источника нет входа, у нагрузки — выхода
 const one = (b) => (b.attrs.PH === "1" ? ["L", "N"] : ["L1", "L2", "L3"]);
-const CONTACT_TERMS = { NO: ["13", "14"], NC: ["11", "12"], CO: ["11", "14"] };
+const CONTACT_TERMS = { NO: ["13", "14"], NC: ["11", "12"], CO: ["11", "14", "12"] };
 function terms(b) {
   if (!isWhole(b.fam)) {
     const n = poles(b);
@@ -34,9 +35,10 @@ function terms(b) {
     case "XF": return { top: ["1U", "1V", "1W"], bot: condOut(b).length === 2 ? ["2U", "2N"] : ["2U", "2V", "2W"] };
     case "VF": return { top: one(b), bot: ["U", "V", "W"] };
     case "LT": return { top: ["X1"], bot: ["X2"] };
-    case "KA": case "SH": return { top: ["A1"], bot: ["A2"] };
+    case "KA": return { top: ["A1"], bot: ["A2"] };
+    case "SH": return { top: ["C1"], bot: ["C2"] };
     case "PW": return { top: ["L", "N"], bot: ["+", "−"] };
-    default: return { top: [c ? c[0] : "1"], bot: [c ? c[1] : "2"] };
+    default: return { top: [c ? c[0] : "1"], bot: [c ? c[1] : "2"], nc: c?.[2] };
   }
 }
 
@@ -45,7 +47,7 @@ const NO_TERMS = ["BUS", "BB", "W0"];
 const termKey = (n) => "TERM" + String(n).padStart(2, "0");
 // выводы аппарата по порядку TERMnn: у полюса — вход и выход (TERM01 1L1, TERM02 2T1, TERM03 3L2…),
 // у символа целиком — сначала входы, потом выходы; катушка контактора — после полюсов (A1, A2).
-// side: top / bot — вход и выход фазы i, coil — вывод катушки
+// side: top / bot — вход и выход фазы i, coil — вывод катушки, nc — НЗ-вывод переключающего контакта (слева от выхода)
 export function termList(b) {
   if (NO_TERMS.includes(b.fam)) return [];
   const T = terms(b), out = [];
@@ -54,6 +56,7 @@ export function termList(b) {
   else {
     T.top.forEach((s, i) => add("top", i, s));
     T.bot.forEach((s, i) => add("bot", i, s));
+    if (T.nc) add("nc", 0, T.nc);
   }
   if (b.fam === "CR") ["A1", "A2"].forEach((s, i) => add("coil", i, s));
   return out;
