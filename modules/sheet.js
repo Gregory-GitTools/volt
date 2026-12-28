@@ -10,6 +10,8 @@ import { small, large, largeGeom, poles, isWhole, icon, UI } from "../core/symbo
 import { t, getLang } from "../core/i18n.js";
 import * as store from "../core/store.js";
 import * as DXF from "../core/dxf.js";
+import * as BLOCKS from "../core/blocks.js";
+import * as LINES from "../core/lines.js";
 
 // лист — как пространство модели AutoCAD: чёрный фон, сетка с шагом фаз нашего чертежа (5 единиц), шрифт Simplex 0,7
 // и высоты текста оттуда же; все размеры кратны шагу сетки G, провода лежат на её линиях
@@ -122,7 +124,7 @@ export function createSheet(ctx, el, calcMod, kind) {
 
   el.addEventListener("click", (e) => {
     if (!p() || ctx.sel.type === "project") return;
-    if (e.target.closest(".cell, .block, .seg, .tie, .dxf-hit")) return;
+    if (e.target.closest(".cell, .block, .seg, .tie, .dxf-hit, .pin, .line-hit")) return;
     ctx.select({ type: "project" });
   });
 
@@ -165,11 +167,15 @@ export function createSheet(ctx, el, calcMod, kind) {
     for (const [id, it] of Object.entries(s.items)) if (!it.tie) for (let k = 0; k < spans(it); k++) m.set(it.r + "," + (it.c + k), id);
     return m;
   }
+  // символ по описанию блока из каталога; нет — null, рисуется упрощённый
+  const symOf = (b) => (MULTI ? BLOCKS.symbolOf(b) : null);
   // где у аппарата вход и выход провода
   function ends(it, b) {
     const r = rows[it.r];
     if (it.head || it.tie) return { top: r.mid, bot: r.mid };
     if (!MULTI) return { top: r.y + SMALL_TOP, bot: r.y + SMALL_TOP + 48 };
+    const y = symOf(b);
+    if (y) return { top: r.y + LARGE_TOP, bot: r.y + LARGE_TOP + y.len * U };
     const gm = largeGeom(b);
     const top = r.y + LARGE_TOP + gm.top * LK, bot = r.y + LARGE_TOP + gm.bot * LK;
     return isWhole(b.fam) ? { top: top - FAN, bot: bot + FAN, sym: [top, bot] } : { top, bot };
@@ -192,6 +198,59 @@ export function createSheet(ctx, el, calcMod, kind) {
     const d = `M.6 .6H${w - 0.6}V${h - 0.6}H.6zM.6 ${h - 0.6}L${w - 0.6} .6${a ? sign(a, 3, 7) : ""}${z ? sign(z, w - 11, h - 7) : ""}`;
     return `<svg class="sym" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><path d="${d}" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/></svg>`;
   }
+  // выводы аппарата на листе: место и сторона выхода провода (-1 — вверх, 1 — вниз)
+  function pins(it, b) {
+    if (it.head || it.tie || !MULTI) return [];
+    const r = rows[it.r], e = ends(it, b), y = symOf(b), x0 = colX(it.c) + WX, u = 1.5 * LK;
+    const cx = y?.coil ? x0 + y.coil.x * U : x0 + (poles(b) * 14 + 9 - 13) * u;
+    return termList(b).map((tm) => {
+      const p = { tm, x: x0 + tm.i * PH_W, y: tm.side === "top" ? e.top : e.bot, d: tm.side === "top" ? -1 : 1 };
+      if (tm.side === "nc") p.x = y ? x0 + y.ncX * U : x0 - 11 * u;
+      if (tm.side === "coil") {
+        const [t, z] = y?.coil ? [e.top, e.top + y.coil.len * U] : [r.y + LARGE_TOP + 16 * u, r.y + LARGE_TOP + 36 * u];
+        Object.assign(p, { x: cx, y: tm.i ? z : t, d: tm.i ? 1 : -1 });
+      }
+      return p;
+    });
+  }
+
+  // ---------- провода листа: трасса — по сетке, считается заново, только если что-то сдвинулось ----------
+  let traced = { key: "" };
+  function trace(s, linkPaths) {
+    const at = new Map(), walls = new Set(), slow = new Set(); // вывод → место
+    const cell = (v) => Math.round(v / G);
+    for (const [id, it] of Object.entries(s.items)) {
+      if (it.tie) continue;
+      const r = rows[it.r];
+      if (it.head) {
+        for (let x = cell(colX(it.c)); x <= cell(colX(it.c + spans(it))); x++) for (let y = cell(r.y); y <= cell(r.y + r.h); y++) slow.add(x + "," + y);
+        continue;
+      }
+      const b = blockOf(id), y = symOf(b), e = ends(it, b), x0 = colX(it.c) + WX, P = pins(it, b);
+      for (const q of P) at.set(id + "|" + q.tm.key, q);
+      const bx = !y && BOX[b.fam] ? boxOf(b) : null;
+      const L = y ? y.left * U : bx ? bx.x : -8, R = y ? y.right * U : bx ? bx.x + bx.w : largeGeom(b).w * LK - 8;
+      for (let x = Math.ceil((x0 + L) / G - 0.4); x <= Math.floor((x0 + R) / G + 0.4); x++) for (let v = Math.ceil(e.top / G); v <= Math.floor(e.bot / G); v++) walls.add(x + "," + v);
+      for (let x = cell(colX(it.c)); x < cell(x0 + L); x++) for (let v = cell(r.y); v < cell(r.y + r.h); v++) slow.add(x + "," + v);
+    }
+    const net = LINES.nets(p());
+    const list = (s.wires || []).filter((w) => at.has(w.a.join("|")) && at.has(w.z.join("|")));
+    // выход — на первой линии сетки за выводом
+    const door = (q) => ({ x: cell(q.x), y: q.d > 0 ? Math.floor(q.y / G + 1) : Math.ceil(q.y / G - 1), d: q.d });
+    const jobs = list.map((w) => ({ net: net(w), from: door(at.get(w.a.join("|"))), to: door(at.get(w.z.join("|"))) }));
+    const taken = linkPaths.map((pts, i) => ({ net: "link" + i, pts: pts.map(([x, y]) => [cell(x), cell(y)]).filter((q, k, a) => !k || q[0] !== a[k - 1][0] || q[1] !== a[k - 1][1]) }));
+    const size = { w: cell(colX(cols)), h: cell(rows.at(-1).y + rows.at(-1).h) + 1 };
+    const key = JSON.stringify([jobs, [...walls], [...slow].length, size, taken]);
+    if (traced.key !== key) {
+      // короткие — первыми: им обходить нечего
+      const order = jobs.map((j, i) => [Math.abs(j.from.x - j.to.x) + Math.abs(j.from.y - j.to.y), i]).sort((a, b) => a[0] - b[0]).map((q) => q[1]);
+      const got = LINES.route(order.map((i) => jobs[i]), { walls, slow, ...size, taken }), paths = [];
+      order.forEach((i, k) => (paths[i] = got[k]));
+      traced = { key, paths, dots: LINES.joints(jobs, paths) };
+    }
+    return { list, at, paths: traced.paths, dots: traced.dots };
+  }
+
   // высота линии nm шины; у остального — сама точка
   function lineY(it, b, nm, def) {
     const L = MULTI && it.head && b.conn === "bus" ? headLines(b) : null;
@@ -225,6 +284,7 @@ export function createSheet(ctx, el, calcMod, kind) {
     const wires = [], marks = new Map();
     const line = (d, color, extra = "") => wires.push(`<path d="${d}" stroke="${color || "var(--wire)"}" stroke-width="1.2" fill="none" ${extra}/>`);
     const color = (id) => calcMod.colorOf(id);
+    const linkPaths = []; // где уже идут связи калькулятора — провода их обходят
 
     // знак точки на проводе: клемма — кружок, автомат и выключатель — свой символ, шина — точка подключения
     const mark = (it, b, x, y, c) => {
@@ -260,6 +320,7 @@ export function createSheet(ctx, el, calcMod, kind) {
         const c = bad ? BAD : pr.wires?.[key]?.COLOR || tone(nm, U, color(ia));
         // жилы не пересекаются: при уходе вправо первой поворачивает правая
         const ym = yb - 10 - (xj > xi ? i : n - 1 - i) * 4;
+        linkPaths.push(xi === xj ? [[xi, ya], [xi, yb]] : [[xi, ya], [xi, ym], [xj, ym], [xj, yb]]);
         line(xi === xj ? `M${xi} ${ya}V${yb}` : `M${xi} ${ya}V${ym}H${xj}V${yb}`, c, bad ? 'stroke-dasharray="4 3"' : "");
         if (!bad) {
           mark(A, a, xi, ya, c);
@@ -335,9 +396,9 @@ export function createSheet(ctx, el, calcMod, kind) {
         // у двигателя — до окружности
         const dx = (i) => i * PH_W - bx.x - MOTOR_R;
         const top = (i) => (b.fam === "MO" ? r.y + bx.y + MOTOR_R - Math.sqrt(Math.max(0, MOTOR_R ** 2 - dx(i) ** 2)) : y0);
-        if (s.links.some((k) => k.endsWith(">" + id))) cond(b).forEach((nm, i) => line(`M${x + i * PH_W} ${e.top}L${to(i)} ${top(i)}`, tone(nm, 0, color(id))));
+        if (s.links.some((k) => k.endsWith(">" + id)) || s.wires?.some((w) => [w.a, w.z].some((q) => q[0] === id && termList(b).some((x) => x.key === q[1] && x.side === "top")))) cond(b).forEach((nm, i) => line(`M${x + i * PH_W} ${e.top}L${to(i)} ${top(i)}`, tone(nm, 0, color(id))));
         // у блока питания выводы есть и без провода дальше — к ним подписаны + и −
-        if (s.links.some((k) => k.startsWith(id + ">")) || b.fam === "PW") condOut(b).forEach((nm, i) => line(`M${to(i)} ${y1}L${x + i * PH_W} ${e.bot}`, tone(nm, calcMod.results().res[id]?.U, color(id))));
+        if (s.links.some((k) => k.startsWith(id + ">")) || b.fam === "PW" || s.wires?.some((w) => [w.a, w.z].some((q) => q[0] === id && termList(b).some((x) => x.key === q[1] && x.side === "bot")))) condOut(b).forEach((nm, i) => line(`M${to(i)} ${y1}L${x + i * PH_W} ${e.bot}`, tone(nm, calcMod.results().res[id]?.U, color(id))));
       }
     }
     // пустые клетки: выбрать место или перетащить сюда
@@ -355,6 +416,7 @@ export function createSheet(ctx, el, calcMod, kind) {
         grid.append(cell);
       }
     });
+    if (MULTI) drawLines(s, grid, wires, linkPaths, W, H);
     grid.insertAdjacentHTML("afterbegin", `<svg class="wires" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${wires.join("")}${[...marks.values()].join("")}</svg>`);
     el.append(h("div", "fold-row"), grid);
     if (s.dxf) el.append(drawing(s.dxf));
@@ -362,11 +424,104 @@ export function createSheet(ctx, el, calcMod, kind) {
     el.style.backgroundPosition = `${grid.offsetLeft + ((X0 + WX) % G)}px ${grid.offsetTop}px`;
   }
 
+  // провода и выводы, за которые их тянут
+  function drawLines(s, grid, wires, linkPaths, W, H) {
+    const T = trace(s, linkPaths), hits = [];
+    const busy = new Set(T.list.flatMap((w) => [w.a.join("|"), w.z.join("|")]));
+    const linked = LINES.ends(p());
+    T.list.forEach((w, i) => {
+      const a = T.at.get(w.a.join("|")), z = T.at.get(w.z.join("|")), pts = T.paths[i].map(([x, y]) => [x * G, y * G]);
+      const all = [[a.x, a.y], ...pts, [z.x, z.y]];
+      const d = "M" + all.map((q) => q.join(" ")).join("L"), on = ctx.sel.type === "line" && ctx.sel.id === w.id;
+      wires.push(`<path d="${d}" stroke="${esc(w.COLOR || "var(--wire)")}" fill="none"${on ? ' class="line-on"' : ""}/>`);
+      hits.push(`<path class="line-hit${on ? " on" : ""}" data-id="${w.id}" d="${d}"/>`);
+      if (!w.WIRENO) return;
+      // номер — над самым длинным участком
+      let k = 1;
+      const len = (j) => Math.abs(all[j][0] - all[j - 1][0]) + Math.abs(all[j][1] - all[j - 1][1]);
+      for (let j = 2; j < all.length; j++) if (len(j) > len(k)) k = j;
+      const mx = (all[k][0] + all[k - 1][0]) / 2, my = (all[k][1] + all[k - 1][1]) / 2;
+      wires.push(all[k][1] === all[k - 1][1] ? svgText(mx, my - 3, w.WIRENO, "middle") : svgText(mx - 3, my, w.WIRENO, "middle", true));
+    });
+    for (const [x, y] of T.dots) wires.push(`<circle cx="${x * G}" cy="${y * G}" r="2.4" fill="var(--wire)" stroke="none"/>`);
+    grid.insertAdjacentHTML("beforeend", `<svg class="hits line-hits" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${hits.join("")}</svg>`);
+    for (const e of grid.querySelectorAll(".line-hit")) e.onclick = () => ctx.select({ type: "line", id: e.dataset.id });
+    for (const [k, q] of T.at) {
+      if (!p().blocks[k.split("|")[0]]) continue;
+      const e = h("button", "pin" + (busy.has(k) || linked.get(k) ? "" : " free"));
+      e.dataset.k = k;
+      if (ctx.sel.pin === k) e.classList.add("spot");
+      e.style.left = q.x + "px";
+      e.style.top = q.y + "px";
+      e.onpointerdown = (ev) => pull(ev, e, grid);
+      grid.append(e);
+    }
+  }
+  // провести провод: тянуть от вывода к выводу или нажать один, потом другой; Esc или нажатие мимо — отменить
+  let pulling = null;
+  function pull(e, from, grid) {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (pulling) return pulling.done(from);
+    const sx = e.clientX, sy = e.clientY, x0 = parseFloat(from.style.left), y0 = parseFloat(from.style.top);
+    const band = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    band.classList.add("wires", "band");
+    grid.append(band);
+    from.classList.add("on");
+    const pinAt = (m) => document.elementsFromPoint(m.clientX, m.clientY).find((n) => n.matches?.(".pin"));
+    const move = (m) => {
+      const r = grid.getBoundingClientRect(), z = r.width / grid.offsetWidth;
+      band.innerHTML = `<path d="M${x0} ${y0}L${(m.clientX - r.left) / z} ${(m.clientY - r.top) / z}" fill="none" stroke="var(--accent)" stroke-dasharray="4 3"/>`;
+    };
+    const stop = () => {
+      removeEventListener("pointermove", move);
+      removeEventListener("pointerup", up);
+      removeEventListener("pointerdown", away, true);
+      removeEventListener("keydown", esc_, true);
+      band.remove();
+      from.classList.remove("on");
+      pulling = null;
+    };
+    const done = (to) => {
+      stop();
+      if (!to || to === from) return;
+      const w = LINES.connect(sheet(), from.dataset.k.split("|"), to.dataset.k.split("|"));
+      if (!w) return ctx.toast(t("lnExists"));
+      // номер потенциала уже есть — провод его получает
+      const net = LINES.nets(p()), no = LINES.wiresOf(p()).find((x) => x.WIRENO && net(x) === net(w))?.WIRENO;
+      if (no) w.WIRENO = no;
+      ctx.sel = { type: "line", id: w.id };
+      ctx.change();
+    };
+    const up = (m) => {
+      const to = pinAt(m);
+      if (to === from || (!to && Math.hypot(m.clientX - sx, m.clientY - sy) < 6)) return; // просто нажали — ждём второй вывод
+      done(to);
+    };
+    const away = (m) => m.target !== from && !pinAt(m) && stop();
+    const esc_ = (k) => {
+      if (k.key !== "Escape") return;
+      k.stopPropagation();
+      stop();
+    };
+    pulling = { done };
+    addEventListener("pointermove", move);
+    addEventListener("pointerup", up);
+    addEventListener("pointerdown", away, true);
+    addEventListener("keydown", esc_, true);
+  }
+
   // маркировка выводов: вдоль провода слева от него, снизу вверх, как TERMnn вертикального символа ACE;
   // входы — над выводом, выходы — под ним (у символа целиком — от точки, где фазы расходятся)
   function termLabels(it, b, out) {
     const r = rows[it.r], e = ends(it, b), u = 1.5 * LK; // пикселей в единице крупного символа
     const x0 = colX(it.c) + WX;
+    // символ из каталога: маркировка — внутри габарита, у конца вывода, как в описаниях блоков
+    if (symOf(b)) {
+      for (const q of pins(it, b)) if (shown(b, q.tm.key)) out.push(svgText(q.x - U, q.y - q.d * U, termOf(b, q.tm), q.d < 0 ? "end" : "start", true));
+      return;
+    }
     // выводы — атрибуты TERMnn, видимые; катушка контактора — A1 над ней, A2 под ней
     const cx = x0 + (poles(b) * 14 + 9 - 13) * u;
     const cy = (v) => r.y + LARGE_TOP + (v + 4) * u;
@@ -427,6 +582,13 @@ export function createSheet(ctx, el, calcMod, kind) {
     if (BOX[b.fam]) {
       const bx = boxOf(b);
       d.innerHTML = `<div class="sym" style="left:${WX + bx.x - 2}px;top:${bx.y - 2}px;width:${bx.w}px;height:${bx.h}px${color ? ";color:" + color : ""}">${boxSym(b)}</div><div class="txt" style="${left};top:${bx.y + bx.h / 2 - (above + 0.5) * LINE - 2}px">${txt}</div>`;
+      drag(d, b.id, pick);
+      return d;
+    }
+    const y = symOf(b);
+    if (y) {
+      const w = COL_W - WX + Math.max(18, 6 - y.left * U);
+      d.innerHTML = `<div class="sym" style="left:${WX + y.left * U - 2}px;top:${LARGE_TOP - 2}px${color ? ";color:" + color : ""}">${BLOCKS.svg(y, U)}</div><div class="txt" style="left:4px;right:${w}px;top:${LARGE_TOP + (y.len / 2) * U - (above + 0.5) * LINE - 2}px">${txt}</div>`;
       drag(d, b.id, pick);
       return d;
     }
@@ -525,6 +687,7 @@ export function createSheet(ctx, el, calcMod, kind) {
   // аппарат прямо на лист; шина и аппарат из группы «Точка» — участком точки
   function add(f, attrs, spot = freeSpot(), point = false) {
     const pr = p();
+    if (kind === "control" && f === "T0" && !point) attrs = { POLES: "1", ...attrs }; // в цепи управления — одна клемма
     const head = point || f === "BB";
     const b = M.makeBlock(pr, f, head ? { sheet: kind, head: true, conn: "bus" } : { sheet: kind });
     if (attrs) Object.assign(b.attrs, attrs);
@@ -572,10 +735,16 @@ export function createSheet(ctx, el, calcMod, kind) {
     const pr = p(), s = sheet();
     delete s.items[id];
     s.links = s.links.filter((k) => !k.split(">").includes(id));
+    LINES.drop(s, id);
     if (pr.blocks[id]?.sheet === kind) M.removeBlock(pr, id);
   }
   function removeSelected() {
     const sel = ctx.sel;
+    if (sel.type === "line" && lineOf(sel.id)) {
+      sheet().wires = sheet().wires.filter((w) => w.id !== sel.id);
+      ctx.sel = { type: "project" };
+      return ctx.change();
+    }
     if ((sel.type === "block" || sel.type === "item") && sheet()?.items[sel.id]) {
       unplace(sel.id);
       ctx.sel = { type: "project" };
@@ -596,9 +765,11 @@ export function createSheet(ctx, el, calcMod, kind) {
         del.title = t(pr.blocks[sel.id].sheet === kind ? "removeBlock" : "unplace");
         del.onclick = removeSelected;
         tools.append(del);
+        if (MULTI) symbolPart(pr.blocks[sel.id], body);
       }
       return;
     }
+    if (sel.type === "line" && lineOf(sel.id)) return lineCard(lineOf(sel.id), title, body, tools);
     title.innerHTML = `${UI[kind]}<span>${esc(t(kind))}</span>`;
     body.innerHTML = "";
     tools.innerHTML = "";
@@ -629,16 +800,120 @@ export function createSheet(ctx, el, calcMod, kind) {
     const ud = partBox(body, "undrawn", `${t("undrawn")} · ${d.undrawn.length}`);
     for (const b of d.undrawn) item(ud, b.id, `${tagOf(b)} · ${famName(b.fam, getLang())}`, act(t("drawIt"), () => draw(b.id)));
     if (d.undrawn.length > 1) ud.append(act(t("drawAll"), () => d.undrawn.forEach((b) => draw(b.id))));
+    if (MULTI) linesPart(body, act);
     const again = act(t("redrawSheet"), () => {});
     again.onclick = () => {
       if (!confirm(t("confirmRedraw"))) return;
-      pr.sheets[kind] = sheetFrom(pr, calcMod.results().g);
+      // провода остаются у тех, кто остался на листе
+      const was = pr.sheets[kind], now = sheetFrom(pr, calcMod.results().g);
+      now.wires = (was.wires || []).filter((w) => now.items[w.a[0]] && now.items[w.z[0]]);
+      if (was.dxf) now.dxf = was.dxf;
+      pr.sheets[kind] = now;
       ctx.change();
     };
     const r = h("div", "row");
     r.append(again);
     body.append(r);
   }
+  // ---------- символ аппарата, контакты реле ----------
+  function symbolPart(b, body) {
+    const box = h("div"), names = BLOCKS.choices(b);
+    box.insertAdjacentHTML("beforeend", `<div class="sec">${esc(t("symbol"))}</div>`);
+    const now = symOf(b);
+    if (names.length) {
+      const s = h("select", "inp");
+      s.append(new Option(t("symUsual"), ""), ...names.map((n) => new Option(n, n)));
+      s.value = names.includes(b.sym) ? b.sym : "";
+      s.onchange = () => {
+        if (s.value) b.sym = s.value;
+        else delete b.sym;
+        ctx.change();
+      };
+      box.append(s);
+      if (now) box.append(h("div", "sym-view cad", BLOCKS.svg(now, U)), h("div", "muted look-src", esc(now.name)));
+    } else if (!BLOCKS.count()) box.append(h("div", "muted look-none", esc(t("symNone"))));
+    if (kind === "control" && ["KA", "CR"].includes(b.fam) && !b.of) {
+      const c = h("button", "tbtn", `${UI.plus}<span>${esc(t("addContact"))}</span>`);
+      c.onclick = () => addContact(b);
+      const r = h("div", "row");
+      r.append(c);
+      box.append(r);
+    }
+    if (box.children.length > 1) body.children[0] ? body.children[0].after(box) : body.append(box);
+  }
+  // контакт реле или контактора — отдельный символ с тем же обозначением, номер — следующий по порядку
+  function addContact(b) {
+    const pr = p(), used = Object.values(pr.blocks).filter((x) => x.of === b.id).map((x) => x.place || 1);
+    let place = 1;
+    while (used.includes(place)) place++;
+    const c = M.makeBlock(pr, "KA", { sheet: kind, of: b.id, place });
+    b.master = true;
+    c.attrs = { TAG1: c.attrs.TAG1, CONTACT: "NO" };
+    sheet().items[c.id] = { ...freeSpot(), ...look(c) };
+    ctx.sel = { type: "block", id: c.id };
+    ctx.change();
+  }
+
+  // ---------- провод: карточка; список проводов листа, номера, выводы без провода ----------
+  const lineOf = (id) => sheet()?.wires?.find((w) => w.id === id);
+  const lineName = (w) => `${LINES.endName(p(), w.a)} → ${LINES.endName(p(), w.z)}`;
+  function lineCard(w, title, body, tools) {
+    title.innerHTML = `${icon("BUS")}<span>${esc(lineName(w))}</span>`;
+    body.innerHTML = "";
+    tools.innerHTML = "";
+    const del = h("button", "ibtn", UI.trash);
+    del.title = t("lnRemove");
+    del.onclick = removeSelected;
+    tools.append(del);
+    for (const k of ["WIRENO", "SEC", "MAT", "LEN", "COLOR"]) {
+      const a = ATTRS.find((x) => x.key === k);
+      const i = h(a.type === "sel" ? "select" : "input", "inp wide");
+      if (a.type === "sel") i.append(new Option("", ""), ...a.opts.map((o) => new Option(o, o)));
+      if (a.type === "color") i.type = "color";
+      i.value = w[k] ?? (a.type === "color" ? "#c0c0c0" : "");
+      i.onchange = () => {
+        const v = i.value.trim();
+        if (k === "WIRENO") LINES.setNumber(p(), w, v);
+        else if (v === "") delete w[k];
+        else w[k] = v;
+        ctx.change();
+      };
+      const r = h("div", "row", `<span class="muted">${esc(a[getLang()] || a.ru)}${a.unit ? ` <span class="unit">${a.unit}</span>` : ""}</span>`);
+      r.append(i);
+      body.append(r);
+    }
+  }
+  function linesPart(body, act) {
+    const pr = p(), s = sheet(), list = s.wires || [];
+    const entry = (box, text, go) => {
+      const it = h("div", "acc-item", `<span>${esc(text)}</span>`);
+      it.onclick = go;
+      box.append(it);
+    };
+    const box = partBox(body, "lines", `${t("lines")} · ${list.length}`);
+    box.append(h("div", "muted look-src", esc(t("lnHint"))));
+    for (const w of list) entry(box, `${w.WIRENO || t("noNumber")} · ${lineName(w)}`, () => ctx.select({ type: "line", id: w.id }));
+    if (list.length) {
+      const r = h("div", "row");
+      r.append(act(t("lnNumber"), () => ctx.toast(`${t("lnNumbered")}: ${LINES.number(pr)}`)));
+      box.append(r);
+    }
+    const bad = LINES.clashes(pr);
+    if (bad.length) {
+      const cb = partBox(body, "clash", `${t("lnClash")} · ${bad.length}`);
+      for (const c of bad) entry(cb, `${c.text} — ${t(c.code)}`, () => lineOf(c.wire.id) && ctx.select({ type: "line", id: c.wire.id }));
+    }
+    // незаконченное — только у цепей управления: у силовых аппаратов связи ведёт калькулятор
+    if (kind !== "control" || !list.length) return;
+    const n = LINES.ends(pr), open = [];
+    for (const id of Object.keys(s.items)) {
+      const b = pr.blocks[id];
+      if (b?.sheet === kind && !b.head) for (const x of termList(b)) if (!n.get(id + "|" + x.key)) open.push([id, x.key]);
+    }
+    const ob = partBox(body, "open", `${t("lnOpen")} · ${open.length}`);
+    for (const e of open) entry(ob, LINES.endName(pr, e), () => ctx.select({ type: "block", id: e[0] }));
+  }
+
   // раздел со своим заголовком; пустой — только заголовок
   function partBox(body, key, text) {
     body.insertAdjacentHTML("beforeend", `<div class="sec">${esc(text)}</div>`);
@@ -674,8 +949,18 @@ export function createSheet(ctx, el, calcMod, kind) {
       }
     }
     const id = ctx.sel.type === "block" ? ctx.sel.id : null;
-    for (const e of dxfEl.querySelectorAll(".dxf-hit")) {
-      e.classList.toggle("on", e.dataset.id === id);
+    // пришли по ссылке на вывод — кружок на нём, а из мест аппарата подсвечено только ближнее
+    const at = id && ctx.sel.at, off = (x) => Math.hypot(Math.max(x.x - at.x, 0, at.x - x.x - x.w), Math.max(x.y - at.y, 0, at.y - x.y - x.h));
+    const near = at && d.hits.filter((x) => x.id === id).sort((a, b) => off(a) - off(b))[0];
+    dxfEl.querySelector(".dxf-pin")?.remove();
+    if (at) {
+      const pin = h("div", "dxf-pin");
+      Object.assign(pin.style, { left: at.x + "px", top: at.y + "px" });
+      dxfEl.append(pin);
+    }
+    const hitEls = dxfEl.querySelectorAll(".dxf-hit");
+    for (const [i, e] of [...hitEls].entries()) {
+      e.classList.toggle("on", e.dataset.id === id && (!near || d.hits[i] === near));
       e.hidden = !p().blocks[e.dataset.id];
     }
     return dxfEl;

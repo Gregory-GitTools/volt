@@ -53,6 +53,7 @@ const WHOLE = {
 
 // символ аппарата целиком: контакт рисуется таким, какой выбран; у НЗ привод дотягивается до ножа справа
 function whole(b) {
+  if (b.fam === "KA" && b.of) b = { ...b, fam: "AX" }; // контакт реле, а не катушка
   const g = WHOLE[b.fam], v = BLADES[b.attrs?.CONTACT];
   if (!v || !g?.startsWith(blade)) return g;
   return v + g.slice(blade.length) + (b.attrs.CONTACT === "NC" && /M8 23\.5H/.test(g) ? '<path d="M15 23.5H8" stroke-dasharray="2 1.5"/>' : "");
@@ -165,6 +166,8 @@ export const UI = {
   left: I('<path d="M15 5l-7 7 7 7"/>'),
   right: I('<path d="M9 5l7 7-7 7"/>'),
   plus: I('<path d="M12 5v14M5 12h14"/>'),
+  copy: I('<path d="M8 8h13v13H8z"/><path d="M4 16V3h13"/>'),
+  noCheck: I('<path d="M4 12.5l5 5L20 6.5"/><path d="M4 3l16 18"/>'),
   trash: I('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>'),
   collapsed: I('<path d="M4 12h16"/>'),
   // виды точки: линейная — один выключатель, принципиальная — три параллельно

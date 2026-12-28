@@ -134,6 +134,8 @@ export function removeBlock(p, id) {
     if (o.of === id) o.of = null;
   }
   for (const l of p.layers) l.ties = l.ties.filter((t) => t.id !== id);
+  // и провода, которые к нему шли
+  for (const s of Object.values(p.sheets || {})) if (s.wires) s.wires = s.wires.filter((w) => w.a[0] !== id && w.z[0] !== id);
   delete p.blocks[id];
 }
 
@@ -196,6 +198,7 @@ export function mergeProject(p, o) {
     if (!to) continue; // листа ещё нет — соберётся из калькулятора целиком
     for (const [id, it] of Object.entries(s.items)) to.items[id] = { ...it, c: it.c + off };
     to.links.push(...s.links);
+    if (s.wires?.length) (to.wires ||= []).push(...s.wires.map((w) => ({ ...w, id: uid() })));
   }
   // бирки — в конец списка; места чертежа другого проекта сюда не переносятся
   if (o.marks?.length) (p.marks ||= []).push(...o.marks.map(({ at, ...x }) => {

@@ -4,6 +4,7 @@
 //   graphics/<файл>.svg — внешний вид компонента (2D, как вид на панели), имя — в колонке SYMBOL2D.
 // База пополняется сама: всё, что вписано в аппараты проектов, переносится в неё.
 import { FAMILIES, ATTRS, DEFAULTS } from "./families.js";
+import * as BLOCKS from "./blocks.js";
 
 // таблица каталога AutoCAD для семейства Volt; своего семейства у AutoCAD нет — общая MISC_CAT
 const TABLE = { CB: "CB", MS: "MS", FU: "FU", DS: "DS", ATS: "DS", CR: "CR", KA: "CR", OL: "OL", MO: "MO", XF: "XF", W0: "W0", T0: "TRMS", LT: "LT", PB: "PB", ES: "PB", SS: "SS", LS: "LS", PW: "PW", AX: "CR", SX: "CR", DR: "MISC_CAT", SH: "MISC_CAT", VF: "MISC_CAT", BB: "MISC_CAT", BUS: "W0", LD: "MISC_CAT", SRC: "MISC_CAT", LINE: "W0" };
@@ -144,6 +145,7 @@ async function readFolder() {
   }
   const g = await sub("graphics");
   for await (const [name, h] of g.entries()) if (h.kind === "file" && /\.svg$/i.test(name)) looks.set(name, await (await h.getFile()).text());
+  await readBlocks();
   // в папке — главное; записи только из браузера дописываются в неё
   const have = new Map(got.map((r) => [key(r), r]));
   for (const r of rows) if (!have.has(key(r))) got.push(r);
@@ -151,6 +153,21 @@ async function readFolder() {
   await kv("looks", Object.fromEntries(looks));
   keep();
   await writeAll();
+}
+// описания блоков (describe/) — только читаются; нет их в папке — остаются прочитанные раньше
+async function readBlocks() {
+  try {
+    const d = await (await dir.getDirectoryHandle("describe")).getDirectoryHandle("Aller"), files = {};
+    for (const f of BLOCKS.FILES) {
+      try {
+        files[f] = JSON.parse(await (await (await d.getFileHandle(f + ".json")).getFile()).text());
+      } catch {}
+    }
+    const list = BLOCKS.read(files);
+    if (!list.length) return;
+    BLOCKS.use(list);
+    await kv("blocks", list);
+  } catch {}
 }
 const dirty = new Set();
 let writeTimer = 0;
@@ -228,6 +245,7 @@ export const ready = (async () => {
   try {
     rows = (await kv("rows")) || [];
     for (const [k, v] of Object.entries((await kv("looks")) || {})) looks.set(k, v);
+    BLOCKS.use(await kv("blocks"));
     dir = (await kv("dir")) || null;
     if (dir) {
       state = "ask";

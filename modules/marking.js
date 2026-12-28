@@ -4,7 +4,9 @@
 import { t, getLang } from "../core/i18n.js";
 import { UI, icon } from "../core/symbols.js";
 import { famName } from "../core/families.js";
-import { newMark, check, finder, merge, collect } from "../core/marks.js";
+import { newMark, check, finder, merge, collect, split } from "../core/marks.js";
+import * as DXF from "../core/dxf.js";
+import { texts, find as findPlaces, best, pinsOf } from "../core/places.js";
 import { writeXls } from "../core/xls.js";
 
 const h = (tag, cls, html) => {
@@ -43,6 +45,12 @@ export function createMarking(ctx, el, calcMod) {
     countEl = h("span", "muted mark-count");
     bar.append(findEl, countEl);
     btn("plus", "mkAdd", addRow);
+    btn("copy", "mkCopy", copySelected);
+    btn("noCheck", "mkFree", () => {
+      const x = marks().find((m) => m.id === cur);
+      x.free ? delete x.free : (x.free = true);
+      ctx.change();
+    });
     btn("trash", "mkDelete", removeSelected);
     btn("up", "mkUp", () => shift(-1));
     btn("down", "mkDown", () => shift(1));
@@ -139,21 +147,52 @@ export function createMarking(ctx, el, calcMod) {
     r.ok.checked = !!x.ok;
     for (const [k, i] of [["m", r.m], ["n", r.n], ["note", r.note]]) if (i !== document.activeElement) i.value = x[k] ?? "";
     r.tr.className = [x.id === cur ? "on" : "", x.ok ? "ok" : "", bad ? "bad-" + bad : ""].join(" ").trim();
-    text(r.dev, b ? b.attrs.DESC1 || famName(b.fam, getLang()) : "—");
-    // места на листах; у бирки без места — ссылка на сам аппарат
-    const key = JSON.stringify([x.at, b?.id]);
+    const dev = b ? b.attrs.DESC1 || famName(b.fam, getLang()) : "";
+    text(r.dev, [dev, x.free && t("mkFreeRow")].filter(Boolean).join(" · ") || "—");
+    // ссылка — на место подключения, а не на аппарат целиком: клеммник тянется по всей схеме
+    const at = placesOf(x, b), key = JSON.stringify([at, b?.id]);
     if (r.places === key) return;
     r.places = key;
     r.at.innerHTML = "";
-    for (const a of x.at?.length ? x.at : b ? [null] : []) {
+    if (!at?.length) r.at.append(h("span", "muted", at && b ? t("mkNoPlace") : ""));
+    for (const a of at || []) {
       const link = h("button", "mark-link");
-      link.textContent = a ? a.s : b.attrs.TAG1;
+      link.textContent = a.s;
       link.onclick = () => {
         pick(x.id);
-        ctx.goto({ x: a?.x, y: a?.y, id: b?.id });
+        ctx.goto({ x: a.x, y: a.y, view: a.view, k: a.k, id: a.id || b?.id });
       };
       r.at.append(link);
     }
+  }
+
+  // места бирки: записанные в ней, иначе — вывод на листах Volt и номер вывода на импортированном чертеже; null — чертёж ещё читается
+  const words = new WeakMap(), read = new Map(), found = new Map();
+  const wordsOf = (tile) => words.get(tile) || words.set(tile, texts(tile)).get(tile);
+  function placesOf(x, b) {
+    if (x.at?.length) return x.at;
+    if (!b) return [];
+    const p = ctx.p, { tag, term } = split(x.m), out = [];
+    for (const view of Object.keys(p.sheets || {})) {
+      for (const a of pinsOf(p, view, tag, term)) out.push({ ...a, view, s: t(view) });
+      const d = p.sheets[view].dxf;
+      if (!d) continue;
+      const tiles = read.get(d.key);
+      if (!tiles) {
+        if (!read.has(d.key)) {
+          read.set(d.key, null);
+          DXF.tiles(d.key).then((l) => {
+            read.set(d.key, l || []);
+            if (ctx.p === p && el.isConnected) fill();
+          });
+        }
+        return null;
+      }
+      const k = [d.key, b.id, term].join("|");
+      if (!found.has(k)) found.set(k, best(findPlaces(tiles, wordsOf, d.hits, b.id, term, (id) => p.blocks[id]?.fam === "T0")));
+      out.push(...found.get(k).map(({ s, x, y }) => ({ s, x, y, view })));
+    }
+    return out;
   }
 
   function fill() {
@@ -170,7 +209,7 @@ export function createMarking(ctx, el, calcMod) {
       const r = row(x);
       update(r, x, i + 1, find, bad.get(x.id));
       const b = find(x.m);
-      const hit = !q || `${x.m} ${x.note || ""} ${b?.attrs.DESC1 || ""} ${(x.at || []).map((a) => a.s).join(" ")}`.toLowerCase().includes(q);
+      const hit = !q || `${x.m} ${x.note || ""} ${b?.attrs.DESC1 || ""} ${(placesOf(x, b) || []).map((a) => a.s).join(" ")}`.toLowerCase().includes(q);
       if (!hit) return r.tr.remove();
       seen++;
       const next = prev ? prev.nextSibling : tb.firstChild;
@@ -182,7 +221,8 @@ export function createMarking(ctx, el, calcMod) {
     const n = labels().length;
     text(countEl, `${t("mkChecked")} ${all.filter((x) => x.ok).length}/${all.length} · ${t("mkLabels")} ${n}`);
     const at = all.findIndex((x) => x.id === cur);
-    buttons.mkDelete.classList.toggle("pale", at < 0);
+    for (const k of ["mkDelete", "mkCopy", "mkFree"]) buttons[k].classList.toggle("pale", at < 0);
+    buttons.mkFree.classList.toggle("on", !!all[at]?.free);
     buttons.mkUp.classList.toggle("pale", at < 1);
     buttons.mkDown.classList.toggle("pale", at < 0 || at === all.length - 1);
     problems();
@@ -213,6 +253,16 @@ export function createMarking(ctx, el, calcMod) {
             ctx.change();
           };
           it.append(m);
+        }
+        // так и задумано: у повтора проверяется только первая бирка, у ошибки — ни одной
+        if (kind !== "note" && c.ids.length) {
+          const k = h("button", "tbtn", `<span>${t("mkKeep")}</span>`);
+          k.onclick = (e) => {
+            e.stopPropagation();
+            for (const id of kind === "double" ? c.ids.slice(1) : c.ids) byId.get(id).free = true;
+            ctx.change();
+          };
+          it.append(k);
         }
         side.append(it);
       }
@@ -247,6 +297,15 @@ export function createMarking(ctx, el, calcMod) {
     ctx.change();
     rows.get(x.id).m.focus();
     rows.get(x.id).tr.scrollIntoView({ block: "nearest" });
+  }
+  // ещё одна такая же бирка — намеренный повтор, в ошибки не попадает
+  function copySelected() {
+    const at = marks().findIndex((m) => m.id === cur), { id, ok, ...x } = marks()[at];
+    const c = newMark(x.m, { ...structuredClone(x), free: true });
+    marks().splice(at + 1, 0, c);
+    cur = c.id;
+    ctx.change();
+    rows.get(c.id)?.tr.scrollIntoView({ block: "nearest" });
   }
   function removeSelected() {
     const at = marks().findIndex((m) => m.id === cur);
@@ -294,6 +353,8 @@ export function createMarking(ctx, el, calcMod) {
     if (!ctx.p) return (el.innerHTML = built = "");
     const key = ctx.p.id + getLang();
     if (built !== key) {
+      // проект открыли заново — чертёж мог смениться
+      found.clear();
       if (!built.startsWith(ctx.p.id)) cur = null;
       built = key;
       build();

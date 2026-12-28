@@ -85,7 +85,10 @@ const ctx = {
   toast,
 };
 // база изменилась (подключили папку, дописали записи) — таблица открыта, перерисовать
-lib.onChange(() => panel === "catalog" && renderPanel());
+lib.onChange(() => {
+  if (panel === "catalog") renderPanel();
+  if (ctx.p && onSheet()) renderAll(); // прочитаны описания блоков — символы листа другие
+});
 
 // у каждого листа своё поле; калькулятор считается всегда — его расчёт и цвета нужны и другим листам
 const SHEETS = ["line", "principal", "control"];
@@ -418,6 +421,7 @@ link.onmessage = ({ data: d }) => {
 // вид, где есть это место: чертёж с координатами или местом аппарата, лист с аппаратом, иначе калькулятор
 function placeView(a) {
   const has = (k) => ctx.p.sheets?.[k];
+  if (a.view && has(a.view)) return a.view;
   return SHEETS.find((k) => has(k)?.dxf && (a.x != null || has(k).dxf.hits.some((x) => x.id === a.id))) || SHEETS.find((k) => has(k)?.items[a.id]) || "calc";
 }
 const ask = (msg, ms) => new Promise((ok) => {
@@ -440,22 +444,15 @@ async function goto(a) {
 function showPlace(a) {
   const view = placeView(a), b = ctx.p.blocks[a.id];
   mode = ctx.view = view;
-  ctx.sel = b ? { type: "block", id: b.id } : { type: "project" };
+  // at, pin — само место подключения: подсвечивается оно, а не все места аппарата
+  ctx.sel = b ? { type: "block", id: b.id, at: a.x != null ? { x: a.x, y: a.y } : null, pin: a.k } : { type: "project" };
   renderRail();
   renderAll();
   const el = zoomEl(view), dxf = el.querySelector(".dxf");
-  el.querySelector(".dxf-pin")?.remove();
   const hit = ctx.p.sheets?.[view]?.dxf?.hits.find((x) => x.id === a.id);
   const at = a.x != null ? a : hit && { x: hit.x + hit.w / 2, y: hit.y + hit.h / 2 };
-  if (!dxf || !at) return el.querySelector(".block.on, .seg.on, .tie.on")?.scrollIntoView({ block: "center", inline: "center" });
+  if (a.k || !dxf || !at) return (el.querySelector(".pin.spot") || el.querySelector(".block.on, .seg.on, .tie.on"))?.scrollIntoView({ block: "center", inline: "center" });
   if (zoomNow() < 0.8) zoomTo(1);
-  if (a.x != null) {
-    const pin = document.createElement("div");
-    pin.className = "dxf-pin";
-    pin.style.left = at.x + "px";
-    pin.style.top = at.y + "px";
-    dxf.append(pin);
-  }
   const sc = $("scheme"), s = sc.getBoundingClientRect(), d = dxf.getBoundingClientRect(), z = zoomNow();
   sc.scrollLeft += d.left + at.x * z - (s.left + sc.clientWidth / 2);
   sc.scrollTop += d.top + at.y * z - (s.top + sc.clientHeight / 2);

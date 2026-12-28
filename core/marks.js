@@ -1,6 +1,8 @@
 // Маркировка проводов: список бирок проекта p.marks и его проверка.
-// Бирка: { id, m: "-X3:L", n: проводов в точке, ok: проверена, note: уточнение, at: [{ s: "/3.B2", x, y }] — места на листах чертежа }
+// Бирка: { id, m: "-X3:L", n: проводов в точке, ok: проверена, note: уточнение,
+// free: без проверки — намеренный повтор или бирка без адреса, at: [{ s: "/3.B2", x, y }] — места на листах чертежа }
 import { termList, termOf } from "./terms.js";
+import { ends, wiresOf } from "./lines.js";
 
 const uid = () => Math.random().toString(36).slice(2, 10);
 export const newMark = (m = "", extra = {}) => ({ id: uid(), m, n: 1, ...extra });
@@ -26,6 +28,22 @@ export function finder(p) {
   return (m) => map.get(bare(split(m).tag)) || null;
 }
 
+// «аппарат:вывод» → проводов по схеме; только аппараты, нарисованные на листах Volt (у чертежа из файла провода — рисунок)
+function drawnEnds(p) {
+  const e = ends(p), out = new Map();
+  const on = new Set(["principal", "control"].flatMap((k) => Object.keys(p.sheets?.[k]?.items || {})));
+  for (const id of on) {
+    const b = p.blocks[id];
+    if (!b || b.head || b.tie) continue;
+    const tag = (p.blocks[b.of] || b).attrs.TAG1;
+    for (const x of termList(b)) {
+      const k = same(`-${bare(tag)}:${termOf(b, x)}`);
+      out.set(k, (out.get(k) || 0) + (e.get(id + "|" + x.key) || 0));
+    }
+  }
+  return out;
+}
+
 // список проверки: { kind: error | double | note, code, text, ids: бирки, block: аппарат }
 export function check(p) {
   const marks = p.marks || [], find = finder(p), out = [];
@@ -33,6 +51,7 @@ export function check(p) {
   const groups = new Map();
   for (const x of marks) {
     const m = x.m.trim(), { tag, term } = split(m);
+    if (x.free) continue;
     if (!m) {
       add("error", "mkEmpty", "", [x.id]);
       continue;
@@ -46,6 +65,17 @@ export function check(p) {
     if (x.note) add("note", "", `${m} — ${x.note}`, [x.id]);
   }
   for (const g of groups.values()) if (g.length > 1) add("double", "mkDouble", `${g[0].m} × ${g.length}`, g.map((x) => x.id));
+  // провода проведены — сверить с ними
+  if (wiresOf(p).length) {
+    const drawn = drawnEnds(p), have = new Set(marks.map((x) => same(x.m.trim())));
+    for (const x of marks) {
+      if (x.free) continue;
+      const n = drawn.get(same(x.m.trim()));
+      if (n === 0) add("note", "mkNoWire", x.m, [x.id]);
+      else if (n && n !== x.n) add("note", "mkOtherN", `${x.m}: ${x.n} ≠ ${n}`, [x.id]);
+    }
+    if (marks.length) for (const [k, n] of drawn) if (n && !have.has(k)) add("error", "mkNoLabel", k, [], find(k)?.id);
+  }
   // одно обозначение у двух аппаратов в одном месте
   const tags = new Map();
   for (const b of devices(p)) {
@@ -77,7 +107,7 @@ export function merge(p, ids) {
 export function collect(p) {
   const have = new Set((p.marks || []).map((x) => bare(split(x.m).tag)));
   const drawn = new Set(Object.values(p.sheets || {}).flatMap((s) => (s.dxf?.hits || []).map((h) => h.id)));
-  const out = new Set();
+  const out = new Set(), n = drawnEnds(p);
   for (const b of Object.values(p.blocks)) {
     const main = p.blocks[b.owner] || p.blocks[b.of] || b, tag = main.attrs.TAG1;
     if (!tag || have.has(bare(tag))) continue;
@@ -87,6 +117,6 @@ export function collect(p) {
       if (v) out.add(`${tag.startsWith("-") ? "" : "-"}${tag}:${v}`);
     }
   }
-  (p.marks ||= []).push(...[...out].map((m) => newMark(m)));
+  (p.marks ||= []).push(...[...out].map((m) => newMark(m, { n: Math.max(1, n.get(same(m)) || 1) })));
   return out.size;
 }
