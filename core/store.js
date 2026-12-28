@@ -31,10 +31,11 @@ function loadLooks(id) {
 // виды проекта: сразу — если уже прочитаны, иначе пусто, а когда прочитаются — onLooks
 export const looksOf = (id) => (looks.has(id) ? looks.get(id) : (loadLooks(id), {}));
 function keepLooks(p) {
-  if (!p.looks) return;
+  if (!p.looks) return Promise.resolve();
   looks.set(p.id, p.looks);
-  keepTiles("looks:" + p.id, p.looks).catch(() => {});
+  const done = keepTiles("looks:" + p.id, p.looks).catch(() => {});
   delete p.looks;
+  return done;
 }
 
 // false — в хранилище браузера нет места (тогда событие volt-full)
@@ -57,12 +58,12 @@ export function save(p) {
 // проект прежних версий с видами внутри — виды переезжают в IndexedDB, проект становится лёгким
 export function load(id) {
   const p = upgrade(JSON.parse(localStorage.getItem(KEY(id)) || "null"));
-  if (p?.looks) {
-    keepLooks(p);
-    save(p);
-  }
+  // в localStorage — без видов, когда они уже в IndexedDB
+  if (p?.looks) keepLooks(p).then(() => save(p));
   return p;
 }
+// при запуске — все такие проекты сразу: иначе в переполненное хранилище не поместится и новый
+for (const x of list()) if ((localStorage.getItem(KEY(x.id)) || "").includes('"looks":')) load(x.id);
 
 export function remove(id) {
   localStorage.removeItem(KEY(id));
