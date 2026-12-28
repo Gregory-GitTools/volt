@@ -66,7 +66,7 @@ export function termList(b) {
     T.bot.forEach((s, i) => add("bot", i, s));
     if (T.nc) add("nc", 0, T.nc);
   }
-  if (b.fam === "CR") ["A1", "A2"].forEach((s, i) => add("coil", i, s));
+  if (b.fam === "MS") ["A1", "A2"].forEach((s, i) => add("coil", i, s));
   return out;
 }
 export const termOf = (b, t) => (b.attrs[t.key] != null && b.attrs[t.key] !== "" ? String(b.attrs[t.key]) : t.def);

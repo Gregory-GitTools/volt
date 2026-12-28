@@ -7,9 +7,9 @@ import { FAMILIES, ATTRS, DEFAULTS } from "./families.js";
 import * as BLOCKS from "./blocks.js";
 
 // таблица каталога AutoCAD для семейства Volt; своего семейства у AutoCAD нет — общая MISC_CAT
-const TABLE = { CB: "CB", MS: "MS", FU: "FU", DS: "DS", ATS: "DS", CR: "CR", KA: "CR", OL: "OL", MO: "MO", XF: "XF", W0: "W0", T0: "TRMS", LT: "LT", PB: "PB", ES: "PB", SS: "SS", LS: "LS", PW: "PW", AX: "CR", SX: "CR", DR: "MISC_CAT", SH: "MISC_CAT", VF: "MISC_CAT", BB: "MISC_CAT", BUS: "W0", LD: "MISC_CAT", SRC: "MISC_CAT", LINE: "W0" };
+const TABLE = { CB: "CB", MP: "MS", FU: "FU", DS: "DS", ATS: "DS", MS: "MS", KA: "CR", OL: "OL", MO: "MO", XF: "XF", W0: "W0", T0: "TRMS", LT: "LT", PB: "PB", ES: "PB", SS: "SS", LS: "LS", PW: "PW", AX: "CR", SX: "CR", DR: "MISC_CAT", SH: "MISC_CAT", VF: "MISC_CAT", BB: "MISC_CAT", BUS: "W0", LD: "MISC_CAT", SRC: "MISC_CAT", LINE: "W0" };
 // таблица без колонки VOLT_FAM — семейство по ней, если оно одно
-const FROM_TABLE = { CB: "CB", MS: "MS", FU: "FU", DS: "DS", CR: "CR", OL: "OL", MO: "MO", XF: "XF", W0: "W0", TRMS: "T0", LT: "LT", PB: "PB", SS: "SS", LS: "LS", PW: "PW", PS: "PW" };
+const FROM_TABLE = { CB: "CB", MS: "MS", FU: "FU", DS: "DS", CR: "KA", OL: "OL", MO: "MO", XF: "XF", W0: "W0", TRMS: "T0", LT: "LT", PB: "PB", SS: "SS", LS: "LS", PW: "PW", PS: "PW" };
 export const tableOf = (fam) => TABLE[fam] || "MISC_CAT";
 // категории — таблицы каталога AutoCAD Electrical, все заранее; описания — из _FAMILY_DESCRIPTION (ru-RU), пустые там дописаны
 export const CATS = [
@@ -137,7 +137,8 @@ async function readFolder() {
     heads[table] = data[0];
     for (const line of data.slice(1)) {
       const r = Object.fromEntries(data[0].map((c, i) => [c, line[i] ?? ""]));
-      r.fam = r.VOLT_FAM || FROM_TABLE[table] || "";
+      // CR — прежний код контактора Volt, теперь MS, как у AutoCAD Electrical
+  r.fam = (r.VOLT_FAM === "CR" ? "MS" : r.VOLT_FAM) || FROM_TABLE[table] || "";
       delete r.VOLT_FAM;
       r.table = table;
       got.push(r);
@@ -381,7 +382,7 @@ const HEAD = {
   FAMILY: /^(family|семейство|класс)$/i,
 };
 // семейство по букве обозначения — по нашей практике
-const LETTER = { K: "CR", R: "KA", F: "CB", Q: "DS", H: "LT", S: "PB", G: "PW", M: "MO", T: "XF", X: "T0", W: "W0", B: "LS" };
+const LETTER = { K: "MS", R: "KA", F: "CB", Q: "DS", H: "LT", S: "PB", G: "PW", M: "MO", T: "XF", X: "T0", W: "W0", B: "LS" };
 export function famByTag(tag) {
   const s = String(tag || "").split(/[,;\s]/)[0].replace(/^.*-/, "").replace(/^[=+]+/, "").toUpperCase();
   return LETTER[s[0]] || "";

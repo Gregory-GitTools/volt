@@ -8,6 +8,7 @@ import { loads, above } from "../core/calc.js";
 import { small, icon, UI } from "../core/symbols.js";
 import { t, getLang } from "../core/i18n.js";
 import * as store from "../core/store.js";
+import * as COMP from "../core/components.js";
 
 const NAME_W = 94; // слева — имена точек; то же, что --name-w в style.css
 // ось провода (WX) — справа в столбце, обозначение и параметры аппарата — слева от него; HEAD_H — полоса заголовка слоя
@@ -157,6 +158,7 @@ export function createCalculator(ctx, el) {
         seg.dataset.seg = s.id;
         const label = bus || b.fam !== "BUS" ? `${tagOf(b)} ${famName(b.fam, getLang())}${b.attrs.IN ? " " + b.attrs.IN + " A" : ""}${b.fam === "BB" ? " " + busPol(b.attrs) : ""}` : "";
         seg.innerHTML = `<div class="bar"${bus && colorOf(s.id) ? ` style="background:${colorOf(s.id)}"` : ""}></div>${label ? `<div class="lab">${esc(label)}</div>` : ""}`;
+        seg.dataset.id = s.id;
         seg.onclick = () => ctx.select({ type: "block", id: s.id });
         grid.append(seg);
         // провода к участку-шине сверху
@@ -259,6 +261,7 @@ export function createCalculator(ctx, el) {
   function blockEl(b) {
     const sel = ctx.sel;
     const d = h("div", "block" + (sel.type === "block" && sel.id === b.id ? " on" : ""));
+    d.dataset.id = b.id;
     const r = calc.res[b.id];
     const a = b.attrs;
     // аппарат управления: напряжение («24 DC» → «24 V DC»), цвет, контакт
@@ -979,6 +982,8 @@ export function createCalculator(ctx, el) {
     }
     tb.append(tbody);
     ld.append(tb);
+    const cp = part(body, "components", "");
+    cp.previousSibling.firstChild.textContent = `${t("components")} · ${COMP.fill(cp, pr, ctx.select)}`;
   }
 
   function deleteProject() {

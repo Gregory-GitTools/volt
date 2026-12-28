@@ -87,7 +87,7 @@ export function demo() {
   const qf = [["CB", 0, { IN: 16, CURVE: "D", DESC1: "Насос" }], ["CB", 1, { IN: 25, CURVE: "C", DESC1: "Вентиляция" }], ["CB", 2, { IN: 10, CURVE: "B", DESC1: "Освещение" }]];
   for (const [f, c, a] of qf) Object.assign(addBlock(p, f, 2, c).attrs, a);
   addLayer(p, 3);
-  addBlock(p, "CR", 3, 0);
+  addBlock(p, "MS", 3, 0);
   addLayer(p, 4);
   Object.assign(addBlock(p, "OL", 4, 0).attrs, { IR: 8.2 });
   addLayer(p, 5);

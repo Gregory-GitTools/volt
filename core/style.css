@@ -1208,6 +1208,52 @@ table.loads tbody tr:hover {
   flex: 1;
 }
 
+/* ---------- компоненты: поиск и перечень; найденное — подсвечено и в перечне, и на поле ---------- */
+.comp-find {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+.comp-find > svg {
+  width: var(--ico);
+  height: var(--ico);
+  flex: none;
+  color: var(--muted);
+}
+
+.comp-find > .inp {
+  flex: 1;
+  min-width: 0;
+}
+
+.comp-list {
+  max-height: 40vh;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+
+.comp-list .acc-item.found {
+  background: var(--active);
+}
+
+.comp-list mark {
+  background: none;
+  color: var(--accent);
+  font-weight: 600;
+}
+
+#work .found {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+  border-radius: 4px;
+}
+
+.dxf-hit.found {
+  background: rgba(138, 180, 248, 0.25);
+}
+
 /* ---------- рабочее поле ---------- */
 .work {
   position: fixed;

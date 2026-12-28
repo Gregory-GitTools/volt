@@ -1,6 +1,6 @@
 // Семейства блоков и зарезервированный перечень атрибутов.
-// code — значение FAMILY в логике AutoCAD Electrical (CB, FU, DS, CR, OL, MO, XF, W0, T0…);
-// где у AutoCAD Electrical своего кода нет (ввод, шина, АВР, нагрузка, ПЧ) — свой короткий код.
+// code — значение FAMILY в логике AutoCAD Electrical (CB, FU, DS, MS, OL, MO, XF, W0, T0…);
+// где у AutoCAD Electrical своего кода нет (ввод, шина, АВР, нагрузка, ПЧ, автомат защиты двигателя MP) — свой короткий код.
 // letter — буква обозначения по нашей практике (как в чертежах): контактор K, автоматы F, разъединитель Q, лампа H…
 // kind: source — ввод, header — может стоять в заголовке слоя, load — потребитель, acc — аксессуар,
 // ctl — аппарат цепей управления (пока ставится на поле как есть, в схему управления — следующим шагом).
@@ -13,10 +13,10 @@ export const FAMILIES = {
   BB: { ru: "Шина", en: "Busbar", letter: "W", kind: "header", on: ["TAG1", "DESC1", "IN", "POL", "NEUT", "PE", "COLOR"] },
   ATS: { ru: "АВР", en: "ATS", letter: "Q", kind: "header", on: ["TAG1", "DESC1", "MFG", "CAT", "IN", "POLES"] },
   CB: { ru: "Автоматический выключатель", en: "Circuit breaker", letter: "F", chart: "cb", on: ["TAG1", "DESC1", "MFG", "CAT", "IN", "CURVE", "POLES", "ICU"] },
-  MS: { ru: "Автомат защиты двигателя", en: "Motor protection breaker", letter: "F", chart: "ms", on: ["TAG1", "DESC1", "MFG", "CAT", "IN", "IR", "POLES"] },
+  MP: { ru: "Автомат защиты двигателя", en: "Motor protection breaker", letter: "F", chart: "ms", on: ["TAG1", "DESC1", "MFG", "CAT", "IN", "IR", "POLES"] },
   FU: { ru: "Предохранитель", en: "Fuse", letter: "F", chart: "fu", on: ["TAG1", "DESC1", "MFG", "CAT", "IN", "POLES"] },
   DS: { ru: "Выключатель-разъединитель", en: "Switch disconnector", letter: "Q", kind: "header", on: ["TAG1", "DESC1", "MFG", "CAT", "IN", "POLES"] },
-  CR: { ru: "Контактор", en: "Contactor", letter: "K", on: ["TAG1", "DESC1", "MFG", "CAT", "IN", "POLES", "UC"] },
+  MS: { ru: "Пускатель (контактор)", en: "Motor starter (contactor)", letter: "K", on: ["TAG1", "DESC1", "MFG", "CAT", "IN", "POLES", "UC"] },
   OL: { ru: "Тепловое реле", en: "Overload relay", letter: "F", chart: "ol", on: ["TAG1", "DESC1", "MFG", "CAT", "IR"] },
   VF: { ru: "Преобразователь частоты", en: "Frequency converter", letter: "T", on: ["TAG1", "DESC1", "MFG", "CAT", "P", "IN"] },
   XF: { ru: "Трансформатор", en: "Transformer", letter: "T", on: ["TAG1", "DESC1", "MFG", "CAT", "SN", "UN", "UK"] },
@@ -39,16 +39,16 @@ export const FAMILIES = {
 
 // порядок в перечне аппаратуры
 export const CONTROL = ["PB", "ES", "SS", "LT", "KA", "LS", "PW"];
-export const PALETTE = ["LINE", "SRC", "BUS", "ATS", "DS", "CB", "MS", "FU", "CR", "OL", "VF", "XF", "W0", "T0", "MO", "LD", ...CONTROL];
+export const PALETTE = ["LINE", "SRC", "BUS", "ATS", "DS", "CB", "MP", "FU", "MS", "OL", "VF", "XF", "W0", "T0", "MO", "LD", ...CONTROL];
 export const ACCESSORIES = ["AX", "SX", "SH", "DR"];
 // группы барабана аппаратуры — по образцу графического меню AutoCAD Electrical (IEC): кнопка группы раскрывает барабан левее
 // «Точка» — то, что встаёт поверх точки или в её разрыв; вертикальные провода это не меняет
 export const GROUPS = [
   { key: "point", icon: "BB", point: true, items: ["T0", "BB", "ATS", "CB", "DS"] },
   { key: "sources", icon: "SOURCES", items: ["LINE", "SRC"] },
-  { key: "switches", icon: "CB", items: ["CB", "MS", "DS"] },
+  { key: "switches", icon: "CB", items: ["CB", "MP", "DS"] },
   { key: "fusesXf", icon: "FU", items: ["FU", "XF", "PW"] },
-  { key: "motorCtl", icon: "MO", items: ["MO", "CR", "OL", "VF"] },
+  { key: "motorCtl", icon: "MO", items: ["MO", "MS", "OL", "VF"] },
   { key: "terminals", icon: "T0", items: ["T0", "W0", "BUS"] },
   { key: "ctlDev", icon: "PB", items: CONTROL },
   { key: "accGroup", icon: "AX", items: ["AX", "SX", "SH", "DR"] },
@@ -64,7 +64,7 @@ export const VARIANTS = {
   DS: poles("1", "2", "3", "4"),
   FU: poles("1", "2", "3"),
   ATS: poles("3", "4"),
-  CR: poles("3", "4"),
+  MS: poles("3", "4"),
   AX: contacts,
   SX: contacts,
   LD: [{ key: "ph3", attrs: { PH: "3" } }, { key: "ph1", attrs: { PH: "1" } }],
@@ -134,11 +134,11 @@ export const DEFAULTS = {
   BUS: { IN: 250 },
   BB: { IN: 250, POL: "3", NEUT: "YES", PE: "YES" },
   CB: { IN: 16, CURVE: "C", POLES: "3", ICU: 10 },
-  MS: { IN: 10, IR: 8, POLES: "3" },
+  MP: { IN: 10, IR: 8, POLES: "3" },
   FU: { IN: 16, POLES: "3" },
   DS: { IN: 63, POLES: "3" },
   ATS: { IN: 100, POLES: "4" },
-  CR: { IN: 18, POLES: "3", UC: "230 AC" },
+  MS: { IN: 18, POLES: "3", UC: "230 AC" },
   OL: { IR: 8 },
   VF: { P: 4, IN: 9 },
   XF: { SN: 630, UN: 400, UK: 6 },

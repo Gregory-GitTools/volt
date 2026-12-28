@@ -11,7 +11,7 @@ import { FAMILIES, DEFAULTS } from "./families.js";
 const uid = () => Math.random().toString(36).slice(2, 10);
 
 export function newProject(number = "001", name = "Проект") {
-  const p = { v: 1, id: uid(), number, name, cols: 1, layers: [], blocks: {}, attrs: [], info: [], created: Date.now() };
+  const p = { v: 2, id: uid(), number, name, cols: 1, layers: [], blocks: {}, attrs: [], info: [], created: Date.now() };
   addLayer(p, 0);
   return p;
 }
@@ -70,6 +70,13 @@ export function trimEdges(p) {
 
 // старые проекты: заголовок «Провод» с общим соединением — это шина; лист схемы управления — в pr.sheets
 export function upgrade(p) {
+  // v2: MS — пускатель, как у AutoCAD Electrical (был CR); автомат защиты двигателя — MP (был MS)
+  if (p && (p.v || 1) < 2) {
+    const to = { MS: "MP", CR: "MS" };
+    for (const b of Object.values(p.blocks || {})) if (to[b.fam]) b.fam = to[b.fam];
+    for (const s of [...Object.values(p.sheets || {}), p.control]) for (const it of Object.values(s?.items || {})) if (to[it.fam]) it.fam = to[it.fam];
+    p.v = 2;
+  }
   // схема управления была единственным листом
   if (p?.control) {
     (p.sheets ||= {}).control = p.control;

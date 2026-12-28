@@ -2,6 +2,7 @@
 // окно справа (настройки), левая панель, рабочее поле со схемой и графиком.
 import { t, getLang, setLang, LANGS, READY } from "./i18n.js";
 import { UI, icon } from "./symbols.js";
+import * as COMP from "./components.js";
 import { PALETTE, ACCESSORIES, CONTROL, GROUPS, VARIANTS, ATTRS, FAMILIES, famName } from "./families.js";
 import { createDrum, LABELS_MS } from "./drum.js";
 import * as store from "./store.js";
@@ -216,6 +217,7 @@ function renderAll(side = true) {
   }
   if (side) renderSide();
   else calc.refreshSide();
+  COMP.mark(ctx.p);
   renderChartPane();
   renderTabs();
 }
@@ -881,8 +883,8 @@ const LENS = { WHITE: "#9aa0a6", RED: "#e53935", GREEN: "#43a047", YELLOW: "#f9a
 function famTone(f) {
   if (ACCESSORIES.includes(f)) return "#039be5";
   if (CONTROL.includes(f)) return "#00897b";
-  if (["CB", "MS", "FU", "OL"].includes(f)) return "#e53935";
-  if (["ATS", "DS", "CR"].includes(f)) return "#fb8c00";
+  if (["CB", "MP", "FU", "OL"].includes(f)) return "#e53935";
+  if (["ATS", "DS", "MS"].includes(f)) return "#fb8c00";
   if (["VF", "XF", "SRC", "LINE", "SOURCES"].includes(f)) return "#7c4dff";
   if (["MO", "LD"].includes(f)) return "#1a73e8";
   return "#43a047";

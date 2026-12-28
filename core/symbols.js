@@ -18,9 +18,9 @@ const BLADES = {
 const POLE = {
   CB: blade + '<path d="M9.5 11.5l5 5M14.5 11.5l-5 5"/>',
   // автомат защиты двигателя: на выводе под ножом — тепловой (сверху) и электромагнитный I> (снизу) расцепители
-  MS: '<path d="M12 0V14M12 48V46M12 34V32L4 15"/><path d="M9.5 11.5l5 5M14.5 11.5l-5 5"/><path d="M5 34h14v12H5zM5 40h14"/><path d="M7.5 38.5h3v-3h3v3h3"/><path d="M9 41.5v3M11 41.5l3 1.5-3 1.5"/>',
+  MP: '<path d="M12 0V14M12 48V46M12 34V32L4 15"/><path d="M9.5 11.5l5 5M14.5 11.5l-5 5"/><path d="M5 34h14v12H5zM5 40h14"/><path d="M7.5 38.5h3v-3h3v3h3"/><path d="M9 41.5v3M11 41.5l3 1.5-3 1.5"/>',
   DS: blade + '<path d="M8 14h8"/><circle cx="12" cy="14" r="0.1"/>',
-  CR: blade + '<path d="M8.5 14a3.5 3.5 0 0 1 7 0"/>',
+  MS: blade + '<path d="M8.5 14a3.5 3.5 0 0 1 7 0"/>',
   FU: '<path d="M12 0V48"/><rect x="7" y="12" width="10" height="24"/>',
   OL: '<path d="M12 0V14M12 34V48"/><path d="M12 14h5v5h-10v5h10v5h-5v5"/>',
   W0: '<path d="M12 0V48"/><ellipse cx="12" cy="24" rx="7" ry="3"/>',
@@ -73,7 +73,7 @@ export const isWhole = (fam) => !!WHOLE[fam];
 export function largeGeom(b) {
   if (WHOLE[b.fam]) return { w: 36, h: 96, ax: 18, top: 18, bot: 90, n: 1, pitch: 0 };
   const n = poles(b);
-  const extra = b.fam === "CR" ? 18 : 0;
+  const extra = b.fam === "MS" ? 18 : 0;
   return { w: (n * POLE_W + extra) * 1.5, h: 84, ax: 13 * 1.5, top: 6, bot: 78, n, pitch: POLE_W * 1.5 };
 }
 
@@ -97,18 +97,18 @@ export function large(b) {
   // механическая связь — по одной тонкой чёрточке между ножами (нож на высоте связи — x = 8.3 + 14i);
   // у контактора — и до катушки, у автомата защиты двигателя — от ручного привода слева
   const at = [];
-  if (["CB", "MS", "DS", "CR", "ATS"].includes(b.fam) && (n > 1 || b.fam !== "CB")) for (let i = 0; i < n; i++) at.push(8.3 + i * POLE_W);
-  if (b.fam === "MS") at.unshift(-1);
-  if (b.fam === "CR") at.push(w + 4);
+  if (["CB", "MP", "DS", "MS", "ATS"].includes(b.fam) && (n > 1 || b.fam !== "CB")) for (let i = 0; i < n; i++) at.push(8.3 + i * POLE_W);
+  if (b.fam === "MP") at.unshift(-1);
+  if (b.fam === "MS") at.push(w + 4);
   let link = "";
   for (let i = 1; i < at.length; i++) {
     const c = (at[i - 1] + at[i]) / 2;
     link += `M${c - 3} 22H${c + 3}`;
   }
   link = link ? `<path d="${link}" stroke-width=".7" style="stroke:var(--link, currentColor)"/>` : "";
-  const hand = b.fam === "MS" ? '<path d="M-7 19h6v6h-6zM-4 19v6M-7 22h6"/>' : "";
-  const coil = b.fam === "CR" ? `<rect x="${w + 4}" y="16" width="10" height="12"/>` : "";
-  const extra = b.fam === "CR" ? 18 : 0;
+  const hand = b.fam === "MP" ? '<path d="M-7 19h6v6h-6zM-4 19v6M-7 22h6"/>' : "";
+  const coil = b.fam === "MS" ? `<rect x="${w + 4}" y="16" width="10" height="12"/>` : "";
+  const extra = b.fam === "MS" ? 18 : 0;
   return `<svg class="sym" viewBox="0 -4 ${w + extra} 56" width="${(w + extra) * 1.5}" height="84" ${OPEN}><g ${SCH_L}>${s}${link}${hand}${coil}</g></svg>`;
 }
 

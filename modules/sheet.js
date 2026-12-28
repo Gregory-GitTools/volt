@@ -12,6 +12,7 @@ import * as store from "../core/store.js";
 import * as DXF from "../core/dxf.js";
 import * as BLOCKS from "../core/blocks.js";
 import * as LINES from "../core/lines.js";
+import * as COMP from "../core/components.js";
 
 // лист — как пространство модели AutoCAD: чёрный фон, сетка с шагом фаз нашего чертежа (5 единиц), шрифт Simplex 0,7
 // и высоты текста оттуда же; все размеры кратны шагу сетки G, провода лежат на её линиях
@@ -601,6 +602,7 @@ export function createSheet(ctx, el, calcMod, kind) {
 
   // ---------- перетаскивание: аппарат по листу, новый — из барабана ----------
   function drag(node, id, onClick) {
+    node.dataset.id = id;
     node.addEventListener("pointerdown", (e) => {
       if (e.button !== 0) return;
       const sx = e.clientX, sy = e.clientY;
@@ -791,6 +793,8 @@ export function createSheet(ctx, el, calcMod, kind) {
       box.append(it);
     };
     const pair = (k) => k.split(">").map(tagOfId).join(" → ");
+    const cp = partBox(body, "components", "");
+    cp.previousSibling.textContent = `${t("components")} · ${COMP.fill(cp, pr, ctx.select)}`;
     const n = d.gone.length + d.sheetOnly.length + d.extra.length + d.missing.length;
     const mm = partBox(body, "mismatch", `${t("mismatch")} · ${n}`);
     for (const id of d.gone) item(mm, id, `${tagOfId(id)} — ${t("goneInCalc")}`, act(t("unplace"), () => unplace(id)));
@@ -832,7 +836,7 @@ export function createSheet(ctx, el, calcMod, kind) {
       box.append(s);
       if (now) box.append(h("div", "sym-view cad", BLOCKS.svg(now, U)), h("div", "muted look-src", esc(now.name)));
     } else if (!BLOCKS.count()) box.append(h("div", "muted look-none", esc(t("symNone"))));
-    if (kind === "control" && ["KA", "CR"].includes(b.fam) && !b.of) {
+    if (kind === "control" && ["KA", "MS"].includes(b.fam) && !b.of) {
       const c = h("button", "tbtn", `${UI.plus}<span>${esc(t("addContact"))}</span>`);
       c.onclick = () => addContact(b);
       const r = h("div", "row");

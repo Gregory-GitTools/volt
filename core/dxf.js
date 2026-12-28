@@ -324,11 +324,11 @@ function toSvg(prims, B, k, cls = "") {
 
 // ---------- аппараты ----------
 // семейство: атрибут FAMILY, затем имя блока AutoCAD Electrical (H/V + семейство), затем буква обозначения
-const ACE_FAM = { CB: "CB", CR: "CR", PB: "PB", SS: "SS", LT: "LT", LS: "LS", PS: "PW", FU: "FU", DS: "DS", OL: "OL", MO: "MO", XF: "XF", T0: "T0", TRMS: "T0", MS: "CR", ES: "ES", CBL: "W0", TB: "T0", TS: "T0", PW: "PW", KA: "KA", VF: "VF", DR: "DR" };
+const ACE_FAM = { CB: "CB", CR: "MS", PB: "PB", SS: "SS", LT: "LT", LS: "LS", PS: "PW", FU: "FU", DS: "DS", OL: "OL", MO: "MO", XF: "XF", T0: "T0", TRMS: "T0", MS: "MS", ES: "ES", CBL: "W0", TB: "T0", TS: "T0", PW: "PW", KA: "KA", VF: "VF", DR: "DR" };
 function famOf(ins, tag) {
   const f = (ins.attrs.FAMILY || "").toUpperCase();
-  // MS у AutoCAD Electrical — пускатель (катушка контактора), у Volt MS — автомат защиты двигателя
-  if (f === "MS") return "CR";
+  // CR у AutoCAD Electrical — реле, но в чертежах им помечают и контакторы; силовую цепочку решают провода
+  if (f === "CR") return "MS";
   if (FAMILIES[f]) return f;
   if (ACE_FAM[f]) return ACE_FAM[f];
   if (ins.attrs.TAGSTRIP) return "T0";
@@ -472,7 +472,7 @@ export function importInto(p, buf) {
 // Провода — линии слоёв «провод/wire»; аппараты соединены, если их точки подключения на одном проводе (PE не в счёт).
 // От ввода (аппарат, от которого дальше всего до нагрузок) — дерево: одна ветка — блоки друг под другом,
 // разветвление — шина слоя; параллельные одинаковые аппараты (реверс K1F/K1R) — первым; кабели на проводе — между аппаратами.
-const POWER = new Set(["DS", "CB", "MS", "FU", "CR", "OL", "VF", "XF", "W0", "T0", "MO", "LD", "BB", "ATS"]);
+const POWER = new Set(["DS", "CB", "MP", "FU", "MS", "OL", "VF", "XF", "W0", "T0", "MO", "LD", "BB", "ATS"]);
 const WIRE = /wire|провод|abiliin/i;
 // выводы цепей управления: катушка A1/A2, расцепители C1/C2 и D1/D2, лампа X1/X2, блок-контакты 11…44 — силовую цепочку не соединяют
 const CTL_PIN = /^([A-EX]\d|\d\d)$/i;
