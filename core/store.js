@@ -1,21 +1,68 @@
 // Проекты хранятся только на этом устройстве (localStorage). Перенос — экспортом в файл и импортом:
 // один проект — один файл Volt_<номер>_<название>.volt (JSON).
 import { newProject, addLayer, addBlock, upgrade } from "./model.js";
+import { keepTiles, tiles } from "./dxf.js";
 
 const INDEX = "volt.index";
 const KEY = (id) => `volt.p.${id}`;
 
 export const list = () => JSON.parse(localStorage.getItem(INDEX) || "[]");
 
-export function save(p) {
-  p.updated = Date.now();
-  localStorage.setItem(KEY(p.id), JSON.stringify(p));
-  const idx = list().filter((x) => x.id !== p.id);
-  idx.unshift({ id: p.id, number: p.number, name: p.name, updated: p.updated });
-  localStorage.setItem(INDEX, JSON.stringify(idx));
+// внешние виды аппаратов (svg из Layout чертежа) — в IndexedDB рядом с листами чертежа: в localStorage их место —
+// почти мегабайт на проект, и после нескольких проектов сохранение перестаёт проходить
+const looks = new Map(), loading = new Map();
+let onLooks = () => {};
+export const whenLooks = (fn) => (onLooks = fn);
+function loadLooks(id) {
+  if (looks.has(id)) return Promise.resolve(looks.get(id));
+  if (!loading.has(id))
+    loading.set(
+      id,
+      tiles("looks:" + id).then((L) => {
+        if (!looks.has(id)) {
+          looks.set(id, Array.isArray(L) ? {} : L);
+          onLooks(id);
+        }
+        return looks.get(id);
+      }),
+    );
+  return loading.get(id);
+}
+// виды проекта: сразу — если уже прочитаны, иначе пусто, а когда прочитаются — onLooks
+export const looksOf = (id) => (looks.has(id) ? looks.get(id) : (loadLooks(id), {}));
+function keepLooks(p) {
+  if (!p.looks) return;
+  looks.set(p.id, p.looks);
+  keepTiles("looks:" + p.id, p.looks).catch(() => {});
+  delete p.looks;
 }
 
-export const load = (id) => upgrade(JSON.parse(localStorage.getItem(KEY(id)) || "null"));
+// false — в хранилище браузера нет места (тогда событие volt-full)
+export function save(p) {
+  keepLooks(p);
+  p.updated = Date.now();
+  try {
+    localStorage.setItem(KEY(p.id), JSON.stringify(p));
+    const idx = list().filter((x) => x.id !== p.id);
+    idx.unshift({ id: p.id, number: p.number, name: p.name, updated: p.updated });
+    localStorage.setItem(INDEX, JSON.stringify(idx));
+    return true;
+  } catch (e) {
+    console.error(e);
+    dispatchEvent(new Event("volt-full"));
+    return false;
+  }
+}
+
+// проект прежних версий с видами внутри — виды переезжают в IndexedDB, проект становится лёгким
+export function load(id) {
+  const p = upgrade(JSON.parse(localStorage.getItem(KEY(id)) || "null"));
+  if (p?.looks) {
+    keepLooks(p);
+    save(p);
+  }
+  return p;
+}
 
 export function remove(id) {
   localStorage.removeItem(KEY(id));
@@ -25,8 +72,10 @@ export function remove(id) {
 export const fileName = (p) => `Volt_${p.number}_${p.name}`.replace(/[\\/:*?"<>|]+/g, "_") + ".volt";
 
 // source — листы исходного чертежа { ключ: плитки }: с ними файл самодостаточен и на другой машине
+// виды аппаратов — в файле внутри проекта, как раньше
 export async function exportFile(p, source) {
-  const text = JSON.stringify(source ? { ...p, source } : p, null, 1);
+  const L = await loadLooks(p.id);
+  const text = JSON.stringify({ ...p, ...(Object.keys(L).length ? { looks: L } : {}), ...(source ? { source } : {}) }, null, 1);
   if (window.showSaveFilePicker) {
     try {
       const h = await showSaveFilePicker({ suggestedName: fileName(p), types: [{ description: "Volt", accept: { "application/json": [".volt"] } }] });
@@ -44,15 +93,14 @@ export async function exportFile(p, source) {
 }
 
 // открыть из файла — проект сохраняется на устройстве; readFile — только прочитать (для «Добавить (совместить)»);
-// листы исходного чертежа, если они в файле, — в хранилище чертежей этого браузера
+// листы исходного чертежа, если они в файле, — в хранилище чертежей этого браузера; false — не поместился
 export async function importFile(keep) {
   const p = await readFile();
   if (!p) return p;
   const src = p.source;
   delete p.source;
   if (src && keep) for (const [k, tiles] of Object.entries(src)) await keep(k, tiles);
-  save(p);
-  return p;
+  return save(p) && p;
 }
 
 export function readFile() {

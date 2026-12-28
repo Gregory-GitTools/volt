@@ -794,7 +794,7 @@ export function createSheet(ctx, el, calcMod, kind) {
     };
     const pair = (k) => k.split(">").map(tagOfId).join(" → ");
     const cp = partBox(body, "components", "");
-    cp.previousSibling.textContent = `${t("components")} · ${COMP.fill(cp, pr, ctx.select)}`;
+    cp.previousSibling.textContent = `${t("components")} · ${COMP.fill(cp, pr, ctx.select, ctx.sel)}`;
     const n = d.gone.length + d.sheetOnly.length + d.extra.length + d.missing.length;
     const mm = partBox(body, "mismatch", `${t("mismatch")} · ${n}`);
     for (const id of d.gone) item(mm, id, `${tagOfId(id)} — ${t("goneInCalc")}`, act(t("unplace"), () => unplace(id)));

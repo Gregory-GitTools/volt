@@ -356,15 +356,15 @@ export function setLook(r, svg, w, h) {
   changed();
 }
 
-// всё, что вписано в аппараты проекта, — в базу (вид из Layout проекта — тоже)
-export function absorb(p) {
+// всё, что вписано в аппараты проекта, — в базу (вид из Layout проекта — тоже; own — виды проекта)
+export function absorb(p, own) {
   let n = 0;
   for (const b of Object.values(p?.blocks || {})) {
     if (!FAMILIES[b.fam] || !(b.attrs.MFG || b.attrs.CAT)) continue;
     const before = rows.length;
     const r = upsert(fromBlock(b));
-    if (r && p.looks?.[b.id] && !lookOf(r)) {
-      const L = p.looks[b.id];
+    const L = (p.looks || own)?.[b.id];
+    if (r && L && !lookOf(r)) {
       setLook(r, L.svg, L.w, L.h);
     }
     if (rows.length > before) n++;

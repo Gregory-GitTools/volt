@@ -532,6 +532,9 @@ export function createCalculator(ctx, el) {
     const pr = p();
     if (!pr) return;
     const sel = ctx.sel;
+    // перечень компонентов — первым при любом выборе: выбрать следующий аппарат можно сразу
+    const cp = part(body, "components", "");
+    cp.previousSibling.firstChild.textContent = `${t("components")} · ${COMP.fill(cp, pr, ctx.select, sel)}`;
     if (sel.type === "block" && pr.blocks[sel.id]) blockCard(pr.blocks[sel.id], title, body);
     else if (sel.type === "layer" && M.layerIndex(pr, sel.id) > 0) layerCard(pr.layers.find((l) => l.id === sel.id), title, body);
     else if (sel.type === "cell") cellCard(sel, title, body);
@@ -982,8 +985,6 @@ export function createCalculator(ctx, el) {
     }
     tb.append(tbody);
     ld.append(tb);
-    const cp = part(body, "components", "");
-    cp.previousSibling.firstChild.textContent = `${t("components")} · ${COMP.fill(cp, pr, ctx.select)}`;
   }
 
   function deleteProject() {
