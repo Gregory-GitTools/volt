@@ -7,6 +7,7 @@
   --panel-hover: #353e4b;
   --text: #e8eaed;
   --muted: #9aa0a6;
+  --label: #c4c8ce; /* подписи кнопок и круги под ними — светло-серые */
   --line: #3d4655;
   --soft: #212830;
   --accent: #8ab4f8;
@@ -83,12 +84,13 @@ svg {
 }
 
 .btn:hover > svg {
-  stroke-width: 2.3;
+  stroke-width: 1.7;
 }
 
-/* включённое — значок жирнее и крестик в углу цветом значка */
-.btn.on > svg {
-  stroke-width: 2.4;
+/* включённое — светлая подложка, кольцо цветом значка и крестик в углу; размер и толщина не меняются */
+.btn.on {
+  background: var(--active);
+  box-shadow: 0 0 0 1px var(--tone);
 }
 
 .btn.pale {
@@ -102,7 +104,7 @@ svg {
 }
 
 .btn.fam > svg g {
-  stroke-width: 2.2;
+  stroke-width: 1.5;
 }
 
 .btn.fam > svg.big {
@@ -111,7 +113,7 @@ svg {
 }
 
 .btn.fam > svg.big g {
-  stroke-width: 1.5;
+  stroke-width: 1.1;
 }
 
 .btn > .x {
@@ -121,9 +123,9 @@ svg {
   width: 17px;
   height: 17px;
   border-radius: 50%;
-  border: 2px solid var(--panel);
-  background: var(--tone) no-repeat center / 9px url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='%23fff' stroke-width='4' stroke-linecap='round' d='M5 5l14 14M19 5L5 19'/%3E%3C/svg%3E");
-  cursor: pointer;
+  border: 1px solid var(--panel);
+  background: var(--tone) no-repeat center / 9px url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='%23fff' stroke-width='3' stroke-linecap='round' d='M5 5l14 14M19 5L5 19'/%3E%3C/svg%3E");
+  pointer-events: none; /* нажатие — по всей кнопке */
 }
 
 /* кнопки в строке и шапке окна — скруглённый квадрат */
@@ -268,7 +270,7 @@ svg {
   top: 50%;
   right: calc(100% + 10px);
   transform: translateY(-50%);
-  color: var(--text);
+  color: var(--label);
   font-size: 14px;
   font-weight: 600;
   text-shadow: 0 0 2px var(--panel), 0 0 2px var(--panel), 0 0 3px var(--panel);
@@ -286,14 +288,19 @@ svg {
   opacity: 1;
 }
 
-/* кнопка группы — у неё свой барабан: круглая подложка с тенью, как квадратные кнопки слева */
-.btn.group {
+/* кнопка барабана — на круге: подложка с тонким светло-серым кантом */
+.drum .btn {
   background: var(--panel);
-  box-shadow: var(--shadow);
+  box-shadow: 0 0 0 1px var(--label);
 }
 
-.btn.group:hover {
+.drum .btn:hover {
   background: var(--panel-hover);
+}
+
+.drum .btn.on {
+  background: var(--active);
+  box-shadow: 0 0 0 1px var(--tone);
 }
 
 .btn.pale > .drum-label {
@@ -309,7 +316,12 @@ svg {
 .rail .main > .btn {
   border-radius: var(--radius);
   background: var(--panel);
-  box-shadow: var(--shadow);
+  box-shadow: 0 0 0 1px var(--label);
+}
+
+.rail .main > .btn.on {
+  background: var(--active);
+  box-shadow: 0 0 0 1px var(--tone);
 }
 
 .rail .main > .btn:hover {

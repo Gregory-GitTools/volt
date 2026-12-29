@@ -2,7 +2,7 @@
 // все, в динамике, с заданием масштаба, центра, объект.
 // Поле — прокручиваемый scheme, у содержимого свой CSS zoom. Командам, которым нужно место на поле, — прозрачный слой над ним;
 // Esc или правая кнопка — выход
-export const VIEW_CMDS = ["zHand", "zExtents", "zWindow", "zPrev", "zRealtime", "zAll", "zDynamic", "zScale", "zCenter", "zObject"];
+export const VIEW_CMDS = ["select", "zHand", "zExtents", "zWindow", "zPrev", "zRealtime", "zAll", "zDynamic", "zScale", "zCenter", "zObject"];
 const ON_FIELD = ["zHand", "zWindow", "zRealtime", "zDynamic", "zCenter"];
 export const needsField = (k) => ON_FIELD.includes(k) || k === "zScale";
 
@@ -257,6 +257,7 @@ export function createView(api) {
       };
       inp.onblur = () => stop();
     },
+    select: () => stop(), // стрелка — обычная работа с полем
     zExtents: () => fit(union(drawn())),
     zAll: () => all(),
     zObject: () => fit(union(selected())),

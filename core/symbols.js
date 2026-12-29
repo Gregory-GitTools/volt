@@ -139,10 +139,11 @@ export function icon(fam) {
 }
 
 // ---------- значки интерфейса (24×24, линия одной толщины) ----------
-const I = (d) => `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+const I = (d) => `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 export const UI = {
   search: I('<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/>'),
   // команды вида
+  select: I('<path d="M6 3v16l4.2-4 2.8 6.5 2.6-1.1-2.8-6.4H19z"/>'),
   zHand: I('<path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V12M11 11V4a1.5 1.5 0 0 1 3 0v7M14 11V5.5a1.5 1.5 0 0 1 3 0V13M17 9.5a1.5 1.5 0 0 1 3 0V15a7 7 0 0 1-7 7h-1a7 7 0 0 1-5.6-2.8l-2.1-3.3a1.6 1.6 0 0 1 2.6-1.8L8 16"/>'),
   zExtents: I('<path d="M3 8V3h5M3 3l5 5M21 8V3h-5M21 3l-5 5M3 16v5h5M3 21l4-4"/><circle cx="14" cy="14" r="4"/><path d="M17 17l4 4"/>'),
   zWindow: I('<path d="M3 3h13v8M3 3v11h6" stroke-dasharray="2.5 2"/><circle cx="14" cy="14" r="4"/><path d="M17 17l4 4"/>'),

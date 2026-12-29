@@ -44,7 +44,6 @@ const MODES = [
 let modesOpen = false; // барабан режимов
 let partsOpen = false; // барабан аппаратуры
 let viewOpen = false; // барабан «Вид»
-let viewCmd = localStorage.getItem("volt-view-cmd") || "zExtents"; // последняя команда вида — значок его кнопки
 let mode = "calc"; // последний выбранный режим — значок его кнопки
 let panel = null; // "settings"
 let baseOn = false; // база аппаратов открыта окном — на поле или отдельным; закладкой — она в tabs
@@ -620,7 +619,9 @@ function modeOn(k) {
 const isOpen = (k) => (k === "catalog" && baseOn) || (VIEWS.includes(k) ? !!ctx.p && (tabs.includes(k) || [...away.values()].some((l) => l.includes(k))) : modeOn(k));
 const modeReady = (m) => m.ready && (!phone.matches || m.phone);
 
-// кнопка: прозрачная, значок цветом tone; подпись слева (видна в барабане); включённая — с крестиком в углу
+// кнопка: значок цветом tone; подпись слева (видна в барабане); включённая — с крестиком в углу.
+// Нажатие никогда не пропадает: у кнопки с крестиком оно убирает крестик (off), где бы ни нажали;
+// x: false — без крестика (вид), но повторное нажатие так же выключает
 function btn(svg, title, on, onClick, opts = {}) {
   const b = document.createElement("button");
   b.className = "btn" + (on ? " on" : "") + (opts.pale ? " pale" : "") + (opts.cls ? " " + opts.cls : "");
@@ -632,14 +633,11 @@ function btn(svg, title, on, onClick, opts = {}) {
     l.textContent = title;
     b.append(l);
   }
-  b.onclick = onClick;
-  if ((on || opts.open) && opts.off) {
+  const crossed = (on || opts.open) && opts.off;
+  b.onclick = crossed ? () => opts.off() : onClick;
+  if (crossed && opts.x !== false) {
     const x = document.createElement("span");
     x.className = "x";
-    x.onclick = (e) => {
-      e.stopPropagation();
-      opts.off();
-    };
     b.append(x);
   }
   return b;
@@ -922,53 +920,62 @@ function showOrFold(drum, open, was) {
 function renderRail(intro = false) {
   slide(() => fillRail(intro));
 }
+// кнопка барабана: открытый — закрыть; другой открыт — сначала он гаснет и кнопки съезжаются, потом открывается этот
+const SWAP_MS = 340 + 480;
+let swapTimer = 0;
+function toggleDrum(k) {
+  clearTimeout(swapTimer);
+  const open = { view: viewOpen, modes: modesOpen, parts: partsOpen };
+  const other = Object.keys(open).some((o) => o !== k && open[o]);
+  const set = (v) => (k === "view" ? (viewOpen = v) : k === "modes" ? (modesOpen = v) : (partsOpen = v));
+  if (open[k]) {
+    set(false);
+    return renderRail();
+  }
+  if (!other) {
+    set(true);
+    return renderRail(true);
+  }
+  viewOpen = modesOpen = partsOpen = false;
+  renderRail();
+  swapTimer = setTimeout(() => {
+    set(true);
+    renderRail(true);
+  }, SWAP_MS);
+}
 function fillRail(intro) {
   closeSub();
-  // вид: рука и показать — до границ, рамкой, предыдущий…; значок — последняя команда
-  viewBtn.replaceChildren(btn(UI[viewCmd], t(viewCmd), viewOpen, () => {
+  // вид: стрелка, рука и показать — до границ, рамкой, предыдущий…; значок — идущая команда, без неё — стрелка
+  const tool = view.tool() || "select";
+  viewBtn.replaceChildren(btn(UI[tool], t(tool), viewOpen, () => {
     if (!ctx.p || onMarks()) return;
-    viewOpen = !viewOpen;
-    if (viewOpen) modesOpen = partsOpen = false;
-    renderRail(true);
-  }, { pale: !ctx.p || onMarks(), tone: VIEW_TONE, label: true }));
+    toggleDrum("view");
+  }, { pale: !ctx.p || onMarks(), tone: MAIN_TONE, label: true }));
   const wasView = !viewDrum.el.hidden && !fading.has(viewDrum);
   viewDrum.set(VIEW_CMDS.map((k) => {
     const ready = !!ctx.p && (k !== "zPrev" || view.hasPrev()) && (k !== "zObject" || view.hasSelected());
-    return btn(UI[k], t(k), view.tool() === k, () => {
+    return btn(UI[k], t(k), tool === k, () => {
       if (!ready) return;
-      viewCmd = k;
-      localStorage.setItem("volt-view-cmd", k);
       if (needsField(k)) dragOut(); // поле нужно сразу — барабаны уходят, поле живое
       else pick();
       view.run(k);
       renderRail();
-    }, { pale: !ready, off: () => view.stop(), tone: VIEW_TONE, label: true });
+    }, { pale: !ready, off: k === "select" ? null : () => (view.stop(), pick()), x: false, tone: VIEW_TONE, label: true });
   }), wasView);
   // значок один и тот же: открытых окон много, и кнопка — ко всем сразу
-  modeBtn.replaceChildren(btn(UI.windows, t("windows"), modesOpen, () => {
-    modesOpen = !modesOpen;
-    if (modesOpen) partsOpen = viewOpen = false;
-    renderRail(true);
-  }, { tone: "#1a73e8", label: true }));
+  modeBtn.replaceChildren(btn(UI.windows, t("windows"), modesOpen, () => toggleDrum("modes"), { tone: MAIN_TONE, label: true }));
   const wasModes = !modesDrum.el.hidden && !fading.has(modesDrum), wasParts = !partsDrum.el.hidden && !fading.has(partsDrum);
   modesDrum.set(MODES.map((m) => {
     const ready = modeReady(m);
     return btn(UI[m.key], t(m.key), ready && modeOn(m.key), () => {
-      // вид уже открыт в своём окне — показать это окно
-      if (ready && ctx.p && !tabs.includes(m.key) && wins.get(m.key)?.closed === false) {
-        wins.get(m.key).focus();
-        return pick();
-      }
       pickMode(m, ready);
       if (ready) pick();
     }, { pale: !ready, open: ready && isOpen(m.key), off: () => modeOff(m.key), tone: m.tone, label: true });
   }), wasModes);
   partsBtn.replaceChildren(btn(UI.parts, t("parts"), partsOpen, () => {
     if (!ctx.p || onMarks()) return;
-    partsOpen = !partsOpen;
-    if (partsOpen) modesOpen = viewOpen = false;
-    renderRail(true);
-  }, { pale: !ctx.p || onMarks(), tone: "#26a69a", label: true }));
+    toggleDrum("parts");
+  }, { pale: !ctx.p || onMarks(), tone: MAIN_TONE, label: true }));
   saveSession();
   partsDrum.set(parts().map((f) => partBtn(f, 0)), wasParts);
   showOrFold(viewDrum, viewOpen, wasView);
@@ -983,6 +990,7 @@ function fillRail(intro) {
 }
 
 const VIEW_TONE = "#5c6bc0";
+const MAIN_TONE = "#8ab4f8"; // три кнопки рейки — одного цвета
 
 // цвет значка аппарата по группе
 // исполнение лампы или кнопки — значок цвета линзы

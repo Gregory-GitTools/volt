@@ -49,9 +49,8 @@ export const FAM_CHOICE = [...PALETTE, "PART"];
 // «Точка» — то, что встаёт поверх точки или в её разрыв; вертикальные провода это не меняет
 export const GROUPS = [
   { key: "point", icon: "BB", point: true, items: ["T0", "BB", "ATS", "CB", "DS"] },
-  { key: "sources", icon: "SOURCES", items: ["LINE", "SRC"] },
-  { key: "switches", icon: "CB", items: ["CB", "MP", "DS"] },
-  { key: "fusesXf", icon: "FU", items: ["FU", "XF", "PW"] },
+  { key: "sources", icon: "SOURCES", items: ["LINE", "SRC", "XF", "PW"] },
+  { key: "switches", icon: "CB", items: ["CB", "MP", "DS", "FU"] },
   { key: "motorCtl", icon: "MO", items: ["MO", "MS", "OL", "VF"] },
   { key: "terminals", icon: "T0", items: ["T0", "W0", "BUS"] },
   { key: "ctlDev", icon: "PB", items: CONTROL },
