@@ -4,6 +4,8 @@ import { t, getLang } from "../core/i18n.js";
 import { UI } from "../core/symbols.js";
 import { newRow, newStrip, check, collect, blockOf, typesOf, withTypes, swap, join, jumpAt, JUMPS } from "../core/strips.js";
 import { writeXls, saveXls } from "../core/xls.js";
+import { linker, target } from "../core/links.js";
+import { ampRow } from "../core/amps.js";
 
 const h = (tag, cls, html) => {
   const e = document.createElement(tag);
@@ -13,8 +15,9 @@ const h = (tag, cls, html) => {
 };
 const text = (e, s) => e.textContent !== s && (e.textContent = s);
 const COLS = [["cin", "tsCab", 170], ["kin", "tsCore", 64], ["in", "tsEnd", 210], ["t", "tsTerm", 70], ["j1", "tsJ1", 42], ["j2", "tsJ2", 42],
-  ["to", "tsEnd", 210], ["core", "tsCore", 64], ["cab", "tsCab", 170], ["at", "tsPlace", 64], ["note", "tsNote", 0]];
+  ["to", "tsEnd", 210], ["core", "tsCore", 64], ["cab", "tsCab", 170], ["at", "tsPlace", 110], ["amp", "amp", 60], ["note", "tsNote", 0]];
 const FIELDS = ["cin", "kin", "in", "t", "to", "core", "cab", "note"], CABS = ["cin", "cab"];
+const amps = (v) => (v ? v.toLocaleString(getLang(), { maximumFractionDigits: 1 }) : "");
 const numbers = () => localStorage.getItem("volt-cable-no") === "1"; // номера кабелей — только если нужны
 const seen = (r, k) => (CABS.includes(k) && !numbers() ? typesOf(r[k]) : r[k] || "");
 
@@ -78,7 +81,7 @@ export function createStrips(ctx, el, calcMod) {
     bar.append(out);
     wrap = h("div", "cat-wrap");
     table = h("table", "cat-table mark-table strip-table");
-    const top = [[t("tsLeft"), 3], ["", 1], [t("tsJumps"), 2], [t("tsRight"), 3], ["", 2]];
+    const top = [[t("tsLeft"), 3], ["", 1], [t("tsJumps"), 2], [t("tsRight"), 3], ["", 3]];
     table.innerHTML = `<colgroup>${COLS.map(([, , w]) => `<col${w ? ` style="width:${w}px"` : ""}>`).join("")}</colgroup><thead><tr>${top.map(([s, n]) => `<th colspan="${n}">${s}</th>`).join("")}</tr><tr>${COLS.map(([, k]) => `<th>${t(k)}</th>`).join("")}</tr></thead>`;
     table.style.minWidth = COLS.reduce((s, c) => s + (c[2] || 180), 0) + "px";
     wrap.append(table);
@@ -147,9 +150,9 @@ export function createStrips(ctx, el, calcMod) {
     const link = h("button", "mark-link");
     link.onclick = (e) => {
       e.stopPropagation();
-      const w = where(id);
+      const w = where(id), a = placeOf(w.s, w.r);
       pick(id);
-      ctx.goto({ x: w.r.x, y: w.r.y, view: "control", id: blockOf(ctx.p, w.s.tag)?.id });
+      if (a) ctx.goto(target(a, blockOf(ctx.p, w.s.tag)));
     };
     cells.at.append(link);
     tr.onclick = () => pick(id);
@@ -210,6 +213,10 @@ export function createStrips(ctx, el, calcMod) {
     addEventListener("pointercancel", end);
   }
 
+  // место клеммы: записанное при сборе с чертежа, иначе ищется на нём
+  const links = linker(ctx, () => el.isConnected && !el.hidden && fill());
+  const placeOf = (s, r) => (r.s ? { x: r.x, y: r.y, view: "control", s: r.s } : r.t && links.one(blockOf(ctx.p, s.tag), s.tag, r.t));
+
   function fill() {
     const q = query.trim().toLowerCase(), all = strips(), live = new Set(all.flatMap((s) => [s.id, ...s.rows.map((r) => r.id)]));
     if (!live.has(cur)) cur = null;
@@ -237,7 +244,8 @@ export function createStrips(ctx, el, calcMod) {
           // кабель есть, а марки у него нет
           if (CABS.includes(k)) x.f[k].placeholder = r[k] && !seen(r, k) ? t("cbNoType") : "";
         }
-        text(x.link, r.s || "");
+        text(x.link, placeOf(s, r)?.s || "");
+        text(x.cells.amp, amps(ampRow(ctx.p, calcMod.results(), s, r)));
         x.f.note.placeholder = codes.join("; ");
         x.tr.className = [cur === r.id ? "on" : "", codes.length ? "ts-bad" : "", !r.cab && !r.cin ? "ts-inner" : ""].join(" ").trim();
         x.tr.title = codes.join("; ");
@@ -326,11 +334,11 @@ export function createStrips(ctx, el, calcMod) {
     const p = ctx.p, n = strips().reduce((s, x) => s + x.rows.length, 0);
     if (!n) return ctx.toast(t("tsEmptyList"));
     const mark = (j) => (j.dot ? "●" : j.thru ? "│" : "");
-    const out = [[t("strips"), t("tsLeft"), "", "", t("tsTerm"), t("tsJumps"), "", t("tsRight"), "", "", t("tsNote")], ["", ...COLS.filter(([k]) => k !== "at").map(([k, n]) => (k === "t" || k === "note" ? "" : t(n)))]];
-    const head = out[1], merges = [[0, 1, 0, 0], [0, 0, 1, 3], [0, 1, 4, 4], [0, 0, 5, 6], [0, 0, 7, 9], [0, 1, 10, 10]];
+    const out = [[t("strips"), t("tsLeft"), "", "", t("tsTerm"), t("tsJumps"), "", t("tsRight"), "", "", t("amp"), t("tsNote")], ["", ...COLS.filter(([k]) => k !== "at").map(([k, n]) => (["t", "amp", "note"].includes(k) ? "" : t(n)))]];
+    const head = out[1], merges = [[0, 1, 0, 0], [0, 0, 1, 3], [0, 1, 4, 4], [0, 0, 5, 6], [0, 0, 7, 9], [0, 1, 10, 10], [0, 1, 11, 11]];
     for (const s of strips()) {
       const from = out.length, [a, b] = JUMPS.map((k) => jumpAt(s.rows, k));
-      s.rows.forEach((r, i) => out.push([i ? "" : s.tag, seen(r, "cin"), r.kin, r.in, r.t, mark(a[i]), mark(b[i]), r.to, r.core, seen(r, "cab"), r.note]));
+      s.rows.forEach((r, i) => out.push([i ? "" : s.tag, seen(r, "cin"), r.kin, r.in, r.t, mark(a[i]), mark(b[i]), r.to, r.core, seen(r, "cab"), amps(ampRow(p, calcMod.results(), s, r)), r.note]));
       if (s.rows.length > 1) merges.push([from, out.length - 1, 0, 0]);
     }
     const widths = head.map((_, i) => Math.min(48, Math.max(4, ...out.slice(1).map((r) => String(r[i] ?? "").length + 2))));
@@ -343,6 +351,7 @@ export function createStrips(ctx, el, calcMod) {
     if (built !== key) {
       if (!built.startsWith(ctx.p.id)) cur = null;
       built = key;
+      links.clear();
       build();
     }
     fill();

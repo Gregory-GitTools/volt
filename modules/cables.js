@@ -1,8 +1,11 @@
 // Кабели (Cable List): у каждого кабеля номер и марка, по строке на жилу — откуда, жила, куда. Всё правится на месте.
 import { t, getLang } from "../core/i18n.js";
 import { UI } from "../core/symbols.js";
+import { blockOf, list, parts } from "../core/strips.js";
 import { newCable, newCore, check, collect, ENDS } from "../core/cables.js";
 import { writeXls, saveXls } from "../core/xls.js";
+import { linker, target } from "../core/links.js";
+import { ampCore, deviceOf } from "../core/amps.js";
 
 const h = (tag, cls, html) => {
   const e = document.createElement(tag);
@@ -11,10 +14,12 @@ const h = (tag, cls, html) => {
   return e;
 };
 const text = (e, s) => e.textContent !== s && (e.textContent = s);
+const amps = (v) => (v ? v.toLocaleString(getLang(), { maximumFractionDigits: 1 }) : "");
 const numbers = () => localStorage.getItem("volt-cable-no") === "1"; // номера кабелей — только если нужны
 const HEADS = () => (numbers() ? [["no", "cbNo"], ["type", "cbType"]] : [["type", "cbType"]]);
 const COLS = [["fc", "cbPlace"], ["fd", "cbComp"], ["ft", "cbTerm"], ["core", "cbWire"], ["tc", "cbPlace"], ["td", "cbComp"], ["tt", "cbTerm"]];
-const WIDTHS = [190, 190, 130, 170, 90, 90, 130, 0, 90], widthList = () => WIDTHS.slice(numbers() ? 0 : 1);
+const EXTRA = ["tsPlace", "amp"]; // не правятся: ссылка на чертёж и ток из калькулятора
+const WIDTHS = [190, 190, 130, 170, 90, 90, 130, 0, 90, 120, 70], widthList = () => WIDTHS.slice(numbers() ? 0 : 1);
 
 export function createCables(ctx, el, calcMod) {
   let built = "", cur = null, query = "", table, findEl, countEl, buttons = {};
@@ -73,8 +78,8 @@ export function createCables(ctx, el, calcMod) {
     const WIDTH = widthList(), HEAD = HEADS();
     table = h("table", "cat-table mark-table cable-table");
     table.innerHTML = `<colgroup>${WIDTH.map((w) => `<col${w ? ` style="width:${w}px"` : ""}>`).join("")}</colgroup><thead>
-      <tr><th colspan="${HEAD.length}">${t("tsCab")}</th><th colspan="3">${t("cbFrom")}</th><th>${t("cbWire")}</th><th colspan="3">${t("cbTo")}</th></tr>
-      <tr>${[...HEAD.map((x) => x[1]), ...COLS.map(([k, x]) => (k === "core" ? "cbCore" : x))].map((k) => `<th>${t(k)}</th>`).join("")}</tr></thead>`;
+      <tr><th colspan="${HEAD.length}">${t("tsCab")}</th><th colspan="3">${t("cbFrom")}</th><th>${t("cbWire")}</th><th colspan="3">${t("cbTo")}</th><th colspan="2"></th></tr>
+      <tr>${[...HEAD.map((x) => x[1]), ...COLS.map(([k, x]) => (k === "core" ? "cbCore" : x)), ...EXTRA].map((k) => `<th>${t(k)}</th>`).join("")}</tr></thead>`;
     table.style.minWidth = WIDTH.reduce((s, w) => s + (w || 170), 0) + "px";
     wrap.append(table);
     main.append(bar, wrap);
@@ -119,7 +124,7 @@ export function createCables(ctx, el, calcMod) {
       };
       cells.push(td);
     }
-    b = { tb, f, cells, blank: h("tr", "", `<td colspan="${COLS.length}"></td>`) };
+    b = { tb, f, cells, blank: h("tr", "", `<td colspan="${COLS.length + EXTRA.length}"></td>`) };
     bodies.set(id, b);
     return b;
   }
@@ -133,10 +138,43 @@ export function createCables(ctx, el, calcMod) {
       f[k].addEventListener("focus", () => pick(id));
       tr.append(td);
     }
+    const at = h("td", "mark-at"), amp = h("td", "amp");
+    tr.append(at, amp);
     tr.onclick = () => pick(id);
-    x = { tr, f };
+    x = { tr, f, at, amp };
     rows.set(id, x);
     return x;
+  }
+
+  // где жила подключена: место клеммы записано в клеммнике, остальное ищется на чертеже; оба конца в одной зоне — одна ссылка
+  const links = linker(ctx, () => el.isConnected && !el.hidden && fill());
+  function placesOf(c, r) {
+    let out = [];
+    for (const [tag, term] of [[r.fd, r.ft], [r.td, r.tt]]) {
+      const b = deviceOf(ctx.p, tag), row = b?.fam === "T0" && ctx.p.strips?.find((s) => blockOf(ctx.p, s.tag) === b)?.rows.filter((q) => q.t === term && q.s);
+      // клемм с одним номером несколько (PE) — та, к которой записан этот кабель
+      const own = row?.length > 1 ? row.find((q) => c.no && [...list(q.cab), ...list(q.cin)].some((s) => parts(s)[0] === c.no)) : row?.[0];
+      const a = own ? { x: own.x, y: own.y, view: "control", s: own.s } : b && links.one(b, b.attrs.TAG1, term);
+      if (a && !out.some((q) => q.s === a.s)) out.push({ ...target(a, b), s: a.s });
+    }
+    // лист Volt — только когда на чертеже жилы нет
+    if (out.some((q) => q.x != null)) out = out.filter((q) => q.x != null);
+    return out;
+  }
+  function showLinks(x, c, r) {
+    const l = placesOf(c, r), key = JSON.stringify(l);
+    if (x.key === key) return;
+    x.key = key;
+    x.at.replaceChildren(...l.map((a) => {
+      const b = h("button", "mark-link");
+      b.textContent = a.s;
+      b.onclick = (e) => {
+        e.stopPropagation();
+        pick(r.id);
+        ctx.goto(a);
+      };
+      return b;
+    }));
   }
 
   function fill() {
@@ -167,6 +205,8 @@ export function createCables(ctx, el, calcMod) {
       const trs = seen.map((r) => {
         const x = row(r), codes = bad.get(r.id);
         for (const [k] of COLS) put(x.f[k], r[k]);
+        showLinks(x, c, r);
+        text(x.amp, amps(ampCore(ctx.p, calcMod.results(), c, r)));
         x.tr.className = [cur === r.id ? "on" : "", codes ? "ts-bad" : ""].join(" ").trim();
         x.tr.title = codes?.join("; ") || "";
         return x.tr;
@@ -256,14 +296,14 @@ export function createCables(ctx, el, calcMod) {
     const p = ctx.p, all = cables();
     if (!all.length) return ctx.toast(t("cbEmpty"));
     const HEAD = HEADS(), n = HEAD.length;
-    const out = [[t("tsCab"), ...(n > 1 ? [""] : []), t("cbFrom"), "", "", t("cbWire"), t("cbTo"), "", ""], [...HEAD.map((x) => x[1]), ...COLS.map(([k, x]) => (k === "core" ? "cbCore" : x))].map(t)];
-    const merges = [...(n > 1 ? [[0, 0, 0, 1]] : []), [0, 0, n, n + 2], [0, 0, n + 4, n + 6]];
+    const out = [[t("tsCab"), ...(n > 1 ? [""] : []), t("cbFrom"), "", "", t("cbWire"), t("cbTo"), "", "", t("amp")], [...HEAD.map((x) => x[1]), ...COLS.map(([k, x]) => (k === "core" ? "cbCore" : x))].map(t).concat("")];
+    const merges = [...(n > 1 ? [[0, 0, 0, 1]] : []), [0, 0, n, n + 2], [0, 0, n + 4, n + 6], [0, 1, n + 7, n + 7]];
     for (const c of all) {
       const from = out.length, l = c.rows.length ? c.rows : [newCore()];
-      l.forEach((r, i) => out.push([...HEAD.map(([k]) => (i ? "" : c[k])), ...COLS.map(([k]) => r[k])]));
+      l.forEach((r, i) => out.push([...HEAD.map(([k]) => (i ? "" : c[k])), ...COLS.map(([k]) => r[k]), amps(ampCore(p, calcMod.results(), c, r))]));
       if (l.length > 1) merges.push(...HEAD.map((_, i) => [from, out.length - 1, i, i]));
     }
-    const widths = widthList().map((_, i) => Math.min(40, Math.max(8, ...out.slice(1).map((r) => String(r[i] ?? "").length + 2))));
+    const widths = out[0].map((_, i) => Math.min(40, Math.max(8, ...out.slice(1).map((r) => String(r[i] ?? "").length + 2))));
     if (await saveXls(`${p.number} ${p.name} - ${t("cables")}`, writeXls(out, t("cables"), widths, { merges, head: 2 }))) ctx.toast(`${t("cbSaved")}: ${all.length}`);
   }
 
@@ -273,6 +313,7 @@ export function createCables(ctx, el, calcMod) {
     if (built !== key) {
       if (!built.startsWith(ctx.p.id)) cur = null;
       built = key;
+      links.clear();
       build();
     }
     fill();

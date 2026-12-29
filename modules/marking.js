@@ -5,8 +5,7 @@ import { t, getLang } from "../core/i18n.js";
 import { UI, icon } from "../core/symbols.js";
 import { famName } from "../core/families.js";
 import { newMark, check, finder, merge, collect, split, shown, setText, sepOf, setSep, dash } from "../core/marks.js";
-import * as DXF from "../core/dxf.js";
-import { texts, find as findPlaces, best, pinsOf } from "../core/places.js";
+import { linker, target } from "../core/links.js";
 import { writeXls, saveXls } from "../core/xls.js";
 
 const h = (tag, cls, html) => {
@@ -374,35 +373,12 @@ export function createMarking(ctx, el, calcMod) {
   }
 
   // места бирки: записанные в ней, иначе — вывод на листах Volt и номер вывода на импортированном чертеже; null — чертёж ещё читается
-  const words = new WeakMap(), read = new Map(), found = new Map();
-  const wordsOf = (tile) => words.get(tile) || words.set(tile, texts(tile)).get(tile);
+  const links = linker(ctx, () => el.isConnected && fill());
   function placesOf(x, b) {
     if (x.at?.length) return x.at;
-    if (!b) return [];
-    const p = ctx.p, { tag, term } = split(x.m), out = [];
-    for (const view of Object.keys(p.sheets || {})) {
-      for (const a of pinsOf(p, view, tag, term)) out.push({ ...a, view, s: t(view) });
-      const d = p.sheets[view].dxf;
-      if (!d) continue;
-      const tiles = read.get(d.key);
-      if (!tiles) {
-        if (!read.has(d.key)) {
-          read.set(d.key, null);
-          DXF.tiles(d.key).then((l) => {
-            read.set(d.key, l || []);
-            if (ctx.p === p && el.isConnected) fill();
-          });
-        }
-        return null;
-      }
-      const k = [d.key, b.id, term].join("|");
-      if (!found.has(k)) found.set(k, best(findPlaces(tiles, wordsOf, d.hits, b.id, term, (id) => p.blocks[id]?.fam === "T0")));
-      out.push(...found.get(k).map(({ s, x, y }) => ({ s, x, y, view })));
-    }
-    return out;
+    const { tag, term } = split(x.m);
+    return links.at(b, tag, term);
   }
-
-  const target = (a, b) => ({ x: a.x, y: a.y, view: a.view, k: a.k, id: a.id || b?.id });
 
   const chosen = () => marks().filter((x) => picked.has(x.id));
   // поле бирки — высотой в столько строк, сколько в ней есть
@@ -588,7 +564,7 @@ export function createMarking(ctx, el, calcMod) {
     const key = ctx.p.id + getLang();
     if (built !== key) {
       // проект открыли заново — чертёж мог смениться
-      found.clear();
+      links.clear();
       if (!built.startsWith(ctx.p.id)) cur = null;
       built = key;
       build();

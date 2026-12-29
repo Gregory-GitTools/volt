@@ -17,6 +17,7 @@ import { localize } from "../core/locate.js";
 import { graph } from "../core/calc.js";
 import * as COMP from "../core/components.js";
 import * as SPEC from "../core/spec.js";
+import { limit, grip } from "../core/heights.js";
 
 // лист — как пространство модели AutoCAD: чёрный фон, сетка с шагом фаз нашего чертежа (5 единиц), шрифт Simplex 0,7
 // и высоты текста оттуда же; все размеры кратны шагу сетки G, провода лежат на её линиях
@@ -934,7 +935,8 @@ export function createSheet(ctx, el, calcMod, kind) {
   function partBox(body, key, text) {
     body.insertAdjacentHTML("beforeend", `<div class="sec">${esc(text)}</div>`);
     const box = h("div", "part");
-    body.append(box);
+    if (key !== "components" && key !== "spec") limit(box, key);
+    body.append(box, grip(key));
     return box;
   }
 

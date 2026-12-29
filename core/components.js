@@ -7,6 +7,7 @@ import { changeFamily } from "./model.js";
 import { refam } from "./library.js";
 import { icon, UI } from "./symbols.js";
 import { t, getLang } from "./i18n.js";
+import { limit } from "./heights.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const TRI = `<svg viewBox="0 0 24 24"><path d="M7 9.5h10L12 15.5z" fill="currentColor"/></svg>`; // как у разделов
@@ -82,6 +83,7 @@ export function fill(box, pr, ctx, sel) {
   inp.value = query;
   const list = document.createElement("div");
   list.className = "comp-list";
+  limit(list, "components");
   box.append(field, list);
   const groups = () => {
     const by = new Map(Object.keys(FAMILIES).map((f) => [f, []]));

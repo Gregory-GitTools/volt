@@ -12,6 +12,7 @@ import { t, getLang } from "../core/i18n.js";
 import * as store from "../core/store.js";
 import * as COMP from "../core/components.js";
 import * as SPEC from "../core/spec.js";
+import { limit, grip } from "../core/heights.js";
 
 const NAME_W = 94; // слева — имена точек; то же, что --name-w в style.css
 // ось провода (WX) — справа в столбце, обозначение и параметры аппарата — слева от него; HEAD_H — полоса заголовка слоя
@@ -588,7 +589,9 @@ export function createCalculator(ctx, el) {
       head.classList.toggle("shut", box.hidden);
       localStorage.setItem("volt.shut." + key, box.hidden ? "1" : "0");
     };
-    body.append(head, box);
+    // у «Компонентов» и «Спецификации» прокручивается список внутри раздела — предел ставят они сами
+    if (key !== "components" && key !== "spec") limit(box, key);
+    body.append(head, box, grip(key));
     return box;
   }
 

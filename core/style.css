@@ -2308,6 +2308,10 @@ body.no-side .fold-row {
   cursor: pointer;
 }
 
+.mark-link {
+  white-space: nowrap;
+}
+
 .mark-link:hover {
   text-decoration: underline;
 }
@@ -2582,6 +2586,11 @@ body.no-side .fold-row {
   border-inline: 1px solid var(--muted);
 }
 
+.cable-table .amp,
+.strip-table .ts-c-amp {
+  text-align: right;
+}
+
 :is(.cable-table, .strip-table) thead tr:first-child th {
   text-align: center;
 }
@@ -2682,6 +2691,50 @@ body.no-side .fold-row {
 
 .sp-miss {
   color: #f9a825;
+}
+
+/* граница раздела левой панели — тянуть вверх и вниз */
+.h-grip {
+  position: relative;
+  z-index: 1;
+  height: 8px;
+  margin: -4px -12px;
+  cursor: ns-resize;
+  touch-action: none;
+}
+
+.h-grip:hover,
+.h-grip.on {
+  background: linear-gradient(to bottom, transparent 3px, var(--accent) 3px, var(--accent) 5px, transparent 5px);
+}
+
+.h-drag,
+.h-drag * {
+  cursor: ns-resize !important;
+}
+
+.part[hidden] + .h-grip {
+  display: none;
+}
+
+.side .limited {
+  max-height: var(--h);
+  overflow-y: auto;
+}
+
+/* диспетчер проектов: «Свойства» под ним всегда остаются видны */
+.pm > .h-grip {
+  margin: 0 -8px -8px;
+}
+
+.side .pm-list.limited {
+  max-height: min(var(--h), calc(100vh - 320px));
+}
+
+@media (max-width: 600px) {
+  .h-grip {
+    display: none;
+  }
 }
 
 /* ---------- «Спецификация» в левой панели ---------- */

@@ -3,6 +3,7 @@
 import { t, getLang, setLang, LANGS, READY } from "./i18n.js";
 import { UI, icon } from "./symbols.js";
 import * as COMP from "./components.js";
+import { limit, grip } from "./heights.js";
 import { PALETTE, ACCESSORIES, CONTROL, GROUPS, VARIANTS, ATTRS, FAMILIES, famName } from "./families.js";
 import { createDrum, LABELS_MS } from "./drum.js";
 import * as store from "./store.js";
@@ -1195,7 +1196,8 @@ function renderPM() {
   if (ctx.p) findText.delete(ctx.p.id); // открытый проект мог измениться
   projectList(list);
   list.onscroll = () => (pmTop = list.scrollTop);
-  pm.append(bar, find, list);
+  limit(list, "pm");
+  pm.append(bar, find, list, grip("pm"));
   list.scrollTop = pmTop;
   if (typing) find.focus();
 }

@@ -124,7 +124,7 @@ export function loads(p) {
     const uph = U > 250 ? U / Math.sqrt(3) : U; // однофазный: фазное напряжение
     const I = ph === 1 ? (S * 1000) / uph : (S * 1000) / (Math.sqrt(3) * U);
     const In = num(b.attrs.IR) || num(b.attrs.IN);
-    res[id] = { P, Q, S, U, I, In, over: In > 0 && I > In * 1.0001, connected: g.up[id].length > 0 || FAMILIES[b.fam]?.kind === "source" };
+    res[id] = { P, Q, S, U, I, In, ph, over: In > 0 && I > In * 1.0001, connected: g.up[id].length > 0 || FAMILIES[b.fam]?.kind === "source" };
   }
   return { g, res };
 }

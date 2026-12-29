@@ -7,6 +7,7 @@ import { termList } from "./terms.js";
 import { blockOf } from "./strips.js";
 import { listed, canSpec } from "./components.js";
 import { find } from "./library.js";
+import { limit } from "./heights.js";
 
 const norm = (s) => String(s ?? "").trim().toUpperCase();
 // вид контакта (NO, NC, SW) стоит в описании у части записей и блоков — описанием не считается
@@ -49,6 +50,7 @@ export function panel(box, pr, ctx) {
     return e;
   };
   list.className = "spec-list";
+  limit(list, "spec");
   for (const x of rows) {
     const it = document.createElement("div"), at = x.blocks.findIndex((b) => b.id === pick);
     const tags = x.blocks.map((b) => b.attrs.TAG1).filter(Boolean).join(", ");
