@@ -1109,7 +1109,7 @@ svg {
 .look-box svg :is(path, circle, rect, line),
 .cat-look svg :is(path, circle, rect, line) {
   vector-effect: non-scaling-stroke;
-  stroke-width: 1px;
+  stroke-width: 0.65px;
 }
 
 .look-box svg text,
@@ -2027,14 +2027,14 @@ body.no-side .fold-row {
   color: #00ff3f;
 }
 
-/* все линии — в пиксель, как AutoCAD рисует вес 0; цепи управления — белые, силовые — серые (9) */
+/* все линии — тоньше пикселя при любом масштабе; надписи — без обводки, она делает Simplex жирным;
+   цепи управления — белые, силовые — серые (9) */
 .cad svg text {
-  stroke: currentColor;
-  stroke-width: 0.6px;
+  stroke: none;
 }
 
 .cad svg :is(path, circle, rect, line) {
-  stroke-width: var(--hair, 1px);
+  stroke-width: calc(var(--hair, 1px) * 0.65);
   vector-effect: non-scaling-stroke;
 }
 
@@ -2102,6 +2102,11 @@ body.no-side .fold-row {
   white-space: nowrap;
 }
 
+.mark-main > .cat-bar > .tbtn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
 .mark-main > .cat-bar > .tbtn {
   white-space: nowrap;
   flex: none;
@@ -2110,6 +2115,43 @@ body.no-side .fold-row {
 .mark-count {
   margin: 0 8px 0 2px;
   white-space: nowrap;
+}
+
+/* бирка в одну строку или в две: строка таблицы растёт вместе с ней */
+.mark-table textarea.mk-m {
+  display: block;
+  resize: none;
+  overflow: hidden;
+  white-space: pre;
+  font: inherit;
+  line-height: 16px;
+  padding-block: calc((var(--row) - 19px) / 2);
+}
+
+.mark-table textarea.mk-m.two {
+  height: calc(var(--row) + 15px);
+}
+
+.mark-all {
+  cursor: pointer;
+}
+
+.mark-tools > .inp {
+  flex: none;
+  width: 110px;
+}
+
+.mark-tools > .mark-sign {
+  width: 44px;
+  text-align: center;
+}
+
+.mark-gap {
+  margin-left: 14px;
+}
+
+.mark-tools {
+  gap: 6px;
 }
 
 .mark-table td:has(> .mk-m) {

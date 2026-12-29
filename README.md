@@ -22,7 +22,7 @@ Open `index.html` over HTTP in Chrome (GitHub Pages or any local server). The on
 - Loads are summed downstream (worst case for multiple supplies / ATS); current, rated current and overload per node.
 - Chart: generic trip bands (IEC 60898 B/C/D, IEC 60947-4-1 class 10, gG) with a cursor readout.
 - Wire marking: `modules/marking.js` (editable label list, links to the drawing, own window), `core/marks.js` (checks: errors, duplicates, points to clarify), `core/xls.js` (`.xls` export, one column, text cells).
-- Marking links: `core/places.js` finds the exact terminal on the drawing (or the pin on a Volt sheet) for a label without stored coordinates. A label with `free: true` is not checked: an intended duplicate or a label without an address.
+- Marking links: `core/places.js` finds the exact terminal on the drawing (or the pin on a Volt sheet) for a label without stored coordinates. A label with `free: true` is not checked: an intended duplicate or a label without an address. `br` is the position of the line break of a two-line label; the text `m` stays whole. A leading dash is optional.
 - Symbols and wires on sheets: `core/blocks.js` (symbols drawn from the block descriptions of the connected catalog, simplified ones without it), `core/lines.js` (wires `sheets[kind].wires`, routing and numbering).
 - `core/model.js` — data model, `core/calc.js` — connections and calculation, `core/families.js` — families and
   reserved attributes (ACE names), `core/symbols.js` — symbols, `modules/` — calculator and chart.

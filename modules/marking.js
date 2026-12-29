@@ -4,7 +4,7 @@
 import { t, getLang } from "../core/i18n.js";
 import { UI, icon } from "../core/symbols.js";
 import { famName } from "../core/families.js";
-import { newMark, check, finder, merge, collect, split } from "../core/marks.js";
+import { newMark, check, finder, merge, collect, split, shown, setText, breakAt, dash } from "../core/marks.js";
 import * as DXF from "../core/dxf.js";
 import { texts, find as findPlaces, best, pinsOf } from "../core/places.js";
 import { writeXls } from "../core/xls.js";
@@ -19,8 +19,9 @@ const text = (e, s) => (e.textContent !== s && (e.textContent = s), e);
 const KINDS = [["error", "mkErrors"], ["double", "mkDoubles"], ["note", "mkNotes"]];
 
 export function createMarking(ctx, el, calcMod) {
-  let built = "", cur = null, query = "", list = [];
-  let tb, side, findEl, countEl, wrap, buttons = {};
+  let built = "", cur = null, picked = new Set(), // cur — текущая бирка, picked — все выделенные вместе с ней
+     query = "", list = [];
+  let tb, side, tools, pickEl, findEl, countEl, wrap, buttons = {};
   const rows = new Map(); // id бирки → строка
   const marks = () => (ctx.p.marks ||= []);
   const each = () => localStorage.getItem("volt-mark-each") === "1"; // по бирке на каждый провод
@@ -47,8 +48,8 @@ export function createMarking(ctx, el, calcMod) {
     btn("plus", "mkAdd", addRow);
     btn("copy", "mkCopy", copySelected);
     btn("noCheck", "mkFree", () => {
-      const x = marks().find((m) => m.id === cur);
-      x.free ? delete x.free : (x.free = true);
+      const l = chosen(), off = l.every((x) => x.free);
+      for (const x of l) off ? delete x.free : (x.free = true);
       ctx.change();
     });
     btn("trash", "mkDelete", removeSelected);
@@ -67,11 +68,46 @@ export function createMarking(ctx, el, calcMod) {
     const out = h("button", "tbtn", `${UI.save}<span>${t("mkExport")}</span>`);
     out.onclick = exportXls;
     bar.append(lab, out);
+    // что сделать с выделенными бирками
+    tools = h("div", "cat-bar mark-tools");
+    pickEl = h("span", "muted mark-count");
+    const act = (k, fn) => {
+      const b = h("button", "tbtn", `<span>${t(k)}</span>`);
+      b.onclick = () => {
+        fn(chosen());
+        ctx.change();
+      };
+      return b;
+    };
+    const sign = Object.assign(h("input", "inp mark-sign"), { value: localStorage.getItem("volt-mark-sign") ?? ":", title: t("mkSign") });
+    const side2 = h("select", "inp mark-where", `<option value="after">${t("mkAfter")}</option><option value="before">${t("mkBefore")}</option>`);
+    side2.value = localStorage.getItem("volt-mark-where") || "after";
+    sign.onchange = () => localStorage.setItem("volt-mark-sign", sign.value);
+    side2.onchange = () => localStorage.setItem("volt-mark-where", side2.value);
+    const two = act("mkTwo", (l) => {
+      let miss = 0;
+      for (const x of l) {
+        const at = breakAt(x.m, sign.value, side2.value === "before");
+        if (at) x.br = at;
+        else miss++;
+      }
+      if (miss) ctx.toast(`${t("mkNoSign")}: ${miss}`);
+    });
+    tools.append(pickEl, act("mkDashOn", (l) => l.forEach((x) => dash(x, true))), act("mkDashOff", (l) => l.forEach((x) => dash(x, false))),
+      h("span", "muted mark-gap", t("mkBreak")), side2, sign, two, act("mkOneRow", (l) => l.forEach((x) => delete x.br)));
     wrap = h("div", "cat-wrap");
     const table = h("table", "cat-table mark-table", `<thead><tr>${["№", "mkOk", "mkMark", "mkN", "mkDevice", "mkPlace", "mkNote"].map((k) => `<th>${t(k)}</th>`).join("")}</tr></thead><tbody></tbody>`);
     tb = table.tBodies[0];
+    // «№» — выделить всё, что в списке сейчас видно
+    const no = table.tHead.rows[0].cells[0];
+    no.title = t("mkAll");
+    no.classList.add("mark-all");
+    no.onclick = () => {
+      const ids = [...rows].filter(([, r]) => r.tr.isConnected).map(([id]) => id);
+      if (ids.length) choose(ids, ids.includes(cur) ? cur : ids[0]);
+    };
     wrap.append(table);
-    main.append(bar, wrap);
+    main.append(bar, tools, wrap);
     side = h("div", "mark-side");
     el.append(main, side);
   }
@@ -90,27 +126,35 @@ export function createMarking(ctx, el, calcMod) {
       ctx.change();
     };
     const field = (key, cls, read) => {
-      const i = td().appendChild(h("input", "inp " + cls));
+      const i = td().appendChild(h(key === "m" ? "textarea" : "input", "inp " + cls));
       i.onchange = () => {
         const m = get();
         if (!m) return;
-        const v = read ? read(i.value) : i.value.trim();
-        if (m[key] !== v) {
-          m[key] = v;
+        if (key === "m") {
+          const was = shown(m);
           // изменили обозначение — проверка снова нужна, а прежнее место на листе уже не про него
-          if (key === "m") {
+          if (setText(m, i.value)) {
             m.ok = false;
             delete m.at;
           }
+          if (shown(m) !== was) ctx.change();
+          return void (i.value = shown(m));
+        }
+        const v = read ? read(i.value) : i.value.trim();
+        if (m[key] !== v) {
+          m[key] = v;
           ctx.change();
         }
         i.value = m[key] ?? "";
       };
       i.onkeydown = (e) => {
         if (e.key === "Escape") {
-          i.value = get()?.[key] ?? "";
+          const m = get();
+          i.value = (key === "m" ? m && shown(m) : m?.[key]) ?? "";
           i.blur();
         }
+        // Shift+Enter — перенос на вторую строку бирки
+        if (key === "m" && e.key === "Enter" && e.shiftKey) return void setTimeout(() => tall(i));
         const step = e.key === "Enter" || e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0;
         if (!step) return;
         e.preventDefault();
@@ -119,6 +163,11 @@ export function createMarking(ctx, el, calcMod) {
         else i.blur();
       };
       i.onfocus = () => pick(id);
+      if (key === "m") {
+        i.rows = 1;
+        i.spellcheck = false;
+        i.oninput = () => tall(i);
+      }
       return i;
     };
     const m = field("m", "mk-m");
@@ -136,7 +185,28 @@ export function createMarking(ctx, el, calcMod) {
     n.min = 1;
     n.max = 20;
     const dev = td(), at = td(), note = field("note", "mk-note");
-    tr.onclick = (e) => !e.target.closest("input, button") && pick(id);
+    // Ctrl — добавить бирку к выделенным или убрать, Shift — выделить подряд
+    tr.onpointerdown = (e) => {
+      if (e.button !== 0 || !(e.ctrlKey || e.metaKey || e.shiftKey) || e.target.closest("button, [type=checkbox]")) return;
+      if (e.shiftKey && !cur) return;
+      e.preventDefault();
+      if (tb.contains(document.activeElement)) document.activeElement.blur();
+      if (e.shiftKey) {
+        const ids = [...tb.rows].map((q) => q.dataset.id), a = ids.indexOf(cur), b = ids.indexOf(id);
+        return choose(a < 0 ? [id] : ids.slice(Math.min(a, b), Math.max(a, b) + 1), a < 0 ? id : cur);
+      }
+      const ids = new Set(picked);
+      if (!ids.delete(id)) ids.add(id);
+      choose([...ids], ids.has(id) ? id : [...ids].at(-1) ?? null);
+    };
+    // обработчики ничего не возвращают: false отменил бы курсор в поле и галочку
+    tr.onmousedown = (e) => {
+      if ((e.ctrlKey || e.metaKey || e.shiftKey) && !e.target.closest("button, [type=checkbox]")) e.preventDefault();
+    };
+    tr.dataset.id = id;
+    tr.onclick = (e) => {
+      if (!(e.ctrlKey || e.metaKey || e.shiftKey) && !e.target.closest("input, textarea, button")) pick(id);
+    };
     r = { tr, num, ok, m, n, dev, at, note, places: null };
     rows.set(id, r);
     return r;
@@ -145,8 +215,9 @@ export function createMarking(ctx, el, calcMod) {
     const b = find(x.m);
     text(r.num, String(no));
     r.ok.checked = !!x.ok;
-    for (const [k, i] of [["m", r.m], ["n", r.n], ["note", r.note]]) if (i !== document.activeElement) i.value = x[k] ?? "";
-    r.tr.className = [x.id === cur ? "on" : "", x.ok ? "ok" : "", bad ? "bad-" + bad : ""].join(" ").trim();
+    for (const [k, i] of [["m", r.m], ["n", r.n], ["note", r.note]]) if (i !== document.activeElement) i.value = (k === "m" ? shown(x) : x[k]) ?? "";
+    tall(r.m);
+    r.tr.className = [picked.has(x.id) ? "on" : "", x.ok ? "ok" : "", bad ? "bad-" + bad : ""].join(" ").trim();
     const dev = b ? b.attrs.DESC1 || famName(b.fam, getLang()) : "";
     text(r.dev, [dev, x.free && t("mkFreeRow")].filter(Boolean).join(" · ") || "—");
     // ссылка — на место подключения, а не на аппарат целиком: клеммник тянется по всей схеме
@@ -195,7 +266,15 @@ export function createMarking(ctx, el, calcMod) {
     return out;
   }
 
+  const chosen = () => marks().filter((x) => picked.has(x.id));
+  // поле бирки — высотой в столько строк, сколько в ней есть
+  const tall = (i) => i.classList.toggle("two", i.value.includes("\n"));
+
   function fill() {
+    // выделение держится за текущую бирку: удалённых и чужих в нём не остаётся
+    if (!picked.has(cur)) picked = new Set(cur ? [cur] : []);
+    const ids = new Set(marks().map((x) => x.id));
+    for (const id of picked) if (!ids.has(id)) picked.delete(id);
     const p = ctx.p, all = marks(), find = finder(p), q = query.trim().toLowerCase();
     list = check(p);
     const bad = new Map();
@@ -220,11 +299,13 @@ export function createMarking(ctx, el, calcMod) {
     if (!seen) tb.append(h("tr", "mark-empty", `<td colspan="7" class="muted">${t(all.length ? "catalogEmpty" : "mkEmptyList")}</td>`));
     const n = labels().length;
     text(countEl, `${t("mkChecked")} ${all.filter((x) => x.ok).length}/${all.length} · ${t("mkLabels")} ${n}`);
-    const at = all.findIndex((x) => x.id === cur);
-    for (const k of ["mkDelete", "mkCopy", "mkFree"]) buttons[k].classList.toggle("pale", at < 0);
-    buttons.mkFree.classList.toggle("on", !!all[at]?.free);
-    buttons.mkUp.classList.toggle("pale", at < 1);
-    buttons.mkDown.classList.toggle("pale", at < 0 || at === all.length - 1);
+    const sel = chosen(), none = !sel.length;
+    for (const k of ["mkDelete", "mkCopy", "mkFree"]) buttons[k].classList.toggle("pale", none);
+    buttons.mkFree.classList.toggle("on", !none && sel.every((x) => x.free));
+    buttons.mkUp.classList.toggle("pale", none || sel[0] === all[0]);
+    buttons.mkDown.classList.toggle("pale", none || sel.at(-1) === all.at(-1));
+    text(pickEl, `${t("mkPicked")}: ${sel.length}`);
+    for (const b of tools.querySelectorAll("button")) b.disabled = none;
     problems();
   }
 
@@ -272,7 +353,11 @@ export function createMarking(ctx, el, calcMod) {
 
   // ---------- действия ----------
   function pick(id) {
-    if (cur === id) return;
+    if (cur === id && picked.size === 1) return;
+    choose([id], id);
+  }
+  function choose(ids, id) {
+    picked = new Set(ids);
     cur = id;
     const b = finder(ctx.p)(marks().find((x) => x.id === id)?.m || "");
     ctx.select(b ? { type: "block", id: b.id } : { type: "project" });
@@ -300,30 +385,37 @@ export function createMarking(ctx, el, calcMod) {
   }
   // ещё одна такая же бирка — намеренный повтор, в ошибки не попадает
   function copySelected() {
-    const at = marks().findIndex((m) => m.id === cur), { id, ok, ...x } = marks()[at];
-    const c = newMark(x.m, { ...structuredClone(x), free: true });
-    marks().splice(at + 1, 0, c);
-    cur = c.id;
+    const made = [];
+    for (const { id, ok, ...x } of chosen()) {
+      const c = newMark(x.m, { ...structuredClone(x), free: true });
+      marks().splice(marks().findIndex((m) => m.id === id) + 1, 0, c);
+      made.push(c.id);
+    }
+    picked = new Set(made);
+    cur = made[0];
     ctx.change();
-    rows.get(c.id)?.tr.scrollIntoView({ block: "nearest" });
+    rows.get(cur)?.tr.scrollIntoView({ block: "nearest" });
   }
   function removeSelected() {
-    const at = marks().findIndex((m) => m.id === cur);
+    const at = marks().findIndex((m) => picked.has(m.id));
     if (at < 0) return;
-    marks().splice(at, 1);
+    ctx.p.marks = marks().filter((m) => !picked.has(m.id));
     cur = (marks()[at] || marks()[at - 1])?.id ?? null;
     ctx.sel = { type: "project" };
     ctx.change();
   }
   function shift(d) {
-    const l = marks(), i = l.findIndex((m) => m.id === cur);
-    if (i < 0 || !l[i + d]) return;
-    [l[i], l[i + d]] = [l[i + d], l[i]];
+    const l = marks(), sel = chosen();
+    if (!sel.length || sel.at(d < 0 ? 0 : -1) === l.at(d < 0 ? 0 : -1)) return;
+    for (const x of d < 0 ? sel : sel.reverse()) {
+      const i = l.indexOf(x);
+      [l[i], l[i + d]] = [l[i + d], l[i]];
+    }
     ctx.change();
     rows.get(cur).tr.scrollIntoView({ block: "nearest" });
   }
 
-  const labels = () => marks().filter((x) => x.m.trim()).flatMap((x) => Array(each() ? x.n : 1).fill(x.m.trim()));
+  const labels = () => marks().filter((x) => x.m.trim()).flatMap((x) => Array(each() ? x.n : 1).fill(shown(x).trim()));
   // один столбик без заголовка — как его берёт принтер бирок
   async function exportXls() {
     const out = labels(), p = ctx.p;
@@ -331,7 +423,7 @@ export function createMarking(ctx, el, calcMod) {
     const bad = list.filter((c) => c.kind !== "note").length;
     if (bad && !confirm(`${t("mkBad")}: ${bad}. ${t("mkAnyway")}`)) return;
     const name = `${p.number} ${p.name} - ${t("marking")}`.replace(/[\\/:*?"<>|]+/g, "_") + ".xls";
-    const file = new Blob([writeXls(out.map((m) => [m]), t("marking"), [Math.max(16, ...out.map((m) => m.length + 2))])], { type: "application/vnd.ms-excel" });
+    const file = new Blob([writeXls(out.map((m) => [m]), t("marking"), [Math.max(16, ...out.flatMap((m) => m.split("\n").map((s) => s.length + 2)))])], { type: "application/vnd.ms-excel" });
     if (window.showSaveFilePicker) {
       try {
         const f = await showSaveFilePicker({ suggestedName: name, types: [{ description: "Excel 97–2003", accept: { "application/vnd.ms-excel": [".xls"] } }] });

@@ -30,13 +30,13 @@ function workbook(rows, name, widths) {
   }));
   const font = rec(0x31, [...u16(200), ...u16(0), ...u16(0x7fff), ...u16(400), ...u16(0), 0, 0, 0, 0, 5, 1, ...wide("Arial")]);
   // формат: 0 — общий, 49 — текст
-  const xf = (fmt, style) => rec(0xe0, [...u16(0), ...u16(fmt), ...u16(style ? 0xfff5 : 1), 0x20, 0, 0, style ? 0 : 0x04, ...u32(0), ...u32(0), ...u16(0x20c0)]);
+  const xf = (fmt, style, wrap) => rec(0xe0, [...u16(0), ...u16(fmt), ...u16(style ? 0xfff5 : 1), wrap ? 0x28 : 0x20, 0, 0, style ? 0 : wrap ? 0x14 : 0x04, ...u32(0), ...u32(0), ...u16(0x20c0)]);
   const nm = name.replace(/[\\/?*[\]:]/g, " ").slice(0, 31) || "Volt";
   const head = [
     ...bof(5), ...rec(0x42, u16(1200)),
     ...rec(0x3d, [...u16(0), ...u16(0), ...u16(16000), ...u16(9000), ...u16(0x38), ...u16(0), ...u16(0), ...u16(1), ...u16(600)]),
     ...font, ...font, ...font, ...font,
-    ...Array.from({ length: 15 }, () => xf(0, true)).flat(), ...xf(0, false), ...xf(49, false),
+    ...Array.from({ length: 15 }, () => xf(0, true)).flat(), ...xf(0, false), ...xf(49, false), ...xf(49, false, true),
     ...rec(0x293, [...u16(0x8000), 0, 0xff]),
   ];
   const strings = sst(list, total);
@@ -48,7 +48,13 @@ function workbook(rows, name, widths) {
     ...widths.flatMap((w, i) => rec(0x7d, [...u16(i), ...u16(i), ...u16(w * 256), ...u16(16), ...u16(0), ...u16(0)])),
     ...rec(0x200, [...u32(0), ...u32(cells.length), ...u16(0), ...u16(cols), ...u16(0)]),
   ];
-  cells.forEach((r, ri) => r.forEach((k, ci) => out.push(...rec(0xfd, [...u16(ri), ...u16(ci), ...u16(16), ...u32(k)]))));
+  // текст в несколько строк — с переносом, высота строки таблицы — по их числу
+  const lines = (k) => list[k].split("\n").length;
+  cells.forEach((r, ri) => {
+    const n = Math.max(1, ...r.map(lines));
+    if (n > 1) out.push(...rec(0x208, [...u16(ri), ...u16(0), ...u16(r.length), ...u16(n * 260), ...u16(0), ...u16(0), ...u32(0x0f0140)]));
+  });
+  cells.forEach((r, ri) => r.forEach((k, ci) => out.push(...rec(0xfd, [...u16(ri), ...u16(ci), ...u16(lines(k) > 1 ? 17 : 16), ...u32(k)]))));
   out.push(...rec(0x23e, [...u16(0x6b6), ...u16(0), ...u16(0), ...u16(64), ...u16(0), ...u16(0), ...u16(0), ...u32(0)]), ...EOF);
   return out;
 }

@@ -203,7 +203,9 @@ export function mergeProject(p, o) {
   // бирки — в конец списка; места чертежа другого проекта сюда не переносятся
   if (o.marks?.length) (p.marks ||= []).push(...o.marks.map(({ at, ...x }) => {
     const i = x.m.lastIndexOf(":"), tag = i < 0 ? x.m : x.m.slice(0, i);
-    return { ...x, id: uid(), m: (tags[tag] || tag) + (i < 0 ? "" : x.m.slice(i)) };
+    const to = tags[tag] || tag;
+    // обозначение стало длиннее или короче — перенос бирки в две строки сдвигается с ним
+    return { ...x, id: uid(), m: to + (i < 0 ? "" : x.m.slice(i)), ...(x.br >= tag.length && { br: x.br + to.length - tag.length }) };
   }));
   for (const a of o.attrs || []) if (!(p.attrs ||= []).some((x) => x.key === a.key)) p.attrs.push(a);
 }
