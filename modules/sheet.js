@@ -16,6 +16,7 @@ import { framesSvg, placeOf } from "../core/frames.js";
 import { localize } from "../core/locate.js";
 import { graph } from "../core/calc.js";
 import * as COMP from "../core/components.js";
+import * as SPEC from "../core/spec.js";
 
 // лист — как пространство модели AutoCAD: чёрный фон, сетка с шагом фаз нашего чертежа (5 единиц), шрифт Simplex 0,7
 // и высоты текста оттуда же; все размеры кратны шагу сетки G, провода лежат на её линиях
@@ -804,6 +805,8 @@ export function createSheet(ctx, el, calcMod, kind) {
     const pair = (k) => k.split(">").map(tagOfId).join(" → ");
     const cp = partBox(body, "components", "");
     cp.previousSibling.textContent = `${t("components")} · ${COMP.fill(cp, pr, ctx, ctx.sel)}`;
+    const sp = partBox(body, "spec", "");
+    sp.previousSibling.textContent = `${t("spec")} · ${SPEC.panel(sp, pr, ctx)}`;
     const n = d.gone.length + d.sheetOnly.length + d.extra.length + d.missing.length;
     const mm = partBox(body, "mismatch", `${t("mismatch")} · ${n}`);
     for (const id of d.gone) item(mm, id, `${tagOfId(id)} — ${t("goneInCalc")}`, act(t("unplace"), () => unplace(id)));

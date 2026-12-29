@@ -1219,6 +1219,7 @@ table.loads tbody tr:hover {
   flex: 1;
 }
 
+.spec-list .acc-item,
 .comp-list .acc-item {
   padding-left: 22px;
 }
@@ -2681,4 +2682,35 @@ body.no-side .fold-row {
 
 .sp-miss {
   color: #f9a825;
+}
+
+/* ---------- «Спецификация» в левой панели ---------- */
+.spec-list {
+  max-height: 28vh;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+
+.spec-list .acc-item.on {
+  background: var(--picked);
+}
+
+.spec-list .acc-item > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.spec-list .acc-item > b {
+  flex: none;
+}
+
+.spec-none {
+  padding: 6px 12px;
+}
+
+.spec-open {
+  margin: 4px 12px 6px;
 }

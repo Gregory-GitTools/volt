@@ -11,6 +11,7 @@ import { small, icon, UI } from "../core/symbols.js";
 import { t, getLang } from "../core/i18n.js";
 import * as store from "../core/store.js";
 import * as COMP from "../core/components.js";
+import * as SPEC from "../core/spec.js";
 
 const NAME_W = 94; // слева — имена точек; то же, что --name-w в style.css
 // ось провода (WX) — справа в столбце, обозначение и параметры аппарата — слева от него; HEAD_H — полоса заголовка слоя
@@ -552,6 +553,8 @@ export function createCalculator(ctx, el) {
     // перечень компонентов — первым при любом выборе: выбрать следующий аппарат можно сразу
     const cp = part(body, "components", "");
     cp.previousSibling.firstChild.textContent = `${t("components")} · ${COMP.fill(cp, pr, ctx, sel)}`;
+    const sp = part(body, "spec", "");
+    sp.previousSibling.firstChild.textContent = `${t("spec")} · ${SPEC.panel(sp, pr, ctx)}`;
     if (sel.type === "block" && pr.blocks[sel.id]) blockCard(pr.blocks[sel.id], title, body);
     else if (sel.type === "layer" && M.layerIndex(pr, sel.id) > 0) layerCard(pr.layers.find((l) => l.id === sel.id), title, body);
     else if (sel.type === "cell") cellCard(sel, title, body);

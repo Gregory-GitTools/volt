@@ -83,6 +83,7 @@ const ctx = {
     if (!onTable() && sel.type === "block") link.postMessage({ do: "device", p: ctx.p.id, id: sel.id });
   },
   goto: (a, quiet) => goto(a, quiet),
+  show: (k) => pickMode(MODES.find((m) => m.key === k), true),
   // внешний вид аппарата: из Layout проекта, иначе из базы по производителю и артикулу
   lookOf(b) {
     const own = ctx.p && store.looksOf(ctx.p.id)[b.id];
