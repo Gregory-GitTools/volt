@@ -51,7 +51,7 @@ function terms(b) {
 }
 
 // у шины, провода и кабеля своих выводов нет
-const NO_TERMS = ["BUS", "BB", "W0"];
+const NO_TERMS = ["PART", "BUS", "BB", "W0"];
 const termKey = (n) => "TERM" + String(n).padStart(2, "0");
 // выводы аппарата по порядку TERMnn: у полюса — вход и выход (TERM01 1L1, TERM02 2T1, TERM03 3L2…),
 // у символа целиком — сначала входы, потом выходы; катушка контактора — после полюсов (A1, A2).

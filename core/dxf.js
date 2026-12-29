@@ -334,6 +334,8 @@ function famOf(ins, tag) {
   if (ins.attrs.TAGSTRIP) return "T0";
   const n = ins.name.toUpperCase().replace(/^\*/, "");
   if (/^[HV]/.test(n)) for (const k of [n.slice(1, 5), n.slice(1, 3)]) if (ACE_FAM[k]) return ACE_FAM[k];
+  // ни FAMILY, ни выводов — не электрический аппарат: деталь с Layout (кабельный ввод M16, End plate…)
+  if (!ins.pins.length && !ins.attrs.TAG2) return "PART";
   return famByTag(tag) || "LD";
 }
 // служебные атрибуты AutoCAD Electrical — не в аппарат

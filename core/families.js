@@ -3,7 +3,8 @@
 // где у AutoCAD Electrical своего кода нет (ввод, шина, АВР, нагрузка, ПЧ, автомат защиты двигателя MP) — свой короткий код.
 // letter — буква обозначения по нашей практике (как в чертежах): контактор K, автоматы F, разъединитель Q, лампа H…
 // kind: source — ввод, header — может стоять в заголовке слоя, load — потребитель, acc — аксессуар,
-// ctl — аппарат цепей управления (пока ставится на поле как есть, в схему управления — следующим шагом).
+// ctl — аппарат цепей управления (пока ставится на поле как есть, в схему управления — следующим шагом),
+// part — деталь без электрических параметров (кабельный ввод, торцевая пластина, упор): только вид, артикул, спецификация.
 // chart — у блока есть время-токовая характеристика (галочка «на график»).
 
 export const FAMILIES = {
@@ -34,6 +35,7 @@ export const FAMILIES = {
   AX: { ru: "Блок-контакт", en: "Auxiliary contact", letter: "B", kind: "acc", on: ["TAG1", "MFG", "CAT", "CONTACT"] },
   SX: { ru: "Сигнальный контакт", en: "Signal contact", letter: "B", kind: "acc", on: ["TAG1", "MFG", "CAT", "CONTACT"] },
   SH: { ru: "Расцепитель", en: "Release", letter: "B", kind: "acc", on: ["TAG1", "MFG", "CAT", "UC"] },
+  PART: { ru: "Деталь", en: "Mechanical part", letter: "U", kind: "part", on: ["TAG1", "DESC1", "MFG", "CAT"] },
   DR: { ru: "Моторный привод", en: "Motor operator", letter: "M", kind: "acc", on: ["TAG1", "MFG", "CAT", "UC"] },
 };
 
@@ -41,6 +43,8 @@ export const FAMILIES = {
 export const CONTROL = ["PB", "ES", "SS", "LT", "KA", "LS", "PW"];
 export const PALETTE = ["LINE", "SRC", "BUS", "ATS", "DS", "CB", "MP", "FU", "MS", "OL", "VF", "XF", "W0", "T0", "MO", "LD", ...CONTROL];
 export const ACCESSORIES = ["AX", "SX", "SH", "DR"];
+// семейство в карточке аппарата: всё из перечня и деталь (её на поле не ставят — она приходит из Layout чертежа)
+export const FAM_CHOICE = [...PALETTE, "PART"];
 // группы барабана аппаратуры — по образцу графического меню AutoCAD Electrical (IEC): кнопка группы раскрывает барабан левее
 // «Точка» — то, что встаёт поверх точки или в её разрыв; вертикальные провода это не меняет
 export const GROUPS = [

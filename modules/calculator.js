@@ -1,7 +1,7 @@
 // Калькулятор: поле со слоями и ветками, перетаскивание блоков, карточки левой панели, перечень аппаратуры.
 // Провода не трассируются: каждый блок соединяется вертикальной линией с тем, что его питает (core/calc.js).
 // Калькулятор всегда в линейном виде: одна линия на присоединение; все фазы — на своих листах (modules/control.js).
-import { FAMILIES, PALETTE, ACCESSORIES, HEADER_FAMILIES, TIE_FAMILIES, ATTRS, famName, attrName, shown } from "../core/families.js";
+import { FAMILIES, PALETTE, FAM_CHOICE, ACCESSORIES, HEADER_FAMILIES, TIE_FAMILIES, ATTRS, famName, attrName, shown } from "../core/families.js";
 import { termList, termOf } from "../core/terms.js";
 import * as M from "../core/model.js";
 import { loads, above } from "../core/calc.js";
@@ -9,6 +9,7 @@ import { small, icon, UI } from "../core/symbols.js";
 import { t, getLang } from "../core/i18n.js";
 import * as store from "../core/store.js";
 import * as COMP from "../core/components.js";
+import * as lib from "../core/library.js";
 
 const NAME_W = 94; // слева — имена точек; то же, что --name-w в style.css
 // ось провода (WX) — справа в столбце, обозначение и параметры аппарата — слева от него; HEAD_H — полоса заголовка слоя
@@ -662,9 +663,15 @@ export function createCalculator(ctx, el) {
     const lang = getLang();
     title.innerHTML = `${icon(b.fam)}<span>${esc(tagOf(b))} · ${esc(famName(b.fam, lang))}</span>`;
     const isAcc = fam(b).kind === "acc";
-    const famList = b.head || b.tie ? HEADER_FAMILIES : isAcc ? ACCESSORIES : PALETTE;
-    row(body, h("span", "muted", t("family")), select(famList.map((f) => [f, famName(f, lang)]), b.fam, (v) => {
+    const famList = b.head || b.tie ? HEADER_FAMILIES : isAcc ? ACCESSORIES : FAM_CHOICE;
+    // семейство меняется здесь и в атрибуте FAMILY — это одно и то же; запись в базе переезжает вместе с ним
+    const refam = (v) => {
+      const from = b.fam;
       M.changeFamily(pr, b.id, v);
+      lib.refam(b, from, pr);
+    };
+    row(body, h("span", "muted", t("family")), select(famList.map((f) => [f, famName(f, lang)]), b.fam, (v) => {
+      refam(v);
       if (b.head) b.conn = v === "BUS" ? "direct" : "bus";
       ctx.change();
     })).lastChild.classList.add("wide");
@@ -675,9 +682,13 @@ export function createCalculator(ctx, el) {
       body.append(back);
     }
 
-    calcBox = h("div", "calc-box");
-    fillCalc(calcBox, b.id);
-    part(body, "calc", t("load")).append(calcBox);
+    // у детали нет электрических параметров: ни нагрузки, ни мастера, ни аксессуаров
+    const isPart = fam(b).kind === "part";
+    calcBox = isPart ? null : h("div", "calc-box");
+    if (calcBox) {
+      fillCalc(calcBox, b.id);
+      part(body, "calc", t("load")).append(calcBox);
+    }
 
     // внешний вид: из Layout проекта или из базы — по производителю и артикулу
     const lk = ctx.lookOf?.(b);
@@ -725,7 +736,7 @@ export function createCalculator(ctx, el) {
     }
 
     // мастер, подчинённый, график
-    const ms = part(body, "master", `${t("master")} / ${t("masterOf")}`);
+    const ms = isPart ? h("div") : part(body, "master", `${t("master")} / ${t("masterOf")}`);
     row(ms, check(t("master"), b.master, (v) => {
       b.master = v;
       if (v) b.of = null;
@@ -776,6 +787,17 @@ export function createCalculator(ctx, el) {
       return c;
     };
     const ab = part(body, "active");
+    // FAMILY AutoCAD Electrical — код семейства; выбрать другой — то же, что сменить «Семейство»
+    {
+      const r = h("div", "field-row");
+      const fs = select(famList.map((f) => [f, f]), b.fam, (v) => {
+        refam(v);
+        ctx.change();
+      });
+      fs.title = famName(b.fam, lang);
+      r.append(h("span"), h("label", null, esc(t("family"))), aceCell("FAMILY"), fs);
+      ab.append(r);
+    }
     for (const a of all) {
       if (!listed(a)) continue;
       const r = h("div", "field-row");
@@ -843,7 +865,7 @@ export function createCalculator(ctx, el) {
     }));
 
     // аксессуары — полноценные блоки
-    if (!isAcc) {
+    if (!isAcc && !isPart) {
       const ac = part(body, "accessories");
       for (const x of Object.values(pr.blocks).filter((x) => x.owner === b.id)) {
         const it = h("div", "acc-item", `${icon(x.fam)}<span>${esc(x.attrs.TAG1)} · ${esc(famName(x.fam, lang))}</span>`);

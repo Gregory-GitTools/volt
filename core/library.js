@@ -7,7 +7,7 @@ import { FAMILIES, ATTRS, DEFAULTS } from "./families.js";
 import * as BLOCKS from "./blocks.js";
 
 // таблица каталога AutoCAD для семейства Volt; своего семейства у AutoCAD нет — общая MISC_CAT
-const TABLE = { CB: "CB", MP: "MS", FU: "FU", DS: "DS", ATS: "DS", MS: "MS", KA: "CR", OL: "OL", MO: "MO", XF: "XF", W0: "W0", T0: "TRMS", LT: "LT", PB: "PB", ES: "PB", SS: "SS", LS: "LS", PW: "PW", AX: "CR", SX: "CR", DR: "MISC_CAT", SH: "MISC_CAT", VF: "MISC_CAT", BB: "MISC_CAT", BUS: "W0", LD: "MISC_CAT", SRC: "MISC_CAT", LINE: "W0" };
+const TABLE = { CB: "CB", MP: "MS", FU: "FU", DS: "DS", ATS: "DS", MS: "MS", KA: "CR", OL: "OL", MO: "MO", XF: "XF", W0: "W0", T0: "TRMS", LT: "LT", PB: "PB", ES: "PB", SS: "SS", LS: "LS", PW: "PW", AX: "CR", SX: "CR", DR: "MISC_CAT", SH: "MISC_CAT", PART: "MISC_CAT", VF: "MISC_CAT", BB: "MISC_CAT", BUS: "W0", LD: "MISC_CAT", SRC: "MISC_CAT", LINE: "W0" };
 // таблица без колонки VOLT_FAM — семейство по ней, если оно одно
 const FROM_TABLE = { CB: "CB", MS: "MS", FU: "FU", DS: "DS", CR: "KA", OL: "OL", MO: "MO", XF: "XF", W0: "W0", TRMS: "T0", LT: "LT", PB: "PB", SS: "SS", LS: "LS", PW: "PW", PS: "PW" };
 export const tableOf = (fam) => TABLE[fam] || "MISC_CAT";
@@ -288,6 +288,15 @@ export function upsert(r, force = false) {
   keep();
   write(x.table || tableOf(x.fam));
   return x;
+}
+// аппарат сменил семейство — его запись в базе переезжает в таблицу нового семейства, а не остаётся дублем;
+// запись нового семейства уже есть — прежняя удаляется, если в проекте p её больше никто не носит
+export function refam(b, from, p) {
+  const k = (fam) => key({ fam, MANUFACTURER: b.attrs.MFG, CATALOG: b.attrs.CAT });
+  const r = rows.find((y) => key(y) === k(from));
+  if (!r) return;
+  if (!rows.some((y) => key(y) === k(b.fam))) return edit(r, "fam", b.fam);
+  if (!Object.values(p?.blocks || {}).some((o) => key(fromBlock(o)) === k(from))) remove(r);
 }
 export function edit(r, col, v) {
   const was = r.table || tableOf(r.fam);
