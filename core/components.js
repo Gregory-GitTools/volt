@@ -1,7 +1,7 @@
 // Компоненты проекта — перечень в свойствах, по группам (семействам); группа сворачивается, все сразу — кнопкой у поиска.
 // Поиск сверху подсвечивает найденное в перечне и на поле (лист, чертёж, калькулятор);
 // ищется по обозначению, семейству, описанию, артикулу и изготовителю. Строка поиска помнится, пока программа открыта.
-// Выбранный аппарат подсвечен на любом виде — со всеми своими контактами, а в перечне его группа открывается.
+// Выбранный аппарат подсвечен на любом виде — со всеми своими контактами, а в перечне открытой панели его группа открывается.
 import { FAMILIES, famName } from "./families.js";
 import { icon, UI } from "./symbols.js";
 import { t, getLang } from "./i18n.js";
@@ -47,13 +47,15 @@ export function reveal() {
 export function fill(box, pr, select, sel) {
   // выбран контакт — в перечне его аппарат
   const pick = sel?.type === "block" && pr.blocks[sel.id] ? pr.blocks[sel.id].of || sel.id : null;
-  let fresh = !!pick && pick !== opened && !!pr.blocks[pick];
+  // панель свёрнута — в перечне ничего не выделяется и не открывается, пока её не развернут
+  const side = document.getElementById("side"), seen = !side.hidden && !side.classList.contains("props-shut");
+  let fresh = seen && !!pick && pick !== opened && !!pr.blocks[pick];
   if (fresh) {
     shut.delete(pr.blocks[pick].fam);
     keepShut();
     if (box.hidden) box.previousSibling.click();
   }
-  opened = pick;
+  if (seen) opened = pick;
   const field = document.createElement("div");
   field.className = "comp-find";
   field.innerHTML = `${UI.search}<input class="inp" type="search" autocomplete="off"><button class="ibtn"></button>`;
@@ -95,7 +97,7 @@ export function fill(box, pr, select, sel) {
         const at = on ? tag.toLowerCase().indexOf(query) : -1;
         const name = at < 0 ? esc(tag) : `${esc(tag.slice(0, at))}<mark>${esc(tag.slice(at, at + query.length))}</mark>${esc(tag.slice(at + query.length))}`;
         const it = document.createElement("div");
-        it.className = "acc-item" + (on ? " found" : "") + (pick === b.id ? " on" : "");
+        it.className = "acc-item" + (on ? " found" : "") + (seen && pick === b.id ? " on" : "");
         it.innerHTML = `${icon(b.fam)}<span>${name} <small class="muted">${esc(b.attrs.DESC1 || "")}</small></span>`;
         it.onclick = () => {
           select({ type: "block", id: b.id });

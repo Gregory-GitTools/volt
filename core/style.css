@@ -2197,6 +2197,15 @@ body.no-side .fold-row {
   flex-direction: column;
 }
 
+/* в узком окне кнопки переходят на следующую строку */
+.mark-main > .cat-bar {
+  flex-wrap: wrap;
+}
+
+.mark-main > .cat-bar > .inp.wide {
+  min-width: 140px;
+}
+
 .mark-main > .cat-bar > .check-row {
   margin: 0 8px;
   white-space: nowrap;
@@ -2232,10 +2241,6 @@ body.no-side .fold-row {
   height: calc(var(--row) + 15px);
 }
 
-.mark-all {
-  cursor: pointer;
-}
-
 .mark-tools > .inp {
   flex: none;
   width: 110px;
@@ -2254,17 +2259,57 @@ body.no-side .fold-row {
   gap: 6px;
 }
 
-.mark-table td:has(> .mk-m) {
-  min-width: 130px;
+.mark-table {
+  table-layout: fixed;
 }
 
-.mark-table td:has(> .mk-n) {
-  width: 62px;
-}
-
-.mark-table td:has(> .mk-note) {
-  width: 32%;
+.mark-table :is(th, td) {
   max-width: none;
+}
+
+.mark-table th {
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+}
+
+.mark-table th.on {
+  cursor: grabbing;
+  color: var(--text);
+}
+
+.mark-table th.to-left {
+  box-shadow: inset 2px 0 var(--accent);
+}
+
+.mark-table th.to-right {
+  box-shadow: inset -2px 0 var(--accent);
+}
+
+.col-grip {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  width: 7px;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.col-grip:hover,
+.col-grip.on {
+  background: var(--accent);
+}
+
+/* узкий столбец количества — без стрелок */
+.mark-table .mk-n {
+  appearance: textfield;
+  text-align: center;
+  padding: 0;
+}
+
+.mark-table .mk-n::-webkit-inner-spin-button {
+  appearance: none;
 }
 
 .mark-table td > .inp {
@@ -2283,10 +2328,6 @@ body.no-side .fold-row {
   margin: auto;
 }
 
-.mark-table tr.ok .mk-m {
-  color: var(--muted);
-}
-
 .mark-table tr.bad-error .mk-m {
   color: var(--warn);
 }
@@ -2298,6 +2339,11 @@ body.no-side .fold-row {
 
 .sec.mk-error {
   color: var(--warn);
+}
+
+/* ссылок несколько — все видны, строка растёт */
+.mark-table .mark-at {
+  white-space: normal;
 }
 
 .mark-link {
@@ -2313,19 +2359,88 @@ body.no-side .fold-row {
   text-decoration: underline;
 }
 
-.mark-side {
-  width: 340px;
+.mark-panel {
+  position: relative;
   flex: none;
+  display: flex;
+  flex-direction: column;
+  max-width: 60%;
+}
+
+.mark-panel > .side-grip {
+  left: -8px;
+  right: auto;
+}
+
+.mark-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-weight: 600;
+}
+
+.mark-side {
+  flex: 1;
+  min-height: 0;
   overflow: auto;
+}
+
+.mark-panel.shut {
+  width: 30px;
+}
+
+.mark-panel.shut > :is(.mark-side, .side-grip) {
+  display: none;
+}
+
+.mark-panel.shut > .mark-panel-head {
+  flex-direction: column;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.mark-badge {
+  min-width: 20px;
+  padding: 0 5px;
+  border-radius: 10px;
+  background: var(--line);
+  text-align: center;
+}
+
+.mark-badge.bad {
+  background: var(--warn);
+  color: #fff;
+}
+
+.mark-side > .sec {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  padding: 0;
+  border: none;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+
+.mark-side > .sec > svg {
+  width: 16px;
+  height: 16px;
+  margin-left: 4px;
+}
+
+.mark-side > .sec.shut > svg {
+  transform: rotate(-90deg);
 }
 
 /* вывод, на который ведёт ссылка из маркировки */
 .dxf-pin {
   position: absolute;
-  width: 34px;
-  height: 34px;
-  margin: -17px 0 0 -17px;
-  border: 2px solid var(--warn);
+  /* и при мелком масштабе кружок виден */
+  width: max(34px, calc(var(--hair, 1px) * 30));
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  border: max(2px, calc(var(--hair, 1px) * 2)) solid var(--warn);
   border-radius: 50%;
   pointer-events: none;
 }

@@ -69,20 +69,13 @@ const ctx = {
   },
   select(sel) {
     ctx.sel = sel;
-    // выбран аппарат — открыть панель и «Свойства»: он виден в перечне компонентов
-    if (sel.type === "block") {
-      if (SHUT.props) {
-        SHUT.props = false;
-        localStorage.setItem("volt-shut", JSON.stringify(SHUT));
-        applyShut();
-      }
-      if (!sideWanted) showSide(true);
-    } else if (phone.matches && sel.type !== "project") showSide(true);
+    // свёрнутую панель выбор не открывает: её убрали ради места
+    if (phone.matches && sel.type !== "project") showSide(true);
     renderAll(true);
     // маркировка в другом окне покажет бирки этого аппарата
     if (ctx.view !== "marking" && sel.type === "block") link.postMessage({ do: "device", p: ctx.p.id, id: sel.id });
   },
-  goto: (a) => goto(a),
+  goto: (a, quiet) => goto(a, quiet),
   // внешний вид аппарата: из Layout проекта, иначе из базы по производителю и артикулу
   lookOf(b) {
     const own = ctx.p && store.looksOf(ctx.p.id)[b.id];
@@ -456,25 +449,30 @@ const ask = (msg, ms) => new Promise((ok) => {
   answered = (k) => k === n && done(true);
   link.postMessage({ do: "goto", p: ctx.p.id, n, ...msg });
 });
-async function goto(a) {
+// quiet — показать, только если чертёж есть в другом окне: это окно с места не уходит и новое не открывается
+async function goto(a, quiet) {
   if (await ask({ a }, 150)) return;
-  if (!solo) return showPlace(a);
-  if (await ask({ a, main: true }, 250)) return;
+  if (!solo) return quiet ? undefined : showPlace(a);
+  if (await ask({ a, main: true }, 250) || quiet) return;
   localStorage.setItem("volt.goto", JSON.stringify({ p: ctx.p.id, a, t: Date.now() }));
   if (!openView(placeView(a), screenX + 120, screenY + 60)) toast(t("popupBlocked"));
 }
 function showPlace(a) {
   const view = placeView(a), b = ctx.p.blocks[a.id];
   mode = ctx.view = view;
-  // at, pin — само место подключения: подсвечивается оно, а не все места аппарата
-  ctx.sel = b ? { type: "block", id: b.id, at: a.x != null ? { x: a.x, y: a.y } : null, pin: a.k } : { type: "project" };
+  // spots, pins — сами места подключения: подсвечиваются они, а не все места аппарата; a.all — несколько мест сразу
+  const all = (a.all || [a]).filter((q) => placeView({ ...q, id: q.id || a.id }) === view), spots = all.filter((q) => q.x != null);
+  ctx.sel = b ? { type: "block", id: b.id, spots: spots.map(({ x, y }) => ({ x, y })), pins: all.map((q) => q.k).filter(Boolean) } : { type: "project" };
   renderRail();
   renderAll();
   const el = zoomEl(view), dxf = el.querySelector(".dxf");
   const hit = ctx.p.sheets?.[view]?.dxf?.hits.find((x) => x.id === a.id);
-  const at = a.x != null ? a : hit && { x: hit.x + hit.w / 2, y: hit.y + hit.h / 2 };
+  // несколько мест — все в поле зрения, если надо — мельче
+  const X = spots.map((q) => q.x), Y = spots.map((q) => q.y), box = { x: (Math.min(...X) + Math.max(...X)) / 2, y: (Math.min(...Y) + Math.max(...Y)) / 2, w: Math.max(...X) - Math.min(...X), h: Math.max(...Y) - Math.min(...Y) };
+  const at = spots.length > 1 ? box : a.x != null ? a : hit && { x: hit.x + hit.w / 2, y: hit.y + hit.h / 2 };
   if (a.k || !dxf || !at) return (el.querySelector(".pin.spot") || el.querySelector(".block.on, .seg.on, .tie.on"))?.scrollIntoView({ block: "center", inline: "center" });
-  if (zoomNow() < 0.8) zoomTo(1);
+  const fit = spots.length > 1 ? Math.min($("scheme").clientWidth / (box.w + 160), $("scheme").clientHeight / (box.h + 160)) : 9;
+  if (Math.min(1, fit) !== 1 ? zoomNow() !== fit : zoomNow() < 0.8 || zoomNow() > fit) zoomTo(Math.min(1, fit));
   const sc = $("scheme"), s = sc.getBoundingClientRect(), d = dxf.getBoundingClientRect(), z = zoomNow();
   sc.scrollLeft += d.left + at.x * z - (s.left + sc.clientWidth / 2);
   sc.scrollTop += d.top + at.y * z - (s.top + sc.clientHeight / 2);
@@ -1408,7 +1406,7 @@ function settings(body) {
 let sideWanted = false; // при старте закрыта, видна только стрелка
 function showSide(on) {
   sideWanted = on;
-  applySide();
+  renderSide(); // пока была свёрнута, выбранное в ней не выделялось
   saveSession();
 }
 function applySide() {
@@ -1438,6 +1436,7 @@ for (const k of ["pm", "props"]) $(`${k}-fold`).onclick = () => {
   SHUT[k] = !SHUT[k];
   localStorage.setItem("volt-shut", JSON.stringify(SHUT));
   applyShut();
+  if (k === "props") renderSide();
 };
 applyShut();
 

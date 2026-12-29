@@ -451,7 +451,7 @@ export function createSheet(ctx, el, calcMod, kind) {
       if (!p().blocks[k.split("|")[0]]) continue;
       const e = h("button", "pin" + (busy.has(k) || linked.get(k) ? "" : " free"));
       e.dataset.k = k;
-      if (ctx.sel.pin === k) e.classList.add("spot");
+      if (ctx.sel.pins?.includes(k)) e.classList.add("spot");
       e.style.left = q.x + "px";
       e.style.top = q.y + "px";
       e.onpointerdown = (ev) => pull(ev, e, grid);
@@ -954,17 +954,18 @@ export function createSheet(ctx, el, calcMod, kind) {
     }
     const id = ctx.sel.type === "block" ? ctx.sel.id : null;
     // пришли по ссылке на вывод — кружок на нём, а из мест аппарата подсвечено только ближнее
-    const at = id && ctx.sel.at, off = (x) => Math.hypot(Math.max(x.x - at.x, 0, at.x - x.x - x.w), Math.max(x.y - at.y, 0, at.y - x.y - x.h));
-    const near = at && d.hits.filter((x) => x.id === id).sort((a, b) => off(a) - off(b))[0];
-    dxfEl.querySelector(".dxf-pin")?.remove();
-    if (at) {
+    const spots = (id && ctx.sel.spots) || [];
+    const off = (x, at) => Math.hypot(Math.max(x.x - at.x, 0, at.x - x.x - x.w), Math.max(x.y - at.y, 0, at.y - x.y - x.h));
+    const near = new Set(spots.map((at) => d.hits.filter((x) => x.id === id).sort((a, b) => off(a, at) - off(b, at))[0]));
+    for (const e of dxfEl.querySelectorAll(".dxf-pin")) e.remove();
+    for (const at of spots) {
       const pin = h("div", "dxf-pin");
       Object.assign(pin.style, { left: at.x + "px", top: at.y + "px" });
       dxfEl.append(pin);
     }
     const hitEls = dxfEl.querySelectorAll(".dxf-hit");
     for (const [i, e] of [...hitEls].entries()) {
-      e.classList.toggle("on", e.dataset.id === id && (!near || d.hits[i] === near));
+      e.classList.toggle("on", e.dataset.id === id && (!near.size || near.has(d.hits[i])));
       e.hidden = !p().blocks[e.dataset.id];
     }
     return dxfEl;
