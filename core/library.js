@@ -126,6 +126,21 @@ const csvCell = (v) => {
 async function sub(name) {
   return dir.getDirectoryHandle(name, { create: true });
 }
+// CR — прежний код контактора Volt, теперь MS, как у AutoCAD Electrical
+const famNow = (f) => (f === "CR" ? "MS" : f);
+// Копии контакторов: база браузера со старым кодом CR дописывалась в таблицы при каждом запуске.
+// Убирается только строка, в которой нет ничего сверх другой строки той же таблицы с тем же артикулом
+function uncopied(list) {
+  const by = new Map(), gone = new Set();
+  for (const r of list) if (r.fam === "MS" && r.CATALOG) {
+    const k = r.table + "|" + key(r);
+    by.set(k, [...(by.get(k) || []), r]);
+  }
+  const within = (a, b) => Object.entries(a).every(([c, v]) => v === "" || v == null || b[c] === v);
+  for (const l of by.values())
+    l.forEach((a, i) => l.some((b, j) => i !== j && !gone.has(b) && within(a, b) && (!within(b, a) || j < i)) && gone.add(a));
+  return list.filter((r) => !gone.has(r));
+}
 async function readFolder() {
   const t = await sub("tables");
   const got = [];
@@ -137,8 +152,7 @@ async function readFolder() {
     heads[table] = data[0];
     for (const line of data.slice(1)) {
       const r = Object.fromEntries(data[0].map((c, i) => [c, line[i] ?? ""]));
-      // CR — прежний код контактора Volt, теперь MS, как у AutoCAD Electrical
-  r.fam = (r.VOLT_FAM === "CR" ? "MS" : r.VOLT_FAM) || FROM_TABLE[table] || "";
+      r.fam = famNow(r.VOLT_FAM) || FROM_TABLE[table] || "";
       delete r.VOLT_FAM;
       r.table = table;
       got.push(r);
@@ -147,6 +161,7 @@ async function readFolder() {
   const g = await sub("graphics");
   for await (const [name, h] of g.entries()) if (h.kind === "file" && /\.svg$/i.test(name)) looks.set(name, await (await h.getFile()).text());
   await readBlocks();
+  got.splice(0, got.length, ...uncopied(got));
   // в папке — главное; записи только из браузера дописываются в неё
   const have = new Map(got.map((r) => [key(r), r]));
   for (const r of rows) if (!have.has(key(r))) got.push(r);
@@ -244,7 +259,8 @@ export async function connect(h) {
 // ---------- запуск: база из браузера, папка — если доступ уже выдан ----------
 export const ready = (async () => {
   try {
-    rows = (await kv("rows")) || [];
+    // и в базе браузера — новый код, иначе её контакторы сочтутся недостающими в папке и допишутся ещё раз
+    rows = ((await kv("rows")) || []).map((r) => ({ ...r, fam: famNow(r.fam) }));
     for (const [k, v] of Object.entries((await kv("looks")) || {})) looks.set(k, v);
     BLOCKS.use(await kv("blocks"));
     dir = (await kv("dir")) || null;

@@ -20,7 +20,8 @@ Open `index.html` over HTTP in Chrome (GitHub Pages or any local server). The on
 - Connections are derived from position: a block feeds from the busbar of its layer or from the nearest block above
   in its branch. Move a block to change its connection; occupied cells push neighbours aside.
 - Loads are summed downstream (worst case for multiple supplies / ATS); current, rated current and overload per node.
-- Chart: generic trip bands (IEC 60898 B/C/D, IEC 60947-4-1 class 10, gG) with a cursor readout.
+- Chart: standard trip bands (B/C/D by the test points of IEC 60898-1, from rating and letter only; IEC 60947-4-1 class 10, gG) with a cursor readout.
+- Panel frames: `core/frames.js` outlines devices that share the same location (`LOC`) with a dash-dot frame and its name, in the calculator and on sheets.
 - Wire marking: `modules/marking.js` (editable label list, links to the drawing, own window), `core/marks.js` (checks: errors, duplicates, points to clarify), `core/xls.js` (`.xls` export, one column, text cells).
 - Marking links: `core/places.js` finds the exact terminal on the drawing (or the pin on a Volt sheet) for a label without stored coordinates. A label with `free: true` is not checked: an intended duplicate or a label without an address. `br` is the position of the line break of a two-line label; the text `m` stays whole. A leading dash is optional. Only checked labels (`ok`) are exported; labels added by hand (`own`) are checked at once.
 - Symbols and wires on sheets: `core/blocks.js` (symbols drawn from the block descriptions of the connected catalog, simplified ones without it), `core/lines.js` (wires `sheets[kind].wires`, routing and numbering).

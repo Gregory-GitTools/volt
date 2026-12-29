@@ -1678,6 +1678,24 @@ body.no-side .fold-row {
   fill: var(--muted);
 }
 
+/* рамка щита — тонкий штрихпунктир, имя места на верхней линии */
+.wires .frame {
+  fill: none;
+  stroke: var(--frame, #c8a24a);
+  stroke-width: 0.65;
+  stroke-dasharray: 9 3 2 3;
+}
+
+.wires .frame-name,
+.cad .wires .frame-name {
+  font-size: 13px;
+  font-weight: 600;
+  fill: var(--frame, #c8a24a);
+  stroke: var(--soft);
+  stroke-width: 6px;
+  paint-order: stroke;
+}
+
 .lname {
   position: absolute;
   left: 0;

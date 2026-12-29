@@ -5,6 +5,7 @@ import { FAMILIES, PALETTE, FAM_CHOICE, ACCESSORIES, HEADER_FAMILIES, TIE_FAMILI
 import { termList, termOf } from "../core/terms.js";
 import * as M from "../core/model.js";
 import { loads, above } from "../core/calc.js";
+import { framesSvg, placeOf } from "../core/frames.js";
 import { small, icon, UI } from "../core/symbols.js";
 import { t, getLang } from "../core/i18n.js";
 import * as store from "../core/store.js";
@@ -222,7 +223,17 @@ export function createCalculator(ctx, el) {
       for (const f of calc.g.up[b.id] || []) link(pr.blocks[f], b, b.col);
     }
 
-    const svg = `<svg class="wires" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${wires.join("")}${[...marks.values()].join("")}</svg>`;
+    // рамки щитов: ряд слоя li — 2·li + 1, ряд его точки — 2·li
+    const framed = [];
+    pr.layers.forEach((l, li) => {
+      for (const s of l.segs) if (pr.blocks[s.id].conn === "bus") framed.push({ r: 2 * li, c: s.from, w: s.to - s.from + 1, loc: placeOf(pr, calc.g, s.id) });
+      for (let c = 0; c < pr.cols; c++) {
+        const b = M.cellBlock(pr, li, c);
+        if (b) framed.push({ r: 2 * li + 1, c, loc: placeOf(pr, calc.g, b.id) });
+      }
+    });
+    const rowY = (r) => (r >= 2 * geo.rows.length ? geo.h : r % 2 ? geo.rows[(r - 1) / 2].cy : geo.rows[r / 2].y);
+    const svg = `<svg class="wires" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${framesSvg(framed, colX, rowY)}${wires.join("")}${[...marks.values()].join("")}</svg>`;
     grid.insertAdjacentHTML("afterbegin", svg);
 
     // пустые ряды сверху и снизу: поставить сюда — значит добавить слой

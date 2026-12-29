@@ -12,6 +12,7 @@ import * as store from "../core/store.js";
 import * as DXF from "../core/dxf.js";
 import * as BLOCKS from "../core/blocks.js";
 import * as LINES from "../core/lines.js";
+import { framesSvg, placeOf } from "../core/frames.js";
 import * as COMP from "../core/components.js";
 
 // лист — как пространство модели AutoCAD: чёрный фон, сетка с шагом фаз нашего чертежа (5 единиц), шрифт Simplex 0,7
@@ -418,7 +419,10 @@ export function createSheet(ctx, el, calcMod, kind) {
       }
     });
     if (MULTI) drawLines(s, grid, wires, linkPaths, W, H);
-    grid.insertAdjacentHTML("afterbegin", `<svg class="wires" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${wires.join("")}${[...marks.values()].join("")}</svg>`);
+    // рамки щитов
+    const framed = Object.entries(s.items).filter(([, it]) => !it.tie).map(([id, it]) => ({ r: it.r, c: it.c, w: spans(it), loc: pr.blocks[id] ? placeOf(pr, calc.g, id) : "" }));
+    const rowY = (r) => (rows[r] ? rows[r].y : rows.at(-1).y + rows.at(-1).h);
+    grid.insertAdjacentHTML("afterbegin", `<svg class="wires" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${framesSvg(framed, colX, rowY)}${wires.join("")}${[...marks.values()].join("")}</svg>`);
     el.append(h("div", "fold-row"), grid);
     if (s.dxf) el.append(drawing(s.dxf));
     // сетка всего поля — через оси фаз

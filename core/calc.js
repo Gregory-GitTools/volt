@@ -138,20 +138,35 @@ const thermal = (m, mLo, mHi, aLo, aHi) => {
   const tmin = m > mLo ? aLo / (m * m - 1) : Infinity;
   return [tmin, tmax];
 };
-const MAG = { B: [3, 5], C: [5, 10], D: [10, 20] };
+// автоматы B, C, D — по точкам проверки IEC 60898-1, без данных изготовителя: зависят только от номинала и буквы.
+// 1,13·In — не срабатывает за условное время, 1,45·In — срабатывает (1 ч; больше 63 А — 2 ч); 2,55·In — 1…60 с (больше 32 А — до 120 с);
+// нижняя граница расцепителя (3, 5, 10·In) — от 0,1 с до slow; верхняя (5, 10, 20·In) — быстрее 0,1 с
+const MAG = { B: { lo: 3, hi: 5, slow: [45, 90] }, C: { lo: 5, hi: 10, slow: [15, 30] }, D: { lo: 10, hi: 20, slow: [4, 8] } };
+const FAST = 0.1;
+// время между точками — прямая в логарифмическом масштабе
+const between = (pts, m) => {
+  const i = Math.max(1, pts.findIndex((q) => m <= q[0]));
+  const [[a, ta], [b, tb]] = [pts[i - 1], pts[i]];
+  return ta * Math.pow(m / a, Math.log(tb / ta) / Math.log(b / a));
+};
 
 export function tripBand(b) {
   const a = b.attrs;
   const kind = FAMILIES[b.fam]?.chart;
   if (kind === "cb") {
     const In = num(a.IN);
-    const [lo, hi] = MAG[a.CURVE] || MAG.C;
+    const curve = MAG[a.CURVE] ? a.CURVE : "C";
+    const { lo, hi, slow } = MAG[curve];
+    const big = In > 32 ? 1 : 0, hour = In > 63 ? 7200 : 3600;
+    const low = [[1.13, hour], [2.55, 1], [lo, FAST]], high = [[1.45, hour], [2.55, big ? 120 : 60], [lo, slow[big]]];
     return {
       ref: In,
+      curve,
+      knots: [1.13, 1.45, 2.55, lo, hi], // изломы и отвесные участки — график ставит точки по обе стороны
       at(m) {
-        let [tmin, tmax] = thermal(m, 1.13, 1.45, 3600 * (1.13 ** 2 - 1), 3600 * (1.45 ** 2 - 1));
-        if (m >= lo) tmin = Math.min(tmin, INSTANT);
-        if (m >= hi) tmax = Math.min(tmax, INSTANT);
+        const tmin = m <= 1.13 ? Infinity : m < lo ? between(low, m) : INSTANT;
+        // после последней точки верхняя граница идёт по I²t
+        const tmax = m < 1.45 ? Infinity : m <= lo ? between(high, m) : m < hi ? slow[big] * (lo / m) ** 2 : FAST;
         return [tmin, tmax];
       },
     };
