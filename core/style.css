@@ -7,7 +7,9 @@
   --panel-hover: #353e4b;
   --text: #e8eaed;
   --muted: #9aa0a6;
-  --label: #c4c8ce; /* подписи кнопок и круги под ними — светло-серые */
+  --label: #c4c8ce; /* подписи кнопок — светло-серые */
+  --btn: #8f96a0; /* все значки кнопок — один цвет */
+  --kant: #4a5361; /* кант кнопок — темнее значка */
   --line: #3d4655;
   --soft: #212830;
   --accent: #8ab4f8;
@@ -68,7 +70,7 @@ svg {
   border: none;
   border-radius: 50%;
   background: transparent;
-  color: var(--tone);
+  color: var(--btn);
   cursor: pointer;
   display: grid;
   place-items: center;
@@ -90,7 +92,7 @@ svg {
 /* включённое — светлая подложка, кольцо цветом значка и крестик в углу; размер и толщина не меняются */
 .btn.on {
   background: var(--active);
-  box-shadow: 0 0 0 1px var(--tone);
+  box-shadow: 0 0 0 1px var(--btn);
 }
 
 .btn.pale {
@@ -116,15 +118,17 @@ svg {
   stroke-width: 1.1;
 }
 
+/* открытое приколото гвоздиком — тонкая линия без кружка; гвоздик по мотивам Lucide «pin» (ISC) */
 .btn > .x {
   position: absolute;
-  top: -3px;
-  right: -3px;
+  top: -7px;
+  right: -7px;
   width: 17px;
   height: 17px;
-  border-radius: 50%;
-  border: 1px solid var(--panel);
-  background: var(--tone) no-repeat center / 9px url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='%23fff' stroke-width='3' stroke-linecap='round' d='M5 5l14 14M19 5L5 19'/%3E%3C/svg%3E");
+  background: var(--label);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' d='M12 17v5M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' d='M12 17v5M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z'/%3E%3C/svg%3E") center / contain no-repeat;
+  transform: rotate(35deg);
   pointer-events: none; /* нажатие — по всей кнопке */
 }
 
@@ -288,10 +292,14 @@ svg {
   opacity: 1;
 }
 
-/* кнопка барабана — на круге: подложка с тонким светло-серым кантом */
+/* кнопка барабана — на круге: подложка с тонким кантом; кнопка, открывающая барабан, — квадратная, как кнопки рейки */
 .drum .btn {
   background: var(--panel);
-  box-shadow: 0 0 0 1px var(--label);
+  box-shadow: 0 0 0 1px var(--kant);
+}
+
+.drum .btn.group {
+  border-radius: var(--radius);
 }
 
 .drum .btn:hover {
@@ -300,7 +308,7 @@ svg {
 
 .drum .btn.on {
   background: var(--active);
-  box-shadow: 0 0 0 1px var(--tone);
+  box-shadow: 0 0 0 1px var(--btn);
 }
 
 .btn.pale > .drum-label {
@@ -316,12 +324,12 @@ svg {
 .rail .main > .btn {
   border-radius: var(--radius);
   background: var(--panel);
-  box-shadow: 0 0 0 1px var(--label);
+  box-shadow: 0 0 0 1px var(--kant);
 }
 
 .rail .main > .btn.on {
   background: var(--active);
-  box-shadow: 0 0 0 1px var(--tone);
+  box-shadow: 0 0 0 1px var(--btn);
 }
 
 .rail .main > .btn:hover {

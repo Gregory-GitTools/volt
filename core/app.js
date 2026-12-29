@@ -843,7 +843,7 @@ function drawThreads() {
       if (c.hidden) continue;
       const b = c.firstElementChild, r = b.getBoundingClientRect();
       const ex = r.right - 10, ey = r.top + r.height / 2, mx = (ax + ex) / 2;
-      const tone = b.style.getPropertyValue("--tone") || "#80868b";
+      const tone = "#8f96a0"; // нити — цветом значков
       out += `<path d="M${ax} ${ay}C${mx} ${ay} ${mx} ${ey} ${ex} ${ey}" stroke="${tone}" opacity="${((+c.style.opacity || 1) * 0.5 * fade).toFixed(2)}"/>`;
     }
   };
