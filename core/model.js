@@ -88,6 +88,11 @@ export function upgrade(p) {
     b.attrs = { ...DEFAULTS.BB, ...b.attrs };
     b.on = [...new Set([...FAMILIES.BB.on, ...b.on])];
   }
+  // перемычка была одна, «на следующую клемму»: теперь ряд j1, у клемм одной перемычки — одно имя
+  for (const s of p?.strips || []) s.rows.forEach((r, i) => {
+    if (r.j && s.rows[i + 1]) s.rows[i + 1].j1 = r.j1 ||= uid();
+    delete r.j;
+  });
   return p;
 }
 

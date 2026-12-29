@@ -1,14 +1,69 @@
-// Клеммники проекта: p.strips — [{ id, tag, rows: [{ id, t, in, wire, j, core, cab, to, note, x, y }] }].
-// t — номер клеммы, in — что подключено внутри щита, wire — номер провода, j — перемычка на следующую клемму,
-// core / cab / to — жила, кабель и второй его конец, x, y — место клеммы на импортированном чертеже.
+// Клеммники проекта: p.strips — [{ id, tag, rows: [{ id, t, in, cin, kin, to, cab, core, j1, j2, note, x, y }] }].
+// t — номер клеммы. Клеммник бывает транзитным, поэтому стороны равноправны, у каждой — своё подключение, кабель и жила:
+// левая — in, cin, kin; правая — to, cab, core. Без кабеля это внутренний провод. Через запятую — несколько по порядку.
+// j1, j2 — два ряда перемычек: у клемм одной перемычки одно и то же имя, пропущенная внутри неё клемма — без имени.
+// wire — номер провода с чертежа (не показывается), x, y — место клеммы на импортированном чертеже.
 // С чертежа AutoCAD Electrical читаются сами: сеть проводов — по слоям, на которых линии кончаются на выводах аппаратов,
-// сторона кабеля — по надписям жил и метке кабеля на линиях вне этих слоёв.
+// кабель — по надписям жил и метке кабеля на линиях вне этих слоёв; верх (или лево) клеммы на чертеже — левая сторона.
 import { termList, termOf } from "./terms.js";
 import { cellBlock, layerIndex } from "./model.js";
 
 const uid = () => Math.random().toString(36).slice(2, 10);
-export const newRow = (x = {}) => ({ id: uid(), t: "", in: "", wire: "", j: false, core: "", cab: "", to: "", note: "", ...x });
+export const newRow = (x = {}) => ({ id: uid(), t: "", in: "", cin: "", kin: "", to: "", cab: "", core: "", wire: "", note: "", ...x });
 export const newStrip = (tag, rows = []) => ({ id: uid(), tag, rows });
+
+// запятая между цифрами — дробь («4G2,5»), остальные разделяют список
+export const list = (s) => String(s || "").split(/\s*,\s+|(?<!\d),|,(?!\d)/).map((x) => x.trim()).filter(Boolean);
+const SECTION = /\d\s*[xх×G]\s*\d/i; // «2x0.75», «5G6» — это марка, а не номер
+// кабель «W1 · 5G2.5» → номер и марка
+export function parts(cab) {
+  const [a, ...b] = String(cab || "").split(" · ");
+  return b.length ? [a.trim(), b.join(" · ").trim()] : SECTION.test(a) && !a.startsWith("=") ? ["", a.trim()] : [a.trim(), ""];
+}
+// номера кабелей по умолчанию скрыты: в ячейке только марка, номер при правке остаётся при кабеле
+export const typesOf = (s) => list(s).map((c) => parts(c)[1]).filter(Boolean).join(", ");
+export function withTypes(old, s) {
+  const was = list(old).map(parts);
+  return list(s).map((type, i) => [was[i]?.[0], type].filter(Boolean).join(" · ")).join(", ");
+}
+// стороны местами
+export function swap(r) {
+  [r.in, r.to] = [r.to || "", r.in || ""];
+  [r.cin, r.cab] = [r.cab || "", r.cin || ""];
+  [r.kin, r.core] = [r.core || "", r.kin || ""];
+}
+
+// ---- перемычки: k — ряд (j1, j2) ----
+const spans = (rows, k) => {
+  const m = new Map();
+  rows.forEach((r, i) => r[k] && m.set(r[k], [m.get(r[k])?.[0] ?? i, i]));
+  return m;
+};
+// провести по клеммам с a по b: одна клемма — к ближайшей перемычке выше (или ниже), несколько — новая перемычка;
+// начали внутри чужой перемычки — клеммы входят в неё; off — снять
+export function join(rows, k, a, b, off) {
+  const [from, to] = a < b ? [a, b] : [b, a], part = rows.slice(from, to + 1);
+  if (off) {
+    for (const r of part) delete r[k];
+    // от перемычки осталась одна клемма — это уже не перемычка
+    for (const [id, [x, y]] of spans(rows, k)) if (x === y) delete rows.find((r) => r[k] === id)[k];
+    return;
+  }
+  for (const r of part) delete r[k];
+  const around = [...spans(rows, k)].find(([, [x, y]]) => x < from && y > to)?.[0];
+  const next = from === to && (rows.slice(0, from).findLast((r) => r[k]) || rows.slice(to + 1).find((r) => r[k]))?.[k];
+  const id = around || next || uid();
+  for (const r of part) r[k] = id;
+}
+// вид клеммы в ряду: dot — точка, up и down — линия к соседям, thru — перемычка идёт мимо
+export function jumpAt(rows, k) {
+  const s = [...spans(rows, k)];
+  return rows.map((r, i) => {
+    const own = r[k] && s.find(([id]) => id === r[k])[1];
+    return { dot: !!own, up: !!own && i > own[0], down: !!own && i < own[1], thru: !own && s.some(([, [x, y]]) => x < i && i < y) };
+  });
+}
+export const JUMPS = ["j1", "j2"];
 
 const EPS = 0.1;
 const near = (ax, ay, bx, by) => Math.abs(ax - bx) <= EPS && Math.abs(ay - by) <= EPS;
@@ -25,7 +80,7 @@ const isStrip = (ins) => !!ins.attrs.TAGSTRIP;
 const isCable = (ins) => /^(CBL|W0)$/i.test(ins.attrs.FAMILY || "") && !!(ins.attrs.TAG1 || ins.attrs.TAG1F || ins.attrs.DESC1);
 // жила: вставка в разрыв линии без обозначения, с цветом или номером
 const isCore = (ins) => /INLINE/i.test(ins.name) && !!ins.attrs.DESC1;
-const tagOf = (ins) => ins.attrs.TAGSTRIP || ins.attrs.TAG1 || ins.attrs.TAG1F || ins.attrs.TAG2 || "";
+const tagOf = (ins) => ins.attrs.TAGSTRIP || ins.attrs.TAG1 || ins.attrs.TAG1F || ins.attrs.TAG2 || (/^PLCIO/i.test(ins.name) && ins.attrs.TAG) || ""; // у модуля ПЛК обозначение — TAG
 const cableOf = (ins) => [ins.attrs.TAG1 || ins.attrs.TAG1F, ins.attrs.DESC1].filter(Boolean).join(" · ");
 const natural = (a, b) => a.localeCompare(b, undefined, { numeric: true });
 
@@ -43,7 +98,7 @@ export function read(lines, inserts) {
     l.n++;
     if (pins.some((q) => isEnd(q.x, q.y, s))) l.hit++;
   }
-  const wire = (l) => /wire|провод|abiliin/i.test(l) || layers.get(l).hit >= layers.get(l).n * 0.45;
+  const wire = (l) => /wire|провод|abiliin|^pe$/i.test(l) || layers.get(l).hit >= layers.get(l).n * 0.45;
   const wires = lines.filter((s) => wire(s[4]));
   let other = lines.filter((s) => !wire(s[4]));
   // провод, начерченный не на своём слое: от вывода аппарата, до которого провода нет, по концам линий до провода
@@ -135,22 +190,25 @@ export function read(lines, inserts) {
   const place = (t) => ({ x: t.x, y: t.y });
   for (const t of terms) {
     const own = pinsOf(t), ys = own.map((q) => q.y), xs = own.map((q) => q.x);
-    const row = newRow({ t: t.attrs.TERM01 || "", ...place(t) });
-    const inner = own.find((q) => netAt(q.x, q.y) >= 0);
-    row._ = { ins: t, box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] };
-    if (inner) {
-      const n = net(root(netAt(inner.x, inner.y)));
-      row.wire = [...n.no].sort(natural).join(", ");
-      row._.net = n;
-    }
+    const box = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)], cx = (box[0] + box[2]) / 2, cy = (box[1] + box[3]) / 2;
+    const row = newRow({ t: t.attrs.TERM01 || "", ...place(t) }), no = new Set();
+    row._ = { ins: t, box, in: null, to: null };
     for (const q of own) {
-      if (q === inner) continue;
-      const c = follow(q.x, q.y);
-      if (c.core || c.cab) {
-        Object.assign(row, c);
-        break;
+      const dx = q.x - cx, dy = q.y - cy, left = Math.abs(dy) >= Math.abs(dx) ? dy >= 0 : dx < 0;
+      const at = netAt(q.x, q.y);
+      if (at >= 0) {
+        const n = net(root(at));
+        row._[left ? "in" : "to"] ||= n;
+        for (const w of n.no) no.add(w);
+        continue;
+      }
+      const c = follow(q.x, q.y), [cab, core] = left ? ["cin", "kin"] : ["cab", "core"];
+      if ((c.core || c.cab) && !row[cab] && !row[core]) {
+        row[cab] = c.cab;
+        row[core] = c.core;
       }
     }
+    row.wire = [...no].sort(natural).join(", ");
     const tag = t.attrs.TAGSTRIP;
     (strips.get(tag) || strips.set(tag, []).get(tag)).push(row);
   }
@@ -166,19 +224,24 @@ export function read(lines, inserts) {
         return s[0] !== s[2] && hit(a) && hit(b);
       });
     });
+    rows.forEach((r, i) => {
+      if (r.j) rows[i + 1].j1 = r.j1 ||= uid();
+      delete r.j;
+    });
     return newStrip(tag, rows);
   }).sort((a, b) => natural(a.tag, b.tag));
 
   // распределительный клеммник — с перемычками: от него идут провода к аппаратам, у остальных клемм той же цепи пишется он
-  const hubs = new Set(out.filter((s) => s.rows.some((r) => r.j)).map((s) => s.tag));
+  const hubs = new Set(out.filter((s) => s.rows.some((r) => r.j1)).map((s) => s.tag));
   const label = (q) => `${tagOf(q.ins)}:${q.pin}`;
-  for (const s of out) for (const r of s.rows) {
-    const n = r._.net;
-    if (!n) continue;
+  for (const s of out) for (const r of s.rows) for (const side of ["in", "to"]) {
+    const n = r._[side];
+    // один и тот же провод у обеих сторон записывается один раз
+    if (!n || (side === "to" && n === r._.in)) continue;
     const mine = n.pins.filter((q) => q.ins !== r._.ins && tagOf(q.ins) !== s.tag);
     const hub = hubs.has(s.tag) ? null : n.pins.find((q) => isStrip(q.ins) && hubs.has(tagOf(q.ins)));
     const d = (q) => Math.abs(q.x - r.x) + Math.abs(q.y - r.y);
-    r.in = [...new Set((hub ? [hub] : mine.sort((a, b) => d(a) - d(b))).map(label))].join(", ");
+    r[side] = [...new Set((hub ? [hub] : mine.sort((a, b) => d(a) - d(b))).map(label))].join(", ");
   }
   for (const s of out) for (const r of s.rows) delete r._;
   return out;
@@ -187,17 +250,17 @@ export function read(lines, inserts) {
 // проверка: что в клеммнике не заполнено или повторяется — [{ row, code }]
 export function check(s) {
   const out = [], seen = new Map();
+  const lone = new Set(JUMPS.flatMap((k) => [...spans(s.rows, k)].filter(([, [a, b]]) => a === b).map(([id]) => id)));
   s.rows.forEach((r, i) => {
-    const t = r.t.trim(), prev = s.rows[i - 1];
+    const t = r.t.trim(), prev = s.rows[i - 1], tied = prev && JUMPS.some((k) => r[k] && r[k] === prev[k]);
     if (!t) out.push({ row: r.id, code: "tsNoNumber" });
     // один номер у соседних клемм с перемычкой — так и задумано («+», «+», «PE», «PE»)
-    else if (seen.has(t) && !(prev?.t.trim() === t && prev.j)) out.push({ row: r.id, code: "tsDouble" });
+    else if (seen.has(t) && !(prev?.t.trim() === t && tied)) out.push({ row: r.id, code: "tsDouble" });
     seen.set(t, r);
-    if (!r.in && !r.cab && !r.core && !r.j && !prev?.j) out.push({ row: r.id, code: "tsEmpty" });
-    // у одной цепи — один номер провода
-    if (r.wire.includes(",")) out.push({ row: r.id, code: "tsTwoNumbers" });
-    if (r.cab && !r.core) out.push({ row: r.id, code: "tsNoCore" });
-    if (r.core && !r.cab && !r.to) out.push({ row: r.id, code: "tsNoCable" });
+    if (!["in", "cin", "kin", "to", "cab", "core"].some((k) => r[k]) && !r.j1 && !r.j2) out.push({ row: r.id, code: "tsEmpty" });
+    if ((r.cab && !r.core) || (r.cin && !r.kin)) out.push({ row: r.id, code: "tsNoCore" });
+    if ((r.core && !r.cab && !r.to) || (r.kin && !r.cin && !r.in)) out.push({ row: r.id, code: "tsNoCable" });
+    if (JUMPS.some((k) => lone.has(r[k]))) out.push({ row: r.id, code: "tsLone" });
   });
   return out;
 }
@@ -205,8 +268,7 @@ export function check(s) {
 const bare = (s) => String(s || "").trim().replace(/^-/, "").toUpperCase();
 export const blockOf = (p, tag) => Object.values(p.blocks).find((b) => b.fam === "T0" && !b.of && bare(b.attrs.TAG1) === bare(tag)) || null;
 
-// клеммы калькулятора, у которых клеммника ещё нет: номера — выводы клеммы, соседи — по столбцу над ней и под ней;
-// сторона, где до соседа идёт кабель, — наружная
+// клеммы калькулятора, у которых клеммника ещё нет: номера — выводы клеммы; сосед над ней в столбце — слева, под ней — справа
 export function collect(p) {
   const have = new Set((p.strips || []).map((s) => bare(s.tag))), made = [];
   const step = (b, d) => {
@@ -227,12 +289,13 @@ export function collect(p) {
   for (const b of Object.values(p.blocks)) {
     if (b.fam !== "T0" || b.head || b.col == null || !b.attrs.TAG1 || have.has(bare(b.attrs.TAG1))) continue;
     have.add(bare(b.attrs.TAG1));
-    const up = step(b, -1), down = step(b, 1), out = up.cab && !down.cab ? up : down;
+    const up = step(b, -1), down = step(b, 1), name = (o) => (o ? [o.attrs.TAG1, o.attrs.DESC1].filter(Boolean).join(" · ") : "");
     const rows = termList(b).filter((q) => q.side === "top").map((q, i) => newRow({
       t: termOf(b, q),
-      in: out === down ? end(up.dev, "bot", i) : end(down.dev, "top", i),
-      to: out === down ? end(down.dev, "top", i) : end(up.dev, "bot", i),
-      cab: out.cab ? [out.cab.attrs.TAG1, out.cab.attrs.DESC1].filter(Boolean).join(" · ") : "",
+      in: end(up.dev, "bot", i),
+      cin: name(up.cab),
+      to: end(down.dev, "top", i),
+      cab: name(down.cab),
     }));
     made.push(newStrip(b.attrs.TAG1, rows));
   }

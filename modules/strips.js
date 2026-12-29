@@ -1,9 +1,9 @@
-// Клеммник — таблица клемм по клеммникам: слева то, что внутри щита, справа жила, кабель и куда он идёт.
-// Всё правится на месте; кружок у номера — перемычка на следующую клемму. «Ссылка» открывает клемму на чертеже в другом окне.
+// Клеммные листы — таблица клемм по клеммникам: клемма посередине, стороны равноправны — у каждой кабель, жила и подключение
+// (клеммник бывает транзитным). Всё правится на месте; перемычки — два ряда, проводятся зажатой мышью. «Ссылка» открывает клемму на чертеже.
 import { t, getLang } from "../core/i18n.js";
 import { UI } from "../core/symbols.js";
-import { newRow, newStrip, check, collect, blockOf } from "../core/strips.js";
-import { writeXls } from "../core/xls.js";
+import { newRow, newStrip, check, collect, blockOf, typesOf, withTypes, swap, join, jumpAt, JUMPS } from "../core/strips.js";
+import { writeXls, saveXls } from "../core/xls.js";
 
 const h = (tag, cls, html) => {
   const e = document.createElement(tag);
@@ -12,8 +12,11 @@ const h = (tag, cls, html) => {
   return e;
 };
 const text = (e, s) => e.textContent !== s && (e.textContent = s);
-const COLS = [["in", "tsIn", 230], ["wire", "tsWire", 64], ["t", "tsTerm", 84], ["core", "tsCore", 60], ["cab", "tsCab", 260], ["to", "tsTo", 200], ["at", "tsPlace", 64], ["note", "tsNote", 0]];
-const FIELDS = ["in", "wire", "t", "core", "cab", "to", "note"];
+const COLS = [["cin", "tsCab", 170], ["kin", "tsCore", 64], ["in", "tsEnd", 210], ["t", "tsTerm", 70], ["j1", "tsJ1", 42], ["j2", "tsJ2", 42],
+  ["to", "tsEnd", 210], ["core", "tsCore", 64], ["cab", "tsCab", 170], ["at", "tsPlace", 64], ["note", "tsNote", 0]];
+const FIELDS = ["cin", "kin", "in", "t", "to", "core", "cab", "note"], CABS = ["cin", "cab"];
+const numbers = () => localStorage.getItem("volt-cable-no") === "1"; // номера кабелей — только если нужны
+const seen = (r, k) => (CABS.includes(k) && !numbers() ? typesOf(r[k]) : r[k] || "");
 
 export function createStrips(ctx, el, calcMod) {
   let built = "", cur = null, query = "", wrap, table, findEl, countEl, buttons = {};
@@ -53,17 +56,30 @@ export function createStrips(ctx, el, calcMod) {
     btn("trash", "tsDelete", removeSelected);
     btn("up", "tsUp", () => shift(-1));
     btn("down", "tsDown", () => shift(1));
+    btn("swap", "tsSwap", () => {
+      const w = where(cur);
+      for (const r of w.r ? [w.r] : w.s.rows) swap(r);
+      ctx.change();
+    });
     btn("fromProjects", "tsCollect", () => {
       const n = collect(ctx.p);
       if (n) ctx.change();
       ctx.toast(n ? `${t("tsAdded")}: ${n}` : t("libNone"));
     });
+    const no = h("button", "ibtn cb-numbers" + (numbers() ? " on" : ""), "№");
+    no.title = t("cbNumbers");
+    no.onclick = () => {
+      localStorage.setItem("volt-cable-no", numbers() ? "0" : "1");
+      render();
+    };
+    bar.append(no);
     const out = h("button", "tbtn", `${UI.save}<span>${t("mkExport")}</span>`);
     out.onclick = exportXls;
     bar.append(out);
     wrap = h("div", "cat-wrap");
     table = h("table", "cat-table mark-table strip-table");
-    table.innerHTML = `<colgroup>${COLS.map(([, , w]) => `<col${w ? ` style="width:${w}px"` : ""}>`).join("")}</colgroup><thead><tr>${COLS.map(([, k]) => `<th>${t(k)}</th>`).join("")}</tr></thead>`;
+    const top = [[t("tsLeft"), 3], ["", 1], [t("tsJumps"), 2], [t("tsRight"), 3], ["", 2]];
+    table.innerHTML = `<colgroup>${COLS.map(([, , w]) => `<col${w ? ` style="width:${w}px"` : ""}>`).join("")}</colgroup><thead><tr>${top.map(([s, n]) => `<th colspan="${n}">${s}</th>`).join("")}</tr><tr>${COLS.map(([, k]) => `<th>${t(k)}</th>`).join("")}</tr></thead>`;
     table.style.minWidth = COLS.reduce((s, c) => s + (c[2] || 180), 0) + "px";
     wrap.append(table);
     main.append(bar, wrap);
@@ -76,13 +92,13 @@ export function createStrips(ctx, el, calcMod) {
     i.spellcheck = false;
     i.onchange = () => {
       const o = get();
-      if (!o || o[key] === i.value.trim()) return;
-      o[key] = i.value.trim();
+      if (!o || seen(o, key) === i.value.trim()) return;
+      o[key] = CABS.includes(key) && !numbers() ? withTypes(o[key], i.value) : i.value.trim();
       ctx.change();
     };
     i.onkeydown = (e) => {
       if (e.key === "Escape") {
-        i.value = get()?.[key] ?? "";
+        i.value = get() ? (key === "tag" ? get().tag : seen(get(), key)) : "";
         return i.blur();
       }
       const d = e.key === "Enter" || e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0;
@@ -127,14 +143,7 @@ export function createStrips(ctx, el, calcMod) {
       }
       tr.append(td);
     }
-    const jump = h("button", "ts-jump");
-    jump.title = t("tsJump");
-    jump.onclick = () => {
-      const o = get();
-      o.j = !o.j;
-      ctx.change();
-    };
-    cells.t.append(jump);
+    for (const k of JUMPS) cells[k].onpointerdown = (e) => paint(e, id, k);
     const link = h("button", "mark-link");
     link.onclick = (e) => {
       e.stopPropagation();
@@ -144,9 +153,61 @@ export function createStrips(ctx, el, calcMod) {
     };
     cells.at.append(link);
     tr.onclick = () => pick(id);
-    x = { tr, f, cells, jump, link };
+    x = { tr, f, cells, link };
     rows.set(id, x);
     return x;
+  }
+
+  function drawJumps(s) {
+    for (const k of JUMPS) jumpAt(s.rows, k).forEach((j, i) => {
+      const td = rows.get(s.rows[i].id)?.cells[k];
+      if (td) td.className = ["ts-jump", ...Object.keys(j).filter((q) => j[q])].join(" ");
+    });
+  }
+  // перемычка: провести зажатой мышью по клеммам — соединить их; начать с точки — снять; один щелчок — добавить клемму к перемычке
+  // выше, даже через клемму. Пока ведут, всё считается заново от того, что было, — назад тоже можно; отмена — одним шагом
+  function paint(e, id, k) {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (table.contains(document.activeElement)) document.activeElement.blur();
+    const s = where(id).s, a = s.rows.findIndex((r) => r.id === id), off = !!s.rows[a][k], was = s.rows.map((r) => r[k]);
+    const wrap = table.parentNode;
+    let b = -1, y = e.clientY;
+    const step = () => {
+      const box = wrap.getBoundingClientRect(), top = box.top + table.tHead.offsetHeight;
+      if (y < top + 8) wrap.scrollTop -= 14;
+      else if (y > box.bottom - 14) wrap.scrollTop += 14;
+      // строки, скрытые поиском, пропускаются
+      let to = a, best = Infinity;
+      s.rows.forEach((r, i) => {
+        const q = rows.get(r.id).tr;
+        if (!q.isConnected) return;
+        const c = q.getBoundingClientRect(), d = y < c.top ? c.top - y : y > c.bottom ? y - c.bottom : 0;
+        if (d < best) [to, best] = [i, d];
+      });
+      if (to === b) return;
+      b = to;
+      s.rows.forEach((r, i) => (was[i] ? (r[k] = was[i]) : delete r[k]));
+      join(s.rows, k, a, b, off);
+      drawJumps(s);
+    };
+    const move = (m) => {
+      y = m.clientY;
+      step();
+    };
+    const end = () => {
+      clearInterval(timer);
+      removeEventListener("pointermove", move);
+      removeEventListener("pointerup", end);
+      removeEventListener("pointercancel", end);
+      ctx.change();
+    };
+    step();
+    const timer = setInterval(step, 40);
+    addEventListener("pointermove", move);
+    addEventListener("pointerup", end);
+    addEventListener("pointercancel", end);
   }
 
   function fill() {
@@ -165,25 +226,27 @@ export function createStrips(ctx, el, calcMod) {
       n += s.rows.length;
       bad += list.length;
       const hit = (r) => !q || [s.tag, `${s.tag}:${r.t}`, ...FIELDS.map((k) => r[k])].join(" ").toLowerCase().includes(q);
-      let last = b.tr, seen = 0;
-      s.rows.forEach((r, i) => {
+      let last = b.tr, shownRows = 0;
+      for (const r of s.rows) row(r);
+      drawJumps(s);
+      s.rows.forEach((r) => {
         const x = row(r), codes = list.filter((c) => c.row === r.id).map((c) => t(c.code));
         for (const k of FIELDS) {
-          if (x.f[k] !== document.activeElement) x.f[k].value = r[k] ?? "";
-          x.f[k].title = r[k] || "";
+          if (x.f[k] !== document.activeElement) x.f[k].value = seen(r, k);
+          x.f[k].title = seen(r, k);
+          // кабель есть, а марки у него нет
+          if (CABS.includes(k)) x.f[k].placeholder = r[k] && !seen(r, k) ? t("cbNoType") : "";
         }
-        const up = !!s.rows[i - 1]?.j;
-        x.jump.className = "ts-jump" + (r.j || up ? " on" : "") + (r.j ? " next" : "") + (up ? " prev" : "");
         text(x.link, r.s || "");
         x.f.note.placeholder = codes.join("; ");
-        x.tr.className = [cur === r.id ? "on" : "", codes.length ? "ts-bad" : "", !r.cab && !r.core && !r.to ? "ts-inner" : ""].join(" ").trim();
+        x.tr.className = [cur === r.id ? "on" : "", codes.length ? "ts-bad" : "", !r.cab && !r.cin ? "ts-inner" : ""].join(" ").trim();
         x.tr.title = codes.join("; ");
         if (!hit(r)) return x.tr.remove();
-        seen++;
+        shownRows++;
         if (last.nextSibling !== x.tr) last.after(x.tr);
         last = x.tr;
       });
-      if (q && !seen) {
+      if (q && !shownRows) {
         b.tb.remove();
         continue;
       }
@@ -195,6 +258,7 @@ export function createStrips(ctx, el, calcMod) {
     text(countEl, `${t("tsStrips")} ${all.length} · ${t("tsCount")} ${n} · ${t("mkNotes")} ${bad}`);
     const w = cur && where(cur);
     buttons.tsDelete.classList.toggle("pale", !w);
+    buttons.tsSwap.classList.toggle("pale", !w);
     buttons.tsUp.classList.toggle("pale", !w || !(w.r ? w.i : all.indexOf(w.s)));
     buttons.tsDown.classList.toggle("pale", !w || (w.r ? w.i === w.s.rows.length - 1 : w.s === all.at(-1)));
   }
@@ -261,31 +325,21 @@ export function createStrips(ctx, el, calcMod) {
   async function exportXls() {
     const p = ctx.p, n = strips().reduce((s, x) => s + x.rows.length, 0);
     if (!n) return ctx.toast(t("tsEmptyList"));
-    const head = [t("strips"), t("tsTerm"), t("tsIn"), t("tsWire"), "", t("tsCore"), t("tsCab"), t("tsTo"), t("tsNote")];
-    const out = [head, ...strips().flatMap((s) => s.rows.map((r) => [s.tag, r.t, r.in, r.wire, r.j ? "┐" : "", r.core, r.cab, r.to, r.note]))];
-    const widths = head.map((_, i) => Math.min(48, Math.max(6, ...out.map((r) => String(r[i] ?? "").length + 2))));
-    const name = `${p.number} ${p.name} - ${t("strips")}`.replace(/[\\/:*?"<>|]+/g, "_") + ".xls";
-    const file = new Blob([writeXls(out, t("strips"), widths)], { type: "application/vnd.ms-excel" });
-    if (window.showSaveFilePicker) {
-      try {
-        const f = await showSaveFilePicker({ suggestedName: name, types: [{ description: "Excel 97–2003", accept: { "application/vnd.ms-excel": [".xls"] } }] });
-        const w = await f.createWritable();
-        await w.write(file);
-        await w.close();
-        return ctx.toast(`${t("tsSaved")}: ${n}`);
-      } catch (e) {
-        if (e.name === "AbortError") return;
-      }
+    const mark = (j) => (j.dot ? "●" : j.thru ? "│" : "");
+    const out = [[t("strips"), t("tsLeft"), "", "", t("tsTerm"), t("tsJumps"), "", t("tsRight"), "", "", t("tsNote")], ["", ...COLS.filter(([k]) => k !== "at").map(([k, n]) => (k === "t" || k === "note" ? "" : t(n)))]];
+    const head = out[1], merges = [[0, 1, 0, 0], [0, 0, 1, 3], [0, 1, 4, 4], [0, 0, 5, 6], [0, 0, 7, 9], [0, 1, 10, 10]];
+    for (const s of strips()) {
+      const from = out.length, [a, b] = JUMPS.map((k) => jumpAt(s.rows, k));
+      s.rows.forEach((r, i) => out.push([i ? "" : s.tag, seen(r, "cin"), r.kin, r.in, r.t, mark(a[i]), mark(b[i]), r.to, r.core, seen(r, "cab"), r.note]));
+      if (s.rows.length > 1) merges.push([from, out.length - 1, 0, 0]);
     }
-    const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(file), download: name });
-    a.click();
-    URL.revokeObjectURL(a.href);
-    ctx.toast(`${t("tsSaved")}: ${n}`);
+    const widths = head.map((_, i) => Math.min(48, Math.max(4, ...out.slice(1).map((r) => String(r[i] ?? "").length + 2))));
+    if (await saveXls(`${p.number} ${p.name} - ${t("strips")}`, writeXls(out, t("strips"), widths, { merges, head: 2 }))) ctx.toast(`${t("tsSaved")}: ${n}`);
   }
 
   function render() {
     if (!ctx.p) return (el.innerHTML = built = "");
-    const key = ctx.p.id + getLang();
+    const key = ctx.p.id + getLang() + numbers();
     if (built !== key) {
       if (!built.startsWith(ctx.p.id)) cur = null;
       built = key;
@@ -294,11 +348,7 @@ export function createStrips(ctx, el, calcMod) {
     fill();
   }
   function side(title, body, tools) {
-    if (ctx.sel.type === "block" && ctx.p.blocks[ctx.sel.id]) calcMod.side(title, body, tools);
-    else {
-      title.innerHTML = `${UI.strips}<span>${t("strips")}</span>`;
-      body.innerHTML = "";
-    }
+    calcMod.side(title, body, tools);
     tools.innerHTML = "";
   }
   return { render, side, removeSelected, showDevice, place() {}, startDrag() {} };

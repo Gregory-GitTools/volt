@@ -18,8 +18,9 @@ function sst(list, total) {
   return parts.flatMap((p, i) => rec(i ? 0x3c : 0xfc, p));
 }
 
-// rows — строки из текста; name — имя листа; widths — ширина столбцов в знаках
-function workbook(rows, name, widths) {
+// rows — строки из текста; name — имя листа; widths — ширина столбцов в знаках;
+// merges — объединённые ячейки [строка, по строку, столбец, по столбец]; head — сколько строк заголовка: тогда таблица с рамкой
+function workbook(rows, name, widths, { merges = [], head: top = 0 } = {}) {
   const index = new Map(), list = [];
   let total = 0;
   const cells = rows.map((r) => r.map((v) => {
@@ -29,14 +30,17 @@ function workbook(rows, name, widths) {
     return index.get(s);
   }));
   const font = rec(0x31, [...u16(200), ...u16(0), ...u16(0x7fff), ...u16(400), ...u16(0), 0, 0, 0, 0, 5, 1, ...wide("Arial")]);
+  const bold = rec(0x31, [...u16(200), ...u16(0), ...u16(0x7fff), ...u16(700), ...u16(0), 0, 0, 0, 0, 5, 1, ...wide("Arial")]);
+  // ячейки таблицы с рамкой: тонкие линии, перенос по словам, по середине высоты; шрифт 5 — пятый по счёту (номера 4 в формате нет)
+  const framed = (f, align) => rec(0xe0, [...u16(f), ...u16(49), ...u16(1), align, 0, 0, 0x3c, ...u32(0x20401111), ...u32(0x2040), ...u16(0x20c0)]);
   // формат: 0 — общий, 49 — текст
   const xf = (fmt, style, wrap) => rec(0xe0, [...u16(0), ...u16(fmt), ...u16(style ? 0xfff5 : 1), wrap ? 0x28 : 0x20, 0, 0, style ? 0 : wrap ? 0x14 : 0x04, ...u32(0), ...u32(0), ...u16(0x20c0)]);
   const nm = name.replace(/[\\/?*[\]:]/g, " ").slice(0, 31) || "Volt";
   const head = [
     ...bof(5), ...rec(0x42, u16(1200)),
     ...rec(0x3d, [...u16(0), ...u16(0), ...u16(16000), ...u16(9000), ...u16(0x38), ...u16(0), ...u16(0), ...u16(1), ...u16(600)]),
-    ...font, ...font, ...font, ...font,
-    ...Array.from({ length: 15 }, () => xf(0, true)).flat(), ...xf(0, false), ...xf(49, false), ...xf(49, false, true),
+    ...font, ...font, ...font, ...font, ...bold,
+    ...Array.from({ length: 15 }, () => xf(0, true)).flat(), ...xf(0, false), ...xf(49, false), ...xf(49, false, true), ...framed(0, 0x18), ...framed(5, 0x1a),
     ...rec(0x293, [...u16(0x8000), 0, 0xff]),
   ];
   const strings = sst(list, total);
@@ -54,14 +58,19 @@ function workbook(rows, name, widths) {
     const n = Math.max(1, ...r.map(lines));
     if (n > 1) out.push(...rec(0x208, [...u16(ri), ...u16(0), ...u16(r.length), ...u16(n * 260), ...u16(0), ...u16(0), ...u32(0x0f0140)]));
   });
-  cells.forEach((r, ri) => r.forEach((k, ci) => out.push(...rec(0xfd, [...u16(ri), ...u16(ci), ...u16(lines(k) > 1 ? 17 : 16), ...u32(k)]))));
+  cells.forEach((r, ri) => r.forEach((k, ci) => out.push(...rec(0xfd, [...u16(ri), ...u16(ci), ...u16(top ? (ri < top ? 19 : 18) : lines(k) > 1 ? 17 : 16), ...u32(k)]))));
+  // не больше 1027 объединений в записи
+  for (let i = 0; i < merges.length; i += 1000) {
+    const part = merges.slice(i, i + 1000);
+    out.push(...rec(0xe5, [...u16(part.length), ...part.flat().flatMap(u16)]));
+  }
   out.push(...rec(0x23e, [...u16(0x6b6), ...u16(0), ...u16(0), ...u16(64), ...u16(0), ...u16(0), ...u16(0), ...u32(0)]), ...EOF);
   return out;
 }
 
 // контейнер OLE: заголовок, поток Workbook (не короче 4096 байт), каталог, таблица секторов
-export function writeXls(rows, name = "Volt", widths = [20]) {
-  const book = workbook(rows, name, widths);
+export function writeXls(rows, name = "Volt", widths = [20], opts) {
+  const book = workbook(rows, name, widths, opts);
   const S = 512, n = Math.max(8, Math.ceil(book.length / S)); // секторов в потоке
   let fatN = 1;
   while (fatN * 128 < n + 1 + fatN) fatN++;
@@ -99,4 +108,24 @@ export function writeXls(rows, name = "Volt", widths = [20]) {
   const fat = S * (2 + n);
   for (let i = 0; i < fatN * 128; i++) v.setInt32(fat + i * 4, i < n - 1 ? i + 1 : i <= n ? -2 : i <= n + fatN ? -3 : -1, true);
   return file;
+}
+
+// сохранить: окно выбора места, где его нет — загрузкой; false — отменили
+export async function saveXls(title, bytes) {
+  const name = title.replace(/[\\/:*?"<>|]+/g, "_") + ".xls", file = new Blob([bytes], { type: "application/vnd.ms-excel" });
+  if (window.showSaveFilePicker) {
+    try {
+      const f = await showSaveFilePicker({ suggestedName: name, types: [{ description: "Excel 97–2003", accept: { "application/vnd.ms-excel": [".xls"] } }] });
+      const w = await f.createWritable();
+      await w.write(file);
+      await w.close();
+      return true;
+    } catch (e) {
+      if (e.name === "AbortError") return false;
+    }
+  }
+  const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(file), download: name });
+  a.click();
+  URL.revokeObjectURL(a.href);
+  return true;
 }

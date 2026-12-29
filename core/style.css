@@ -10,6 +10,7 @@
   --line: #3d4655;
   --soft: #212830;
   --accent: #8ab4f8;
+  --picked: rgba(255, 213, 79, 0.22);
   --active: #34465f;
   --active-dark: #3d5373;
   --warn: #ff5252;
@@ -207,7 +208,7 @@ svg {
 /* пока открыт барабан — окно проекта не активно */
 .veil {
   position: fixed;
-  inset: 0;
+  inset: var(--tabs) 0 0;
   z-index: 28;
   background: color-mix(in srgb, var(--soft) 55%, transparent);
   opacity: 0;
@@ -348,83 +349,21 @@ svg {
   transition: opacity 0.45s cubic-bezier(0.16, 1, 0.3, 1); /* нарастает быстро, дотягивает плавно */
 }
 
-/* поле проекта в диспетчере: имя и лупа; лупа — строка поиска, ниже список найденного */
-.pm-field {
-  position: relative;
-  display: flex;
-  align-items: center;
-  padding: 0 0 0 6px;
-}
-
-.pm-field > span {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.pm-field > input {
-  flex: 1;
-  min-width: 0;
-  height: 100%;
-  border: none;
-  outline: none;
-  background: none;
-  font: inherit;
-  color: inherit;
-}
-
-.pm-field.finding {
-  outline: 1px solid var(--accent);
-  outline-offset: -1px;
-}
-
+/* список проектов в диспетчере: высота — по числу строк, длинный прокручивается */
 .pm-find {
-  width: calc(var(--row) + 3px);
-  height: calc(var(--row) + 3px);
-  padding: 0;
-  border: none;
-  border-left: 1px solid var(--line);
-  background: transparent;
-  color: var(--muted);
-  display: grid;
-  place-items: center;
-  cursor: pointer;
-  flex: none;
-}
-
-.pm-find:hover,
-.pm-field.finding .pm-find {
-  color: var(--text);
-}
-
-.pm-find > svg {
-  width: 14px;
-  height: 14px;
+  width: 100%;
 }
 
 .pm-list {
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 100%;
-  z-index: 20;
-  max-height: 60vh;
+  max-height: 40vh;
   overflow-y: auto;
-  padding: 2px;
-  background: var(--panel);
-  box-shadow: var(--shadow);
-}
-
-.pm-list:empty {
-  display: none;
+  margin-top: 4px;
 }
 
 .pm-list .search-item {
   padding: 4px 6px;
   gap: 8px;
+  border-radius: 2px;
 }
 
 .pm-list .search-item > svg {
@@ -432,11 +371,29 @@ svg {
   height: 16px;
 }
 
-.pm-list .search-item small {
+.pm-list .proj-name {
+  flex: 1 1 60%;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  max-width: 55%;
+}
+
+.pm-list small {
+  flex: 0 1 auto;
+  max-width: 50%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pm-list mark {
+  background: none;
+  color: var(--accent);
+}
+
+.pm-none {
+  padding: 6px;
 }
 
 .search-item {
@@ -1149,7 +1106,6 @@ svg {
 
 .dxf-hit.on {
   background: var(--active);
-  outline: 1px dashed var(--accent);
 }
 
 .warn {
@@ -1267,10 +1223,6 @@ table.loads tbody tr:hover {
   padding-left: 22px;
 }
 
-.comp-list .acc-item.on {
-  outline: 1px solid #ffd54f;
-}
-
 .comp-list {
   max-height: 40vh;
   overflow-y: auto;
@@ -1281,31 +1233,26 @@ table.loads tbody tr:hover {
   background: var(--active);
 }
 
+.comp-list .acc-item.on {
+  background: var(--picked);
+}
+
 .comp-list mark {
   background: none;
   color: var(--accent);
   font-weight: 600;
 }
 
+/* выделенное и найденное — только подсветкой, без обводки */
 #work .found {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-  border-radius: 4px;
-}
-
-.dxf-hit.found {
   background: rgba(138, 180, 248, 0.25);
+  border-radius: 4px;
 }
 
 /* выбранный аппарат — на любом виде, со всеми контактами */
 #work .picked {
-  outline: 2px solid #ffd54f;
-  outline-offset: 1px;
+  background: var(--picked);
   border-radius: 4px;
-}
-
-.dxf-hit.picked {
-  background: rgba(255, 213, 79, 0.22);
 }
 
 /* ---------- рабочее поле ---------- */
@@ -1784,8 +1731,11 @@ body.no-side .fold-row {
   opacity: 1;
 }
 
-/* выбранный разрыв — пунктир, как у выбранной пустой клетки */
-.joint.on,
+/* выбранный разрыв — подсветкой, как выбранная пустая клетка; место, куда переносят, — пунктиром */
+.joint.on {
+  background: var(--active);
+}
+
 .joint.drop {
   outline: 1.5px dashed var(--accent);
   outline-offset: 1px;
@@ -1898,8 +1848,7 @@ body.no-side .fold-row {
 }
 
 .cell.empty.on {
-  outline: 1.5px dashed var(--accent);
-  outline-offset: -3px;
+  background: var(--active);
 }
 
 .block {
@@ -2079,6 +2028,10 @@ body.no-side .fold-row {
     border-radius: var(--radius) var(--radius) 0 0;
   }
 
+  .pm-list {
+    max-height: 22vh;
+  }
+
   .side-show {
     top: auto;
     bottom: var(--gap);
@@ -2224,16 +2177,6 @@ body.no-side .fold-row {
   min-width: 140px;
 }
 
-.mark-main > .cat-bar > .check-row {
-  margin: 0 8px;
-  white-space: nowrap;
-}
-
-.mark-main > .cat-bar > .tbtn:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
-
 .mark-main > .cat-bar > .tbtn {
   white-space: nowrap;
   flex: none;
@@ -2257,24 +2200,6 @@ body.no-side .fold-row {
 
 .mark-table textarea.mk-m.two {
   height: calc(var(--row) + 15px);
-}
-
-.mark-tools > .inp {
-  flex: none;
-  width: 110px;
-}
-
-.mark-tools > .mark-sign {
-  width: 44px;
-  text-align: center;
-}
-
-.mark-gap {
-  margin-left: 14px;
-}
-
-.mark-tools {
-  gap: 6px;
 }
 
 .mark-table {
@@ -2317,6 +2242,15 @@ body.no-side .fold-row {
 .col-grip:hover,
 .col-grip.on {
   background: var(--accent);
+}
+
+/* разделитель; красный — такого знака в бирке нет */
+.mark-table .mk-sep {
+  text-align: center;
+}
+
+.mark-table .mk-sep.miss {
+  color: var(--warn);
 }
 
 /* узкий столбец количества — без стрелок */
@@ -2407,55 +2341,58 @@ body.no-side .fold-row {
 }
 
 .strip-table .ts-c-t > .inp {
-  width: calc(100% - 26px);
+  width: 100%;
   text-align: center;
   font-weight: 600;
 }
 
-.ts-jump {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  right: 0;
-  width: 26px;
+/* перемычки: два ряда точек с линией; вести зажатой мышью; пропущенную клемму линия проходит насквозь */
+.strip-table td.ts-jump {
+  position: relative;
   padding: 0;
-  border: none;
-  background: none;
   cursor: pointer;
+  touch-action: none;
+  border-right: 1px solid var(--line);
 }
 
-.ts-jump::before {
-  content: "";
-  position: absolute;
-  left: 9px;
-  top: calc(50% - 4px);
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  border: 1px solid var(--muted);
-  box-sizing: border-box;
-}
-
-.ts-jump.on::before {
-  background: var(--accent);
-  border-color: var(--accent);
-}
-
+.ts-jump::before,
 .ts-jump::after {
   content: "";
   position: absolute;
-  left: 12px;
+  left: 50%;
+  box-sizing: border-box;
+}
+
+.ts-jump::before {
+  top: calc(50% - 4px);
+  width: 8px;
+  height: 8px;
+  margin-left: -4px;
+  border-radius: 50%;
+}
+
+.ts-jump:hover::before {
+  border: 1px solid var(--muted);
+}
+
+.ts-jump.dot::before {
+  background: var(--accent);
+  border: none;
+}
+
+.ts-jump::after {
   width: 2px;
+  margin-left: -1px;
   top: 50%;
   bottom: 50%;
   background: var(--accent);
 }
 
-.ts-jump.next::after {
+.ts-jump:is(.down, .thru)::after {
   bottom: -1px;
 }
 
-.ts-jump.prev::after {
+.ts-jump:is(.up, .thru)::after {
   top: -1px;
 }
 
@@ -2616,4 +2553,132 @@ body.no-side .fold-row {
   min-height: 0;
   padding: 10px;
   background-image: none;
+}
+
+/* ---------- кабели: номер и марка — одной ячейкой на все жилы, жила — между «откуда» и «куда» ---------- */
+.cable-table tbody {
+  border-top: 2px solid var(--line);
+}
+
+.cable-table .cb-head {
+  vertical-align: top;
+}
+
+.cable-table .cb-head.on {
+  background: var(--active);
+}
+
+.cable-table .cb-no,
+.cable-table .cb-core {
+  font-weight: 600;
+}
+
+.cable-table .cb-core {
+  text-align: center;
+}
+
+.cable-table .cb-c-core {
+  border-inline: 1px solid var(--muted);
+}
+
+:is(.cable-table, .strip-table) thead tr:first-child th {
+  text-align: center;
+}
+
+.cable-table .cb-head .inp::placeholder {
+  color: #f9a825;
+  opacity: 1;
+}
+
+.cable-table tr.ts-bad .inp {
+  color: #f9a825;
+}
+
+/* заголовок в две строки прилипает целиком */
+:is(.cable-table, .strip-table) thead {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+
+:is(.cable-table, .strip-table) th {
+  position: static;
+}
+
+.cb-numbers {
+  font-weight: 600;
+}
+
+/* сторона клеммы: подключение прижато к клемме, кабель — снаружи */
+.strip-table .ts-in {
+  text-align: right;
+}
+
+.strip-table .ts-c-cin .inp::placeholder,
+.strip-table .ts-c-cab .inp::placeholder {
+  color: #f9a825;
+  opacity: 1;
+}
+
+/* ---------- компоненты: счёт у стрелки, код и название группы, справа семейство и галочка в спецификацию ---------- */
+.comp-group > small {
+  min-width: 18px;
+  text-align: right;
+  font-weight: 400;
+}
+
+.comp-code {
+  width: 40px;
+  margin-left: 6px;
+  flex: none;
+}
+
+.comp-pick {
+  flex: none;
+  margin: 0;
+}
+
+.comp-list .acc-item > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.comp-list .comp-fam {
+  flex: none;
+  width: 62px;
+  height: var(--row);
+  padding: 0 2px;
+}
+
+/* ---------- спецификация ---------- */
+.sp-gap {
+  flex: 1;
+}
+
+.spec-table tbody tr {
+  cursor: pointer;
+}
+
+.spec-table td > svg {
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  margin-right: 6px;
+  vertical-align: middle;
+}
+
+.spec-table .sp-n {
+  text-align: center;
+  font-weight: 600;
+}
+
+.spec-table .sp-qty {
+  text-align: center;
+  font-weight: 600;
+}
+
+.sp-miss {
+  color: #f9a825;
 }

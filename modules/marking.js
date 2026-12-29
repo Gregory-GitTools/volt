@@ -4,10 +4,10 @@
 import { t, getLang } from "../core/i18n.js";
 import { UI, icon } from "../core/symbols.js";
 import { famName } from "../core/families.js";
-import { newMark, check, finder, merge, collect, split, shown, setText, breakAt, dash } from "../core/marks.js";
+import { newMark, check, finder, merge, collect, split, shown, setText, sepOf, setSep, dash } from "../core/marks.js";
 import * as DXF from "../core/dxf.js";
 import { texts, find as findPlaces, best, pinsOf } from "../core/places.js";
-import { writeXls } from "../core/xls.js";
+import { writeXls, saveXls } from "../core/xls.js";
 
 const h = (tag, cls, html) => {
   const e = document.createElement(tag);
@@ -17,7 +17,7 @@ const h = (tag, cls, html) => {
 };
 const text = (e, s) => (e.textContent !== s && (e.textContent = s), e);
 // столбцы: ключ, заголовок, ширина; у последнего ширины нет — он занимает остаток
-const COLS = { no: ["№", 44], ok: ["mkOk", 84], at: ["mkPlace", 112], m: ["mkMark", 170], n: ["mkN", 46], dev: ["mkDevice", 210], note: ["mkNote", 0] };
+const COLS = { no: ["№", 44], ok: ["mkOk", 84], n: ["mkN", 46], at: ["mkPlace", 112], m: ["mkMark", 170], sep: ["mkSep", 92], dev: ["mkDevice", 210], note: ["mkNote", 0] };
 const FOLD = '<svg viewBox="0 0 24 24"><path d="M7 9.5h10L12 15.5z" fill="currentColor"/></svg>';
 const saved = (k, d) => {
   try {
@@ -34,10 +34,9 @@ export function createMarking(ctx, el, calcMod) {
   let order = saved("volt-mark-order", []).filter((k) => COLS[k]); // порядок и ширина столбцов помнятся
   if (order.length !== Object.keys(COLS).length) order = Object.keys(COLS);
   const widths = saved("volt-mark-widths", {}), shut = saved("volt-mark-shut", {}); // shut — свёрнутая панель проверки и её разделы
-  let tb, table, panel, panelHead, side, tools, pickEl, findEl, countEl, wrap, buttons = {};
+  let tb, table, panel, panelHead, side, findEl, countEl, wrap, buttons = {};
   const rows = new Map(); // id бирки → строка
   const marks = () => (ctx.p.marks ||= []);
-  const each = () => localStorage.getItem("volt-mark-each") === "1"; // по бирке на каждый провод
   el.className = "marking";
 
   function build() {
@@ -60,6 +59,11 @@ export function createMarking(ctx, el, calcMod) {
     bar.append(findEl, countEl);
     btn("plus", "mkAdd", addRow);
     btn("copy", "mkCopy", copySelected);
+    // дефис спереди: у выделенных бирок, где он есть, — убрать, где нет — поставить
+    btn("minus", "mkDash", () => {
+      for (const x of chosen()) dash(x);
+      ctx.change();
+    });
     btn("noCheck", "mkFree", () => {
       const l = chosen(), off = l.every((x) => x.free);
       for (const x of l) off ? delete x.free : (x.free = true);
@@ -73,47 +77,15 @@ export function createMarking(ctx, el, calcMod) {
       if (n) ctx.change();
       ctx.toast(n ? `${t("mkAdded")}: ${n}` : t("libNone"));
     });
-    const lab = h("label", "check-row", `<input type="checkbox"${each() ? " checked" : ""}><span>${t("mkEach")}</span>`);
-    lab.firstChild.onchange = (e) => {
-      localStorage.setItem("volt-mark-each", e.target.checked ? "1" : "0");
-      fill();
-    };
     const out = h("button", "tbtn", `${UI.save}<span>${t("mkExport")}</span>`);
     out.onclick = exportXls;
-    bar.append(lab, out);
-    // что сделать с выделенными бирками
-    tools = h("div", "cat-bar mark-tools");
-    pickEl = h("span", "muted mark-count");
-    const act = (k, fn) => {
-      const b = h("button", "tbtn", `<span>${t(k)}</span>`);
-      b.onclick = () => {
-        fn(chosen());
-        ctx.change();
-      };
-      return b;
-    };
-    const sign = Object.assign(h("input", "inp mark-sign"), { value: localStorage.getItem("volt-mark-sign") ?? ":", title: t("mkSign") });
-    const side2 = h("select", "inp mark-where", `<option value="after">${t("mkAfter")}</option><option value="before">${t("mkBefore")}</option>`);
-    side2.value = localStorage.getItem("volt-mark-where") || "after";
-    sign.onchange = () => localStorage.setItem("volt-mark-sign", sign.value);
-    side2.onchange = () => localStorage.setItem("volt-mark-where", side2.value);
-    const two = act("mkTwo", (l) => {
-      let miss = 0;
-      for (const x of l) {
-        const at = breakAt(x.m, sign.value, side2.value === "before");
-        if (at) x.br = at;
-        else miss++;
-      }
-      if (miss) ctx.toast(`${t("mkNoSign")}: ${miss}`);
-    });
-    tools.append(pickEl, act("mkDashOn", (l) => l.forEach((x) => dash(x, true))), act("mkDashOff", (l) => l.forEach((x) => dash(x, false))),
-      h("span", "muted mark-gap", t("mkBreak")), side2, sign, two, act("mkOneRow", (l) => l.forEach((x) => delete x.br)));
+    bar.append(out);
     wrap = h("div", "cat-wrap");
     table = h("table", "cat-table mark-table", "<colgroup></colgroup><thead><tr></tr></thead><tbody></tbody>");
     tb = table.tBodies[0];
     header();
     wrap.append(table);
-    main.append(bar, tools, wrap);
+    main.append(bar, wrap);
     // панель проверки: ширина — тянуть за левый край; сворачивается в полоску со счётом ошибок
     panel = h("div", "mark-panel");
     panelHead = h("div", "mark-panel-head");
@@ -270,6 +242,22 @@ export function createMarking(ctx, el, calcMod) {
       if (e.detail && e.pointerType !== "touch") e.preventDefault();
     };
     cells.ok.onpointerdown = (e) => paint(e, id);
+    // Enter и стрелки — та же ячейка соседней строки, Esc — вернуть как было
+    const keys = (i, key, cls) => (e) => {
+      if (e.key === "Escape") {
+        const m = get();
+        i.value = (m && (key === "m" ? shown(m) : key === "sep" ? sepOf(m) : m[key])) ?? "";
+        i.blur();
+      }
+      // Shift+Enter — перенос на вторую строку бирки
+      if (key === "m" && e.key === "Enter" && e.shiftKey) return void setTimeout(() => tall(i));
+      const step = e.key === "Enter" || e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0;
+      if (!step) return;
+      e.preventDefault();
+      const to = (step > 0 ? tr.nextElementSibling : tr.previousElementSibling)?.querySelector("." + cls);
+      if (to) to.focus();
+      else i.blur();
+    };
     const field = (key, cls, read) => {
       const i = td(key).appendChild(h(key === "m" ? "textarea" : "input", "inp " + cls));
       i.onchange = () => {
@@ -292,21 +280,7 @@ export function createMarking(ctx, el, calcMod) {
         }
         i.value = m[key] ?? "";
       };
-      i.onkeydown = (e) => {
-        if (e.key === "Escape") {
-          const m = get();
-          i.value = (key === "m" ? m && shown(m) : m?.[key]) ?? "";
-          i.blur();
-        }
-        // Shift+Enter — перенос на вторую строку бирки
-        if (key === "m" && e.key === "Enter" && e.shiftKey) return void setTimeout(() => tall(i));
-        const step = e.key === "Enter" || e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0;
-        if (!step) return;
-        e.preventDefault();
-        const to = (step > 0 ? tr.nextElementSibling : tr.previousElementSibling)?.querySelector("." + cls.split(" ")[0]);
-        if (to) to.focus();
-        else i.blur();
-      };
+      i.onkeydown = keys(i, key, cls.split(" ")[0]);
       i.onfocus = () => pick(id);
       if (key === "m") {
         i.rows = 1;
@@ -316,6 +290,14 @@ export function createMarking(ctx, el, calcMod) {
       return i;
     };
     const m = field("m", "mk-m");
+    // разделитель: есть в бирке — после него вторая строка; вписан в одну из выделенных — достаётся всем выделенным
+    const sep = td("sep").appendChild(Object.assign(h("input", "inp mk-sep"), { maxLength: 5 }));
+    sep.onchange = () => {
+      for (const q of picked.has(id) ? chosen() : [get()]) setSep(q, sep.value);
+      ctx.change();
+    };
+    sep.onkeydown = keys(sep, "sep", "mk-sep");
+    sep.onfocus = () => !picked.has(id) && pick(id);
     // вставили столбик из Excel — по строке на бирку
     m.onpaste = (e) => {
       const lines = e.clipboardData.getData("text").split(/\r?\n/).map((s) => s.split("\t")[0].trim()).filter(Boolean);
@@ -359,7 +341,7 @@ export function createMarking(ctx, el, calcMod) {
       if (!(e.ctrlKey || e.metaKey || e.shiftKey) && !e.target.closest("input, textarea, button") && !cells.ok.contains(e.target)) pick(id);
     };
     tr.append(...order.map((k) => cells[k]));
-    r = { tr, cells, num, ok, m, n, dev, at, note, places: null };
+    r = { tr, cells, num, ok, m, n, sep, dev, at, note, places: null };
     rows.set(id, r);
     return r;
   }
@@ -368,6 +350,8 @@ export function createMarking(ctx, el, calcMod) {
     text(r.num, String(no));
     r.ok.checked = !!x.ok;
     for (const [k, i] of [["m", r.m], ["n", r.n], ["note", r.note]]) if (i !== document.activeElement) i.value = (k === "m" ? shown(x) : x[k]) ?? "";
+    if (r.sep !== document.activeElement) r.sep.value = sepOf(x);
+    r.sep.classList.toggle("miss", !!sepOf(x) && shown(x) === x.m); // такого знака в бирке нет
     tall(r.m);
     r.tr.className = [picked.has(x.id) ? "on" : "", x.ok ? "ok" : "", bad ? "bad-" + bad : ""].join(" ").trim();
     const dev = b ? b.attrs.DESC1 || famName(b.fam, getLang()) : "";
@@ -450,16 +434,14 @@ export function createMarking(ctx, el, calcMod) {
       prev = r.tr;
     });
     tb.querySelector(".mark-empty")?.remove();
-    if (!seen) tb.append(h("tr", "mark-empty", `<td colspan="7" class="muted">${t(all.length ? "catalogEmpty" : "mkEmptyList")}</td>`));
+    if (!seen) tb.append(h("tr", "mark-empty", `<td colspan="8" class="muted">${t(all.length ? "catalogEmpty" : "mkEmptyList")}</td>`));
     const n = labels().length;
     text(countEl, `${t("mkChecked")} ${all.filter((x) => x.ok).length}/${all.length} · ${t("mkLabels")} ${n}`);
     const sel = chosen(), none = !sel.length;
-    for (const k of ["mkDelete", "mkCopy", "mkFree"]) buttons[k].classList.toggle("pale", none);
+    for (const k of ["mkDelete", "mkCopy", "mkFree", "mkDash"]) buttons[k].classList.toggle("pale", none);
     buttons.mkFree.classList.toggle("on", !none && sel.every((x) => x.free));
     buttons.mkUp.classList.toggle("pale", none || sel[0] === all[0]);
     buttons.mkDown.classList.toggle("pale", none || sel.at(-1) === all.at(-1));
-    text(pickEl, `${t("mkPicked")}: ${sel.length}`);
-    for (const b of tools.querySelectorAll("button")) b.disabled = none;
     problems();
   }
 
@@ -587,8 +569,8 @@ export function createMarking(ctx, el, calcMod) {
     rows.get(cur).tr.scrollIntoView({ block: "nearest" });
   }
 
-  // в файл идут только проверенные
-  const labels = () => marks().filter((x) => x.ok && x.m.trim()).flatMap((x) => Array(each() ? x.n : 1).fill(shown(x).trim()));
+  // в файл идут только проверенные, каждая — столько раз, сколько в точке проводов
+  const labels = () => marks().filter((x) => x.ok && x.m.trim()).flatMap((x) => Array(x.n || 1).fill(shown(x).trim()));
   // один столбик без заголовка — как его берёт принтер бирок
   async function exportXls() {
     const out = labels(), p = ctx.p;
@@ -597,23 +579,8 @@ export function createMarking(ctx, el, calcMod) {
     const good = new Set(p.marks.filter((x) => x.ok).map((x) => x.id));
     const bad = list.filter((c) => c.kind !== "note" && (!c.ids.length || c.ids.filter((id) => good.has(id)).length > (c.kind === "double" ? 1 : 0))).length;
     if (bad && !confirm(`${t("mkBad")}: ${bad}. ${t("mkAnyway")}`)) return;
-    const name = `${p.number} ${p.name} - ${t("marking")}`.replace(/[\\/:*?"<>|]+/g, "_") + ".xls";
-    const file = new Blob([writeXls(out.map((m) => [m]), t("marking"), [Math.max(16, ...out.flatMap((m) => m.split("\n").map((s) => s.length + 2)))])], { type: "application/vnd.ms-excel" });
-    if (window.showSaveFilePicker) {
-      try {
-        const f = await showSaveFilePicker({ suggestedName: name, types: [{ description: "Excel 97–2003", accept: { "application/vnd.ms-excel": [".xls"] } }] });
-        const w = await f.createWritable();
-        await w.write(file);
-        await w.close();
-        return ctx.toast(`${t("mkSaved")}: ${out.length}`);
-      } catch (e) {
-        if (e.name === "AbortError") return;
-      }
-    }
-    const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(file), download: name });
-    a.click();
-    URL.revokeObjectURL(a.href);
-    ctx.toast(`${t("mkSaved")}: ${out.length}`);
+    const file = writeXls(out.map((m) => [m]), t("marking"), [Math.max(16, ...out.flatMap((m) => m.split("\n").map((s) => s.length + 2)))]);
+    if (await saveXls(`${p.number} ${p.name} - ${t("marking")}`, file)) ctx.toast(`${t("mkSaved")}: ${out.length}`);
   }
 
   function render() {
@@ -629,13 +596,9 @@ export function createMarking(ctx, el, calcMod) {
     fill();
   }
 
-  // левая панель: аппарат выбранной бирки, без выбора — сам вид
+  // левая панель — общая: компоненты и карточка выбранного
   function sidePanel(title, body, tools) {
-    if (ctx.sel.type === "block" && ctx.p.blocks[ctx.sel.id]) calcMod.side(title, body, tools);
-    else {
-      title.innerHTML = `${UI.marking}<span>${t("marking")}</span>`;
-      body.innerHTML = "";
-    }
+    calcMod.side(title, body, tools);
     tools.innerHTML = "";
   }
 

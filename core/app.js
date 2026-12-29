@@ -15,6 +15,8 @@ import { createCalculator } from "../modules/calculator.js";
 import { createSheet } from "../modules/sheet.js";
 import { createMarking } from "../modules/marking.js";
 import { createStrips } from "../modules/strips.js";
+import { createCables } from "../modules/cables.js";
+import { createSpec } from "../modules/spec.js";
 import { createChart } from "../modules/chart.js";
 
 const $ = (id) => document.getElementById(id);
@@ -28,7 +30,9 @@ const MODES = [
   { key: "principal", ready: true, tone: "#fb8c00" },
   { key: "control", ready: true, tone: "#7c4dff" },
   { key: "strips", ready: true, tone: "#6d4c41" },
+  { key: "cables", ready: true, tone: "#c0ca33" },
   { key: "marking", ready: true, tone: "#00acc1" },
+  { key: "spec", ready: true, tone: "#ec407a" },
   { key: "plc", tone: "#039be5" },
   { key: "chart", ready: true, tone: "#e53935" },
   { key: "settings", ready: true, phone: true, tone: "#546e7a" },
@@ -44,6 +48,7 @@ let catFam = null; // категория (таблица каталога) в т
 // закладки рабочего поля — открытые виды; окно, вынесенное из закладки, открыто с ?view=…&p=… и помнит только себя
 const SOLO = new URLSearchParams(location.search);
 const solo = SOLO.get("view");
+const wins = new Map(), away = new Map(); // окна видов: вид → окно; какие виды открыты в каждом из них
 let tabs = [];
 let saveTimer = 0;
 
@@ -118,7 +123,17 @@ const stripEl = document.createElement("div");
 $("scheme").append(stripEl);
 const strips = createStrips(ctx, stripEl, calc);
 const onStrips = () => !!ctx.p && ctx.view === "strips";
-const onTable = () => onMarks() || onStrips();
+// кабели — тоже таблица
+const cableEl = document.createElement("div");
+$("scheme").append(cableEl);
+const cables = createCables(ctx, cableEl, calc);
+const onCables = () => !!ctx.p && ctx.view === "cables";
+// спецификация — по галочкам «Компонентов»
+const specEl = document.createElement("div");
+$("scheme").append(specEl);
+const spec = createSpec(ctx, specEl, calc);
+const onSpec = () => !!ctx.p && ctx.view === "spec";
+const onTable = () => onMarks() || onStrips() || onCables() || onSpec();
 const onSheet = () => !!ctx.p && SHEETS.includes(ctx.view);
 
 // масштаб рабочего поля, а не браузера: Ctrl+колесо (и щипок тачпада), Ctrl+плюс/минус/0, два пальца на экране.
@@ -126,8 +141,8 @@ const onSheet = () => !!ctx.p && SHEETS.includes(ctx.view);
 const ZOOM_MIN = 0.1, ZOOM_MAX = 4;
 const zooms = JSON.parse(localStorage.getItem("volt-zoom") || "{}");
 const zoomKey = () => (onSheet() || onTable() ? ctx.view : "calc");
-const zoomEl = (k) => (k === "calc" ? calcEl : k === "marking" ? markEl : k === "strips" ? stripEl : sheets[k].el);
-for (const k of ["calc", ...SHEETS, "strips", "marking"]) zoomEl(k).style.zoom = zooms[k] || 1;
+const zoomEl = (k) => (k === "calc" ? calcEl : k === "marking" ? markEl : k === "strips" ? stripEl : k === "cables" ? cableEl : k === "spec" ? specEl : sheets[k].el);
+for (const k of ["calc", ...SHEETS, "strips", "cables", "marking", "spec"]) zoomEl(k).style.zoom = zooms[k] || 1;
 // линии листов и калькулятора — в один пиксель экрана, как AutoCAD, при любой плотности экрана и масштабе поля
 const hair = () => ["calc", ...SHEETS].forEach((k) => zoomEl(k).style.setProperty("--hair", 1 / devicePixelRatio / (+zoomEl(k).style.zoom || 1) + "px"));
 const watchDpr = () => matchMedia(`(resolution: ${devicePixelRatio}dppx)`).addEventListener("change", () => (hair(), watchDpr()), { once: true });
@@ -176,7 +191,7 @@ $("scheme").addEventListener("touchmove", (e) => {
 $("scheme").addEventListener("touchend", (e) => {
   if (e.touches.length < 2) pinch.d = 0;
 });
-const sheet = () => (onSheet() ? sheets[ctx.view].mod : onMarks() ? marking : onStrips() ? strips : calc); // куда ставить и что удалять
+const sheet = () => (onSheet() ? sheets[ctx.view].mod : onMarks() ? marking : onStrips() ? strips : onCables() ? cables : onSpec() ? spec : calc); // куда ставить и что удалять
 const view = createView({ scheme: $("scheme"), el: () => zoomEl(zoomKey()), key: zoomKey, zoom: zoomNow, zoomTo, onTool: () => renderRail() });
 const chart = createChart(ctx, $("chart"));
 
@@ -220,6 +235,10 @@ function renderAll(side = true) {
   if (onMarks()) marking.render();
   stripEl.hidden = !onStrips();
   if (onStrips()) strips.render();
+  cableEl.hidden = !onCables();
+  if (onCables()) cables.render();
+  specEl.hidden = !onSpec();
+  if (onSpec()) spec.render();
   for (const k of SHEETS) {
     const on = onSheet() && ctx.view === k;
     sheets[k].el.hidden = !on;
@@ -235,10 +254,11 @@ function renderAll(side = true) {
 
 // ---------- закладки: нажать — вид; перетащить по полосе — порядок; утащить с полосы — вид в своём окне,
 // его можно поставить на другой монитор; окна одного проекта видят изменения друг друга ----------
-const VIEWS = ["calc", ...SHEETS, "strips", "marking"];
+const VIEWS = ["calc", ...SHEETS, "strips", "cables", "marking", "spec"];
 function renderTabs() {
   const bar = $("tabs");
   bar.hidden = phone.matches;
+  tellViews();
   if (ctx.p && !tabs.includes(ctx.view)) tabs.push(ctx.view);
   document.title = ctx.p ? `${ctx.p.number} ${ctx.p.name} — ${t(ctx.view)} · Volt` : "Volt";
   bar.innerHTML = "";
@@ -293,7 +313,10 @@ function closeTab(k) {
   tabs = tabs.filter((x) => x !== k);
   if (!tabs.length) return solo ? close() : open(null);
   if (ctx.view === k) showView(tabs[Math.min(i, tabs.length - 1)]);
-  else renderAll(false);
+  else {
+    renderRail();
+    renderAll(false);
+  }
 }
 function dragTab(e, tab, k) {
   if (e.button !== 0 || e.target.closest(".tab-x")) return;
@@ -356,11 +379,12 @@ function dragWindow(e, tab, k) {
   tab.onpointerup = tab.onpointercancel = (m) => {
     tab.onpointermove = tab.onpointerup = tab.onpointercancel = null;
     const home = JSON.parse(localStorage.getItem("volt.home") || "null");
-    if (!moved || !home) return;
+    if (!moved) return showView(k);
+    if (!home) return;
     const over = m.screenX >= home.x && m.screenX <= home.x + home.w && m.screenY >= home.y - 20 && m.screenY <= home.y + home.h + 30;
     if (!over) return;
     localStorage.setItem("volt.dock", JSON.stringify({ p: ctx.p.id, view: k, x: m.screenX - home.x, t: Date.now() }));
-    close();
+    closeTab(k); // последняя закладка — закроется и окно
   };
 }
 // главное окно сообщает, где на экране его полоса закладок, — когда уходят в другое окно
@@ -387,6 +411,7 @@ function detach(k, sx, sy) {
 }
 function detached(k, win) {
   win.focus();
+  wins.set(k, win);
   allowScreens();
   if (tabs.length > 1) closeTab(k);
   else renderTabs();
@@ -426,11 +451,30 @@ addEventListener("storage", (e) => {
 // а если других окон нет — новое ----------
 const link = new BroadcastChannel("volt");
 let answered = null;
+// виды, вынесенные в свои окна: каждое сообщает главному, что в нём открыто
+const me = Math.random().toString(36).slice(2);
+let told = "";
+function tellViews(list = ctx.p ? tabs : [], force = false) {
+  const s = JSON.stringify([ctx.p?.id, list]);
+  if (!solo || (s === told && !force)) return;
+  told = s;
+  link.postMessage({ do: "views", p: ctx.p?.id, from: me, list });
+}
+addEventListener("pagehide", () => tellViews([]));
 link.onmessage = ({ data: d }) => {
+  if (d.do === "who") return tellViews(undefined, true);
+  if (d.do === "views") {
+    if (solo || (d.p !== ctx.p?.id && !away.has(d.from))) return;
+    if (d.p === ctx.p?.id && d.list.length) away.set(d.from, d.list);
+    else away.delete(d.from);
+    return renderRail();
+  }
+  if (d.do === "shut") return void (solo && d.p === ctx.p?.id && tabs.includes(d.k) && closeTab(d.k));
   if (d.do === "taken") return answered?.(d.n);
   if (!ctx.p || d.p !== ctx.p.id) return;
   if (d.do === "device" && onMarks()) return marking.showDevice(d.id);
   if (d.do === "device" && onStrips()) return strips.showDevice(d.id);
+  if (d.do === "device" && onCables()) return cables.showDevice(d.id);
   // аппарат выбрали в другом окне — выбран и здесь: подсвечен на любом виде
   if (d.do === "device") {
     if (!ctx.p.blocks[d.id] || (ctx.sel.type === "block" && ctx.sel.id === d.id)) return;
@@ -502,7 +546,10 @@ function restoreSession() {
   } catch {}
   if (solo) s = { ...s, id: SOLO.get("p"), view: solo, sel: null, tabs: [solo] };
   const p = s && store.list().some((x) => x.id === s.id) && store.load(s.id);
-  if (!p) return open(null);
+  if (!p) {
+    sideWanted = true; // проекта нет — сразу список проектов
+    return open(null);
+  }
   ctx.p = p;
   const sel = s.sel || {};
   ctx.view = VIEWS.includes(s.view) ? s.view : "calc";
@@ -532,6 +579,8 @@ function open(p) {
   saveTimer = 0;
   ctx.p = p;
   tabs = [];
+  away.clear();
+  link.postMessage({ do: "who" });
   ctx.sel = { type: "project" };
   if (!p) partsOpen = false;
   renderRail(true);
@@ -546,6 +595,8 @@ function modeOn(k) {
   if (k === "settings") return panel === "settings";
   return false;
 }
+// открытые окна: закладки этого окна, виды в своих окнах, график, настройки — у каждого в барабане крестик
+const isOpen = (k) => (VIEWS.includes(k) ? !!ctx.p && (tabs.includes(k) || [...away.values()].some((l) => l.includes(k))) : modeOn(k));
 const modeReady = (m) => m.ready && (!phone.matches || m.phone);
 
 // кнопка: прозрачная, значок цветом tone; подпись слева (видна в барабане); включённая — с крестиком в углу
@@ -561,7 +612,7 @@ function btn(svg, title, on, onClick, opts = {}) {
     b.append(l);
   }
   b.onclick = onClick;
-  if (on && opts.off) {
+  if ((on || opts.open) && opts.off) {
     const x = document.createElement("span");
     x.className = "x";
     x.onclick = (e) => {
@@ -717,6 +768,7 @@ const veil = document.createElement("div");
 veil.className = "veil";
 document.body.append(veil);
 veil.addEventListener("pointerdown", () => foldAll(CANCEL_STEP));
+$("tabs").addEventListener("pointerdown", () => anyOpen() && foldAll(CANCEL_STEP)); // закладки работают и при открытом барабане
 
 const parentOf = (i) => (i ? levels[i - 1].drum : partsDrum);
 function openSub(g, owner, i) {
@@ -871,19 +923,24 @@ function fillRail(intro) {
       renderRail();
     }, { pale: !ready, off: () => view.stop(), tone: VIEW_TONE, label: true });
   }), wasView);
-  const cur = MODES.find((m) => m.key === mode);
-  modeBtn.replaceChildren(btn(UI[mode], t(mode), modesOpen, () => {
+  // значок один и тот же: открытых окон много, и кнопка — ко всем сразу
+  modeBtn.replaceChildren(btn(UI.windows, t("windows"), modesOpen, () => {
     modesOpen = !modesOpen;
     if (modesOpen) partsOpen = viewOpen = false;
     renderRail(true);
-  }, { tone: cur.tone, label: true }));
+  }, { tone: "#1a73e8", label: true }));
   const wasModes = !modesDrum.el.hidden && !fading.has(modesDrum), wasParts = !partsDrum.el.hidden && !fading.has(partsDrum);
   modesDrum.set(MODES.map((m) => {
     const ready = modeReady(m);
     return btn(UI[m.key], t(m.key), ready && modeOn(m.key), () => {
+      // вид уже открыт в своём окне — показать это окно
+      if (ready && ctx.p && !tabs.includes(m.key) && wins.get(m.key)?.closed === false) {
+        wins.get(m.key).focus();
+        return pick();
+      }
       pickMode(m, ready);
       if (ready) pick();
-    }, { pale: !ready, off: () => modeOff(m.key), tone: m.tone, label: true });
+    }, { pale: !ready, open: ready && isOpen(m.key), off: () => modeOff(m.key), tone: m.tone, label: true });
   }), wasModes);
   partsBtn.replaceChildren(btn(UI.parts, t("parts"), partsOpen, () => {
     if (!ctx.p || onMarks()) return;
@@ -943,10 +1000,11 @@ function pickMode(m, ready) {
 }
 
 function modeOff(k) {
-  if (k === "calc") open(null);
-  if (k !== "calc" && VIEWS.includes(k)) {
-    if (!tabs.includes("calc")) tabs.unshift("calc");
-    closeTab(k);
+  if (VIEWS.includes(k)) {
+    // вид открыт только в своём окне — закрыть его там
+    if (!tabs.includes(k)) return link.postMessage({ do: "shut", p: ctx.p.id, k });
+    if (!solo && k !== "calc" && tabs.length === 1) tabs.unshift("calc");
+    return closeTab(k);
   }
   if (k === "chart") {
     ctx.chart = false;
@@ -964,7 +1022,7 @@ function togglePanel(k) {
   renderPanel();
 }
 
-// список проектов: в выпадающем списке поиска диспетчера и в левой панели, пока проект не открыт;
+// список проектов устройства в диспетчере — всегда на виду, по номеру (строки не прыгают при правке); поиск его сужает;
 // ищется любая часть проекта — номер, имя, обозначения, описания, артикулы, имена линий
 const findText = new Map(); // id → [строки проекта], на время поиска
 function projectHit(x, q) {
@@ -982,33 +1040,42 @@ function projectHit(x, q) {
   const r = findText.get(x.id).find(([tag, v]) => `${tag} ${v}`.toLowerCase().includes(q));
   return r ? r.filter(Boolean).join(" · ") : null;
 }
-function projectList(list, query = "") {
-  const q = query.trim().toLowerCase();
+// строка с выделенным совпадением
+function marked(el, text, q) {
+  const i = q ? text.toLowerCase().indexOf(q) : -1;
+  if (i < 0) return (el.textContent = text);
+  const m = document.createElement("mark");
+  m.textContent = text.slice(i, i + q.length);
+  el.replaceChildren(text.slice(0, i), m, text.slice(i + q.length));
+}
+let pmQuery = "", pmTop = 0; // строка поиска и прокрутка списка — переживают перерисовку панели
+function projectList(list) {
+  const q = pmQuery.trim().toLowerCase();
   list.innerHTML = "";
-  const item = (icon, text, sub, on, onClick) => {
-    const b = document.createElement("button");
-    b.className = "search-item" + (on ? " on" : "");
-    b.innerHTML = `${UI[icon]}<span></span><small></small>`;
-    b.children[1].textContent = text;
-    b.children[2].textContent = sub || "";
-    b.onclick = onClick;
-    list.append(b);
-    return b;
-  };
-  for (const x of store.list()) {
+  const order = (a, b) => String(a.number).localeCompare(String(b.number), undefined, { numeric: true }) || a.name.localeCompare(b.name);
+  for (const x of store.list().sort(order)) {
     const hit = q ? projectHit(x, q) : "";
     if (hit == null) continue;
-    const b = item("file", `${x.number} ${x.name}`, hit || new Date(x.updated).toLocaleDateString(getLang()), ctx.p?.id === x.id, () => open(store.load(x.id)));
-    b.classList.add("proj");
+    const on = ctx.p?.id === x.id, b = document.createElement("button");
+    b.className = "search-item proj" + (on ? " on" : "");
+    b.innerHTML = `${UI.file}<span class="proj-name"></span><small></small>`;
+    b.title = `${x.number} ${x.name}`;
+    marked(b.children[1], b.title, q);
+    marked(b.children[2], hit || new Date(x.updated).toLocaleDateString(getLang()), hit ? q : "");
+    b.onclick = () => {
+      pmQuery = "";
+      findText.clear();
+      if (on) return renderPM();
+      open(store.load(x.id));
+    };
     // корзина — удалить проект с устройства; открытый — и закрыть (несохранённое не дописывается)
     const del = document.createElement("span");
     del.className = "item-del";
     del.innerHTML = UI.trash;
-    del.title = t("delete");
     del.onclick = (e) => {
       e.stopPropagation();
       if (!confirm(`${t("confirmDelete")}\n${x.number} ${x.name}`)) return;
-      if (ctx.p?.id === x.id) {
+      if (on) {
         clearTimeout(saveTimer);
         store.remove(x.id);
         localStorage.removeItem("volt.session");
@@ -1016,10 +1083,12 @@ function projectList(list, query = "") {
       }
       store.remove(x.id);
       findText.delete(x.id);
-      projectList(list, query);
+      projectList(list);
     };
     b.append(del);
+    list.append(b);
   }
+  if (!list.children.length) list.innerHTML = `<div class="muted pm-none">${t(q ? "pmNone" : "pmEmpty")}</div>`;
 }
 
 function numbered(name) {
@@ -1082,7 +1151,7 @@ async function saveFile() {
 
 // ---------- диспетчер проектов: открыть файл, создать, сохранить в файл, добавить (совместить) файл справа; проекты устройства ----------
 function renderPM() {
-  const pm = $("pm");
+  const pm = $("pm"), typing = document.activeElement?.classList.contains("pm-find");
   pm.innerHTML = "";
   const bar = document.createElement("div");
   bar.className = "pm-bar";
@@ -1106,45 +1175,34 @@ function renderPM() {
   });
   b("dxf", "importDxf", true, () => importDxf());
   b("catalog", "catalog", true, () => togglePanel("catalog"));
-  const field = document.createElement("div");
-  field.className = "inp pm-field";
-  field.innerHTML = `<span></span><input type="text" autocomplete="off" hidden><button class="pm-find">${UI.search}</button><div class="pm-list"></div>`;
-  const [name, inp, find, list] = field.children;
-  name.textContent = ctx.p ? `${ctx.p.number} ${ctx.p.name}` : t("nothing");
-  find.title = t("search");
-  const show = () => projectList(list, inp.value);
-  const shut = () => {
-    field.classList.remove("finding");
-    inp.hidden = true;
-    name.hidden = false;
-    inp.value = "";
-    list.innerHTML = "";
-    findText.clear();
+  const find = Object.assign(document.createElement("input"), { type: "search", className: "inp pm-find", placeholder: t("search"), value: pmQuery, autocomplete: "off" });
+  const list = document.createElement("div");
+  list.className = "pm-list";
+  find.oninput = () => {
+    pmQuery = find.value;
+    if (!pmQuery) findText.clear();
+    projectList(list);
   };
-  find.onclick = () => {
-    if (field.classList.contains("finding")) return shut();
-    field.classList.add("finding");
-    name.hidden = true;
-    inp.hidden = false;
-    inp.focus();
-    show();
-  };
-  name.onclick = find.onclick;
-  inp.oninput = show;
-  inp.onkeydown = (e) => {
-    if (e.key === "Escape") return shut();
+  find.onkeydown = (e) => {
+    if (e.key === "Escape") {
+      find.value = "";
+      find.oninput();
+    }
     // Enter — открыть первый найденный проект; новый так не создаётся
-    if (e.key === "Enter") list.querySelector(".search-item.proj")?.click();
+    if (e.key === "Enter" && pmQuery.trim()) list.querySelector(".proj")?.click();
   };
-  // ушли из поля — список закрывается; нажатие в списке успевает сработать
-  field.addEventListener("focusout", () => setTimeout(() => !field.contains(document.activeElement) && field.isConnected && shut()));
-  pm.append(bar, field);
+  if (ctx.p) findText.delete(ctx.p.id); // открытый проект мог измениться
+  projectList(list);
+  list.onscroll = () => (pmTop = list.scrollTop);
+  pm.append(bar, find, list);
+  list.scrollTop = pmTop;
+  if (typing) find.focus();
 }
-// найти проект — открыть панель и лупу диспетчера
+// открыть диспетчер проектов и встать в поиск
 function findProject() {
   if (!sideWanted) showSide(true);
   if (SHUT.pm) $("pm-fold").click();
-  $("pm").querySelector(".pm-find").click();
+  $("pm").querySelector(".pm-find").focus();
 }
 
 // ---------- окно справа ----------
@@ -1414,7 +1472,7 @@ function settings(body) {
 }
 
 // ---------- левая панель: без проекта в ней список проектов ----------
-let sideWanted = false; // при старте закрыта, видна только стрелка
+let sideWanted = false; // при старте закрыта, видна только стрелка; без проекта — открыта
 function showSide(on) {
   sideWanted = on;
   renderSide(); // пока была свёрнута, выбранное в ней не выделялось
@@ -1478,9 +1536,9 @@ function renderSide() {
   renderPM();
   if (panel === "catalog") renderPanel();
   if (ctx.p) return sheet().side($("side-title"), $("side-body"), $("side-tools"));
-  $("side-title").innerHTML = `${UI.file}<span>${t("projects")}</span>`;
+  $("side-title").innerHTML = `<span class="muted">${t("nothing")}</span>`;
   $("side-tools").innerHTML = "";
-  projectList($("side-body"));
+  $("side-body").innerHTML = "";
 }
 
 // Delete — удалить выбранное, Esc — снять выбор (не при вводе текста)

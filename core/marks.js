@@ -1,6 +1,7 @@
 // Маркировка проводов: список бирок проекта p.marks и его проверка.
 // Бирка: { id, m: "-X3:L", n: проводов в точке, ok: проверена, note: уточнение,
-// br: в две строки — вторая начинается с этого знака по счёту; сам текст m при этом цельный,
+// sep: разделитель — есть в бирке, вторая строка начинается сразу после него; br: перенос, поставленный вручную, —
+// вторая строка с этого знака по счёту; сам текст m в обоих случаях цельный,
 // own: дописана вручную,
 // free: без проверки — намеренный повтор или бирка без адреса, at: [{ s: "/3.B2", x, y }] — места на листах чертежа }
 import { termList, termOf } from "./terms.js";
@@ -10,30 +11,46 @@ const uid = () => Math.random().toString(36).slice(2, 10);
 export const newMark = (m = "", extra = {}) => ({ id: uid(), m, n: 1, ...extra });
 
 // бирка, как она печатается: одна строка или две
-export const shown = (x) => (x.br > 0 && x.br < x.m.length ? x.m.slice(0, x.br).trimEnd() + "\n" + x.m.slice(x.br).trimStart() : x.m);
+const brOf = (x) => (x.sep ? breakAt(x.m, x.sep) : x.br > 0 && x.br < x.m.length ? x.br : 0);
+export function shown(x) {
+  const at = brOf(x);
+  return at ? x.m.slice(0, at).trimEnd() + "\n" + x.m.slice(at).trimStart() : x.m;
+}
+// разделитель бирки; у перенесённой вручную — знак, на котором перенос, если он делит так же
+export function sepOf(x) {
+  const c = x.sep || (x.br && x.m[x.br - 1]) || "";
+  return x.sep || (c && breakAt(x.m, c) === x.br) ? c : "";
+}
+export function setSep(x, s) {
+  delete x.br;
+  if (s) x.sep = s;
+  else delete x.sep;
+}
 // вписать текст, набранный в одну или две строки; true — изменилось само обозначение
 export function setText(x, s) {
   const [a, ...rest] = s.split(/\r?\n/).map((q) => q.trim()).filter(Boolean), m = (a || "") + rest.join("");
   const was = x.m;
   x.m = m;
-  if (rest.length) x.br = a.length;
-  else delete x.br;
+  delete x.br;
+  // строки набраны иначе, чем делит разделитель, — он больше не действует; правка самого обозначения его не отменяет
+  if (rest.length ? !x.sep || breakAt(m, x.sep) !== a.length : m === was) delete x.sep;
+  if (rest.length && !x.sep) x.br = a.length;
   return m !== was;
 }
-// место переноса по знаку: до него или после; где одна из строк вышла бы пустой — не годится. 0 — знака нет
-export function breakAt(m, sign, before) {
+// место переноса — сразу после знака; где одна из строк вышла бы пустой — не годится. 0 — знака нет
+function breakAt(m, sign) {
   for (let i = m.indexOf(sign); sign && i >= 0; i = m.indexOf(sign, i + 1)) {
     if (i === 0 && sign === "-") continue; // дефис спереди — не разделитель
-    const at = before ? i : i + sign.length;
+    const at = i + sign.length;
     if (m.slice(0, at).trim() && m.slice(at).trim()) return at;
   }
   return 0;
 }
-// дефис спереди: поставить или убрать; перенос остаётся на своём месте
-export function dash(x, on) {
+// дефис спереди: есть — убрать, нет — поставить; перенос остаётся на своём месте
+export function dash(x) {
   const m = x.m.replace(/^-+/, "");
   if (!m) return;
-  const next = (on ? "-" : "") + m, d = next.length - x.m.length;
+  const next = (x.m.startsWith("-") ? "" : "-") + m, d = next.length - x.m.length;
   x.m = next;
   if (x.br && (x.br += d) <= 0) delete x.br;
 }
@@ -79,6 +96,9 @@ function drawnEnds(p) {
 export function check(p) {
   const marks = p.marks || [], find = finder(p), out = [];
   const add = (kind, code, text, ids, block) => out.push({ kind, code, text, ids, block });
+  const marked = new Set(marks.map((x) => find(x.m)).filter(Boolean));
+  const places = new Set([...marked].map((b) => b.attrs.LOC || ""));
+  const needs = (b) => places.has(b.attrs.LOC || "") && b.attrs.U_SUM !== "YES"; // U_SUM — сводная нагрузка для расчёта, не аппарат
   const groups = new Map();
   for (const x of marks) {
     const m = x.m.trim(), { tag, term } = split(m);
@@ -105,7 +125,11 @@ export function check(p) {
       if (n === 0) add("note", "mkNoWire", x.m, [x.id]);
       else if (n && n !== x.n) add("note", "mkOtherN", `${x.m}: ${x.n} ≠ ${n}`, [x.id]);
     }
-    if (marks.length) for (const [k, n] of drawn) if (n && !have.has(k)) add("error", "mkNoLabel", "-" + k, [], find(k)?.id);
+    // бирки нужны только в том шкафу, который маркируется: моторы, датчики и чужие щиты — не его провода
+    for (const [k, n] of drawn) {
+      const b = find(k);
+      if (n && !have.has(k) && b && needs(b)) add("error", "mkNoLabel", "-" + k, [], b.id);
+    }
   }
   // одно обозначение у двух аппаратов в одном месте
   const tags = new Map();
@@ -115,9 +139,7 @@ export function check(p) {
   }
   for (const g of tags.values()) if (g.length > 1) add("double", "mkTagDouble", `${g[0].attrs.TAG1} × ${g.length}`, [], g[1].id);
   // аппараты того же шкафа (места), у которых нет ни одной бирки
-  const marked = new Set(marks.map((x) => find(x.m)).filter(Boolean));
-  const places = new Set([...marked].map((b) => b.attrs.LOC || ""));
-  for (const b of devices(p)) if (!marked.has(b) && places.has(b.attrs.LOC || "")) add("note", "mkNoMarks", b.attrs.TAG1, [], b.id);
+  for (const b of devices(p)) if (!marked.has(b) && needs(b)) add("note", "mkNoMarks", b.attrs.TAG1, [], b.id);
   return out;
 }
 
