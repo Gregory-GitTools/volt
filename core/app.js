@@ -35,6 +35,7 @@ const MODES = [
   { key: "cables", ready: true, tone: "#c0ca33" },
   { key: "marking", ready: true, tone: "#00acc1" },
   { key: "spec", ready: true, tone: "#ec407a" },
+  { key: "catalog", ready: true, tone: "#90a4ae" },
   { key: "plc", tone: "#039be5" },
   { key: "chart", ready: true, tone: "#e53935" },
   { key: "settings", ready: true, phone: true, tone: "#546e7a" },
@@ -45,7 +46,8 @@ let partsOpen = false; // барабан аппаратуры
 let viewOpen = false; // барабан «Вид»
 let viewCmd = localStorage.getItem("volt-view-cmd") || "zExtents"; // последняя команда вида — значок его кнопки
 let mode = "calc"; // последний выбранный режим — значок его кнопки
-let panel = null; // "settings" или "catalog"
+let panel = null; // "settings"
+let baseOn = false; // база аппаратов открыта окном — на поле или отдельным; закладкой — она в tabs
 let catFam = null; // категория (таблица каталога) в таблице базы; "" — все
 // закладки рабочего поля — открытые виды; окно, вынесенное из закладки, открыто с ?view=…&p=… и помнит только себя
 const SOLO = new URLSearchParams(location.search);
@@ -72,9 +74,8 @@ const ctx = {
   catalog() {
     const b = ctx.sel.type === "block" && ctx.p?.blocks[ctx.sel.id];
     if (b) catFam = lib.tableOf(b.fam);
-    panel = "catalog";
-    renderRail();
-    renderPanel();
+    openBase();
+    renderBase();
   },
   select(sel) {
     ctx.sel = sel;
@@ -98,7 +99,7 @@ const ctx = {
 };
 // база изменилась (подключили папку, дописали записи) — таблица открыта, перерисовать
 lib.onChange(() => {
-  if (panel === "catalog") renderPanel();
+  renderBase();
   if (ctx.p && onSheet()) renderAll(); // прочитаны описания блоков — символы листа другие
 });
 
@@ -136,7 +137,13 @@ const specEl = document.createElement("div");
 $("scheme").append(specEl);
 const spec = createSpec(ctx, specEl, calc);
 const onSpec = () => !!ctx.p && ctx.view === "spec";
-const onTable = () => onMarks() || onStrips() || onCables() || onSpec();
+// база аппаратов закладкой; то же окно бывает и на поле, и отдельным
+const baseEl = document.createElement("div");
+baseEl.className = "base-tab";
+$("scheme").append(baseEl);
+const onBase = () => !!ctx.p && ctx.view === "catalog";
+const base = { side: (title, body, tools) => (calc.side(title, body, tools), (tools.innerHTML = "")), removeSelected() {}, place() {}, startDrag() {} };
+const onTable = () => onMarks() || onStrips() || onCables() || onSpec() || onBase();
 const onSheet = () => !!ctx.p && SHEETS.includes(ctx.view);
 
 // масштаб рабочего поля, а не браузера: Ctrl+колесо (и щипок тачпада), Ctrl+плюс/минус/0, два пальца на экране.
@@ -144,8 +151,8 @@ const onSheet = () => !!ctx.p && SHEETS.includes(ctx.view);
 const ZOOM_MIN = 0.1, ZOOM_MAX = 4;
 const zooms = JSON.parse(localStorage.getItem("volt-zoom") || "{}");
 const zoomKey = () => (onSheet() || onTable() ? ctx.view : "calc");
-const zoomEl = (k) => (k === "calc" ? calcEl : k === "marking" ? markEl : k === "strips" ? stripEl : k === "cables" ? cableEl : k === "spec" ? specEl : sheets[k].el);
-for (const k of ["calc", ...SHEETS, "strips", "cables", "marking", "spec"]) zoomEl(k).style.zoom = zooms[k] || 1;
+const zoomEl = (k) => (k === "calc" ? calcEl : k === "marking" ? markEl : k === "strips" ? stripEl : k === "cables" ? cableEl : k === "spec" ? specEl : k === "catalog" ? baseEl : sheets[k].el);
+for (const k of ["calc", ...SHEETS, "strips", "cables", "marking", "spec", "catalog"]) zoomEl(k).style.zoom = zooms[k] || 1;
 // линии листов и калькулятора — в один пиксель экрана, как AutoCAD, при любой плотности экрана и масштабе поля
 const hair = () => ["calc", ...SHEETS].forEach((k) => zoomEl(k).style.setProperty("--hair", 1 / devicePixelRatio / (+zoomEl(k).style.zoom || 1) + "px"));
 const watchDpr = () => matchMedia(`(resolution: ${devicePixelRatio}dppx)`).addEventListener("change", () => (hair(), watchDpr()), { once: true });
@@ -194,7 +201,7 @@ $("scheme").addEventListener("touchmove", (e) => {
 $("scheme").addEventListener("touchend", (e) => {
   if (e.touches.length < 2) pinch.d = 0;
 });
-const sheet = () => (onSheet() ? sheets[ctx.view].mod : onMarks() ? marking : onStrips() ? strips : onCables() ? cables : onSpec() ? spec : calc); // куда ставить и что удалять
+const sheet = () => (onSheet() ? sheets[ctx.view].mod : onMarks() ? marking : onStrips() ? strips : onCables() ? cables : onSpec() ? spec : onBase() ? base : calc); // куда ставить и что удалять
 const view = createView({ scheme: $("scheme"), el: () => zoomEl(zoomKey()), key: zoomKey, zoom: zoomNow, zoomTo, onTool: () => renderRail() });
 const chart = createChart(ctx, $("chart"));
 
@@ -242,6 +249,7 @@ function renderAll(side = true) {
   if (onCables()) cables.render();
   specEl.hidden = !onSpec();
   if (onSpec()) spec.render();
+  baseEl.hidden = !onBase();
   for (const k of SHEETS) {
     const on = onSheet() && ctx.view === k;
     sheets[k].el.hidden = !on;
@@ -257,7 +265,7 @@ function renderAll(side = true) {
 
 // ---------- закладки: нажать — вид; перетащить по полосе — порядок; утащить с полосы — вид в своём окне,
 // его можно поставить на другой монитор; окна одного проекта видят изменения друг друга ----------
-const VIEWS = ["calc", ...SHEETS, "strips", "cables", "marking", "spec"];
+const VIEWS = ["calc", ...SHEETS, "strips", "cables", "marking", "spec", "catalog"];
 function renderTabs() {
   const bar = $("tabs");
   bar.hidden = phone.matches;
@@ -290,7 +298,7 @@ function renderTabs() {
       const b = document.createElement("button");
       b.innerHTML = `${UI[k]}<span></span>`;
       b.lastChild.textContent = t(k);
-      b.onclick = () => pickMode(MODES.find((m) => m.key === k), true);
+      b.onclick = () => (k === "catalog" ? dockBase() : pickMode(MODES.find((m) => m.key === k), true));
       menu.append(b);
     }
     const r = plus.getBoundingClientRect();
@@ -340,6 +348,13 @@ function dragTab(e, tab, k) {
     }
     const b = bar.getBoundingClientRect();
     out = m.clientY > b.bottom + 30 || m.clientY < 0 || m.clientX < 0 || m.clientX > innerWidth;
+    // база с полосы — сразу окно на поле; дальше её ведёт float: за край программы — отдельным окном, обратно — закладкой
+    if (out && k === "catalog") {
+      tab.onpointermove = tab.onpointerup = tab.onpointercancel = null;
+      ghost.remove();
+      undockBase();
+      return float.grab(m, Math.min(x0 - r0.left, 200), y0 - r0.top, e);
+    }
     // утащили с полосы — сразу настоящее окно, оно едет за указателем и за пределами программы, на другой монитор;
     // окно открывается одно на одно нажатие, поэтому над полосой оно не закрывается, а ждёт: отпустили здесь — закроется
     if (out && !win) win = openView(k, m.screenX, m.screenY);
@@ -593,13 +608,14 @@ function open(p) {
 // ---------- кнопки справа вверху ----------
 function modeOn(k) {
   if (k === "calc") return !!ctx.p && ctx.view === "calc";
+  if (k === "catalog" && baseOn) return true;
   if (VIEWS.includes(k)) return !!ctx.p && ctx.view === k;
   if (k === "chart") return ctx.chart;
   if (k === "settings") return panel === "settings";
   return false;
 }
 // открытые окна: закладки этого окна, виды в своих окнах, график, настройки — у каждого в барабане крестик
-const isOpen = (k) => (VIEWS.includes(k) ? !!ctx.p && (tabs.includes(k) || [...away.values()].some((l) => l.includes(k))) : modeOn(k));
+const isOpen = (k) => (k === "catalog" && baseOn) || (VIEWS.includes(k) ? !!ctx.p && (tabs.includes(k) || [...away.values()].some((l) => l.includes(k))) : modeOn(k));
 const modeReady = (m) => m.ready && (!phone.matches || m.phone);
 
 // кнопка: прозрачная, значок цветом tone; подпись слева (видна в барабане); включённая — с крестиком в углу
@@ -982,6 +998,7 @@ function famTone(f) {
 function pickMode(m, ready) {
   if (!ready) return toast(m.ready ? t("phoneOnly") : t("soon"));
   mode = m.key;
+  if (m.key === "catalog") return openBase();
   const field = VIEWS.includes(m.key);
   if (field && ctx.p && ctx.view !== m.key) {
     ctx.view = m.key;
@@ -1003,6 +1020,7 @@ function pickMode(m, ready) {
 }
 
 function modeOff(k) {
+  if (k === "catalog" && baseOn) return closeBase();
   if (VIEWS.includes(k)) {
     // вид открыт только в своём окне — закрыть его там
     if (!tabs.includes(k)) return link.postMessage({ do: "shut", p: ctx.p.id, k });
@@ -1019,9 +1037,7 @@ function modeOff(k) {
   renderPanel();
 }
 
-function togglePanel(k, show) {
-  // база — в отдельном окне: кнопка программы показывает его, а не закрывает
-  if (show && k === panel && float.win) return float.win.focus();
+function togglePanel(k) {
   panel = panel === k ? null : k;
   renderRail();
   renderPanel();
@@ -1179,7 +1195,7 @@ function renderPM() {
     toast(t("merged"));
   });
   b("dxf", "importDxf", true, () => importDxf());
-  b("catalog", "catalog", true, () => togglePanel("catalog", true));
+  b("catalog", "catalog", true, () => openBase());
   const find = Object.assign(document.createElement("input"), { type: "search", className: "inp pm-find", placeholder: t("search"), value: pmQuery, autocomplete: "off" });
   const list = document.createElement("div");
   list.className = "pm-list";
@@ -1212,39 +1228,80 @@ function findProject() {
 }
 
 // ---------- окно справа ----------
-// части окна — ссылками: база аппаратов может быть вынесена из программы, и в этой странице их тогда нет
-const box = Object.fromEntries(["panel", "panel-title", "panel-out", "panel-close", "panel-body"].map((k) => [k, $(k)]));
-const float = createFloat(box.panel, box.panel.querySelector(".panel-head"), {
+function renderPanel() {
+  $("panel").hidden = !panel;
+  if (!panel) return;
+  $("panel-close").innerHTML = UI.close;
+  $("panel-close").onclick = () => togglePanel(panel);
+  $("panel-title").innerHTML = `${UI[panel]}<span>${t(panel)}</span>`;
+  const body = $("panel-body");
+  body.innerHTML = "";
+  if (panel === "settings") settings(body);
+}
+
+// ---------- окно базы аппаратов: закладкой, на поле или отдельным окном ----------
+const baseBox = document.createElement("section");
+baseBox.className = "panel wide";
+baseBox.innerHTML = `<div class="tabs base-head"><div class="tab on">${UI.catalog}<span></span><button class="tab-x">${UI.close}</button></div></div><div class="panel-body"></div>`;
+document.body.append(baseBox);
+baseBox.querySelector(".tab-x").onclick = () => closeBase();
+const canDock = () => !!ctx.p && !solo && !phone.matches;
+const float = createFloat(baseBox, baseBox.firstChild, {
+  strip: $("tabs"),
+  canDock,
+  docked: (x) => dockBase(x),
   title: () => `${t("catalog")} · Volt`,
   opened: allowScreens,
   blocked: () => toast(t("popupBlocked")),
-  closed() {
-    panel = null;
-    renderRail();
-    renderPanel();
-  },
+  closed: () => closeBase(),
 });
-function renderPanel() {
-  const base = panel === "catalog";
-  box.panel.hidden = !panel;
-  box.panel.classList.toggle("wide", base);
-  float.show(base && !phone.matches);
-  box["panel-out"].hidden = !base || phone.matches;
-  if (!panel) return;
-  box["panel-out"].innerHTML = UI.windows;
-  box["panel-out"].title = t(float.win ? "panelIn" : "panelOut");
-  box["panel-out"].classList.toggle("on", !!float.win);
-  box["panel-out"].onclick = () => {
-    float.toggle();
-    renderPanel();
-  };
-  box["panel-close"].innerHTML = UI.close;
-  box["panel-close"].onclick = () => togglePanel(panel);
-  box["panel-title"].innerHTML = `${UI[panel]}<span>${t(panel)}</span>`;
-  const body = box["panel-body"];
+const BASE_TAB = "volt-base-tab"; // в прошлый раз была закладкой — откроется закладкой
+// открыть там, где была; уже открыта — показать
+function openBase() {
+  if (tabs.includes("catalog")) return showView("catalog");
+  if (float.win) return float.win.focus();
+  if (!baseOn && canDock() && localStorage.getItem(BASE_TAB) === "1") return dockBase();
+  baseOn = true;
+  renderRail();
+  renderBase();
+}
+function closeBase() {
+  baseOn = false;
+  renderRail();
+  renderBase();
+}
+// закладкой: x — место на полосе, без него — последней
+function dockBase(x) {
+  if (!canDock()) return openBase();
+  localStorage.setItem(BASE_TAB, "1");
+  baseOn = false;
+  float.show(false);
+  baseEl.append(baseBox);
+  if (!tabs.includes("catalog")) tabs.push("catalog");
+  if (ctx.view === "catalog") renderAll();
+  else showView("catalog");
+  if (x != null) dropAt("catalog", x);
+}
+// с полосы закладок — окном на поле
+function undockBase() {
+  localStorage.setItem(BASE_TAB, "0");
+  baseOn = true;
+  float.show(true, true);
+  if (tabs.length === 1) tabs.unshift("calc");
+  closeTab("catalog");
+}
+function renderBase() {
+  const tab = !!ctx.p && tabs.includes("catalog");
+  if (tab) {
+    if (baseBox.parentNode !== baseEl) baseEl.append(baseBox);
+  } else float.show(baseOn && !phone.matches);
+  baseBox.hidden = !tab && !baseOn;
+  if (!(tab ? onBase() : baseOn)) return;
+  if (!tab && phone.matches && baseBox.parentNode === baseEl) document.body.append(baseBox);
+  baseBox.querySelector(".tab > span").textContent = t("catalog");
+  const body = baseBox.lastChild, top = body.querySelector(".cat-wrap")?.scrollTop || 0;
   body.innerHTML = "";
-  if (panel === "settings") settings(body);
-  if (panel === "catalog") catalogPanel(body);
+  catalogPanel(body, top);
 }
 
 // база аппаратов — таблицей: класс (по умолчанию — класс выбранного аппарата, можно любой или все), поиск по всем полям;
@@ -1291,7 +1348,7 @@ const CAT_COLS = [
     lib.edit(r, "VOLT_D", d);
   }],
 ];
-function catalogPanel(body) {
+function catalogPanel(body, top) {
   const b = ctx.sel.type === "block" && ctx.p?.blocks[ctx.sel.id];
   if (catFam == null) catFam = b ? lib.tableOf(b.fam) : "";
   const bar = document.createElement("div");
@@ -1323,7 +1380,7 @@ function catalogPanel(body) {
   btn("plus", "libAdd", () => {
     catRow = lib.add({ ...(b ? lib.fromBlock(b) : {}), fam: lib.famOfCat(catFam) || b?.fam || "LD", ...(catFam ? { table: catFam } : {}) });
     find.value = catalogPanel.q = "";
-    renderPanel();
+    renderBase();
     body.querySelector(".cat-table tr.on td:nth-child(3)")?.click();
   });
   btn("fromProjects", "libFromProjects", () => {
@@ -1392,7 +1449,7 @@ function catalogPanel(body) {
         td.onclick = () => {
           if (r !== catRow) {
             catRow = r;
-            return renderPanel();
+            return renderBase();
           }
           if (!set || td.querySelector("input,select")) return;
           editCell(td, k, r, val, set);
@@ -1425,7 +1482,7 @@ function catalogPanel(body) {
       done = true;
       const v = list ? inp.value : inp.value.trim();
       if (ok && v !== (k === "colFam" ? r.fam : val(r))) set(r, v);
-      else renderPanel();
+      else renderBase();
     };
     inp.onkeydown = (e) => {
       if (e.key === "Enter") save(true);
@@ -1437,6 +1494,7 @@ function catalogPanel(body) {
   find.oninput = fill;
   fill();
   body.append(bar, wrap);
+  wrap.scrollTop = top;
   wrap.querySelector("tr.on")?.scrollIntoView({ block: "nearest" });
 }
 
@@ -1562,7 +1620,7 @@ function renderSide() {
   $("pm-title").textContent = t("pm");
   $("props-title").textContent = t("props");
   renderPM();
-  if (panel === "catalog") renderPanel();
+  renderBase();
   if (ctx.p) return sheet().side($("side-title"), $("side-body"), $("side-tools"));
   $("side-title").innerHTML = `<span class="muted">${t("nothing")}</span>`;
   $("side-tools").innerHTML = "";

@@ -955,11 +955,45 @@ svg {
   height: calc(100vh - 80px - var(--tabs));
 }
 
-/* база аппаратов двигается за шапку; в отдельном окне занимает его целиком */
-.float-head {
+/* база аппаратов: в окне у неё своя полоса с закладкой — за неё и тянут; закладкой программы — во всё поле */
+.base-head {
+  min-height: var(--tabs);
+}
+
+.base-head.float-head,
+.base-head.float-head .tab {
   cursor: move;
   touch-action: none;
-  user-select: none;
+}
+
+.base-tab {
+  position: absolute;
+  inset: 0;
+}
+
+.base-tab[hidden],
+.base-tab .base-head {
+  display: none;
+}
+
+.base-tab > .panel.wide {
+  position: absolute;
+  inset: 0;
+  width: auto;
+  height: auto;
+  max-height: none;
+  border-radius: 0;
+  box-shadow: none;
+  background: none;
+}
+
+.base-tab .panel-body {
+  padding: 10px 64px 10px 10px;
+}
+
+/* сюда можно отпустить — встанет закладкой */
+.tabs.drop {
+  background: var(--active);
 }
 
 body.float {

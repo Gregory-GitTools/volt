@@ -1,16 +1,18 @@
-// Подвижное окно справа (база аппаратов): за шапку — в любое место поля, а за край программы — в отдельное окно,
-// его можно поставить на другой монитор. Отдельное окно — та же самая панель, перенесённая в него целиком: данные и выбор общие.
+// База аппаратов — такое же рабочее окно, как виды: её закладку тянут, и она встаёт куда отпустили:
+// над полосой закладок — закладкой, над полем — окном внутри программы, за краем программы — отдельным окном
+// (его можно поставить на другой монитор). Это всегда одна и та же панель, поэтому данные и выбор общие.
 const POS = "volt-panel-pos", OUT = "volt-panel-out", BOX = "volt-panel-box";
 const load = (k) => JSON.parse(localStorage.getItem(k) || "null");
 const save = (k, v) => localStorage.setItem(k, JSON.stringify(v));
 const MIN_W = 640, HEAD = 30;
 
-// title() — заголовок окна; closed() — окно закрыли его крестиком; blocked() — браузер не дал открыть окно
-export function createFloat(panel, head, { title, closed, blocked, opened }) {
-  const home = panel.parentNode, next = panel.nextSibling;
+// strip — полоса закладок; canDock() — можно ли встать в неё; docked(x) — встала у x; title() — заголовок окна;
+// closed() — окно закрыли его крестиком; blocked() — браузер не дал открыть окно; opened() — окно открылось
+export function createFloat(panel, head, { strip, canDock, docked, title, closed, blocked, opened }) {
+  const home = panel.parentNode;
   let win = null, active = false;
 
-  // место на поле: шапка всегда видна, нижний край не уходит за окно
+  // место на поле: закладка всегда видна, нижний край не уходит за окно
   function place(at = load(POS)) {
     const s = panel.style;
     if (!active || win || !at) return void (s.left = s.top = s.right = s.height = s.maxHeight = "");
@@ -51,56 +53,74 @@ export function createFloat(panel, head, { title, closed, blocked, opened }) {
     opened(o);
     return o;
   }
-  // вернуть панель в программу
+  // вернуть панель в программу; возвращает опустевшее окно
   function back() {
-    if (!win) return;
+    if (!win) return null;
     remember();
     const o = win;
     win = null;
-    home.insertBefore(document.adoptNode(panel), next);
+    home.append(document.adoptNode(panel));
     save(OUT, false);
     place();
     return o;
   }
-  const over = (m) => m.screenX >= screenX && m.screenX <= screenX + outerWidth && m.screenY >= screenY && m.screenY <= screenY + outerHeight;
   // точка экрана → точка этого окна
   const inner = (m) => ({ x: m.screenX - screenX - (outerWidth - innerWidth) / 2, y: m.screenY - screenY - (outerHeight - innerHeight - (outerWidth - innerWidth) / 2) });
-  function dock(m, dx, dy) {
-    const p = inner(m);
-    save(POS, { x: p.x - dx, y: p.y - dy });
-    back()?.close();
-  }
 
-  head.addEventListener("pointerdown", (e) => {
-    if (!active || e.button !== 0 || e.target.closest("button")) return;
-    e.preventDefault();
-    const w = head.ownerDocument.defaultView, r = panel.getBoundingClientRect(), dx = e.clientX - r.left, dy = e.clientY - r.top;
-    const sx = e.screenX, sy = e.screenY, wx = w.screenX, wy = w.screenY, inside = !win;
-    let moved = false, failed = false;
-    // указатель ловит страница, а не шапка: шапка по дороге может переехать в другое окно
+  // вести панель за указателем; dx, dy — за какую её точку держат; from — где нажали
+  function grab(e, dx, dy, from = e) {
+    const w = win || window, inside = !win, wx = w.screenX, wy = w.screenY, grip = Math.min(dx, 300);
+    let moved = from !== e, failed = false;
+    // указатель ловит страница, а не закладка: закладка по дороге может переехать в другое окно
     const root = w.document.documentElement;
     root.setPointerCapture(e.pointerId);
+    const point = (m) => (inside ? { x: m.clientX, y: m.clientY } : inner(m));
+    // над самим полем: шапка и адресная строка браузера — уже за краем
+    const over = (m) => {
+      const p = point(m);
+      return p.x >= 0 && p.y >= 0 && p.x <= innerWidth && p.y <= innerHeight;
+    };
+    const onStrip = (m) => {
+      const p = point(m), r = strip.getBoundingClientRect();
+      return canDock() && p.x >= r.left && p.x <= r.right && p.y >= r.top && p.y <= r.bottom;
+    };
     const move = (m) => {
-      if (!moved && Math.hypot(m.screenX - sx, m.screenY - sy) < 4) return;
+      if (!moved && Math.hypot(m.screenX - from.screenX, m.screenY - from.screenY) < 6) return;
       moved = true;
-      if (!inside) return w.moveTo(wx + m.screenX - sx, wy + m.screenY - sy);
+      strip.classList.toggle("drop", onStrip(m));
+      if (!inside) return w.moveTo(wx + m.screenX - from.screenX, wy + m.screenY - from.screenY);
       const gone = m.clientX < 0 || m.clientY < 0 || m.clientX > innerWidth || m.clientY > innerHeight;
-      if (gone && !win && !failed) failed = !out({ x: m.screenX - Math.min(dx, 300), y: m.screenY - 15 });
-      if (win) win.moveTo(Math.round(m.screenX - Math.min(dx, 300)), Math.round(m.screenY - 15));
-      else {
-        const at = { x: m.clientX - dx, y: m.clientY - dy };
-        save(POS, at);
-        place(at);
-      }
+      if (gone && !win && !failed) failed = !out({ x: m.screenX - grip, y: m.screenY - 15 });
+      if (win) return win.moveTo(Math.round(m.screenX - grip), Math.round(m.screenY - 15));
+      const at = { x: m.clientX - dx, y: m.clientY - dy };
+      save(POS, at);
+      place(at);
     };
     const end = (m) => {
       for (const [k, f] of [["pointermove", move], ["pointerup", end], ["pointercancel", end]]) root.removeEventListener(k, f);
+      strip.classList.remove("drop");
       if (!moved) return;
-      if (win && over(m) && m.type === "pointerup") dock(m, dx, dy);
-      else if (win) remember();
-      if (failed) blocked();
+      const up = m.type === "pointerup";
+      if (up && onStrip(m)) {
+        const x = point(m).x, o = back();
+        docked(x);
+        o?.close();
+      } else if (up && win && over(m)) {
+        const p = point(m);
+        save(POS, { x: p.x - dx, y: p.y - dy });
+        back().close();
+      } else if (win) remember();
+      // окно не открылось, пока тянули (браузер не дал), — ещё раз при отпускании
+      else if (failed && !(up && !over(m) && out({ x: m.screenX - grip, y: m.screenY - 15 }))) blocked();
     };
     for (const [k, f] of [["pointermove", move], ["pointerup", end], ["pointercancel", end]]) root.addEventListener(k, f);
+    if (moved) move(e);
+  }
+  head.addEventListener("pointerdown", (e) => {
+    if (!active || e.button !== 0 || e.target.closest("button")) return;
+    e.preventDefault();
+    const r = panel.getBoundingClientRect();
+    grab(e, e.clientX - r.left, e.clientY - r.top);
   });
   addEventListener("pagehide", () => {
     remember();
@@ -111,22 +131,20 @@ export function createFloat(panel, head, { title, closed, blocked, opened }) {
     get win() {
       return win;
     },
-    // панель открыта (в прошлый раз была отдельным окном — снова там) или закрыта
-    show(on) {
+    grab,
+    // панель открыта окном (в прошлый раз была отдельным — снова там; field — на поле в любом случае) или закрыта
+    show(on, field) {
       const first = on && !active;
       active = on;
       head.classList.toggle("float-head", on);
-      if (first && load(OUT) && !win) out();
+      if (on && !win && panel.parentNode !== home) home.append(panel);
+      if (first && !field && load(OUT) && !win) out();
       if (!on && win) {
         back().close();
         save(OUT, true);
       }
       if (win) win.document.title = title();
       place();
-    },
-    toggle() {
-      if (win) return void back().close();
-      if (!out()) blocked();
     },
   };
 }
