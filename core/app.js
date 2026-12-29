@@ -361,6 +361,7 @@ function dragTab(e, tab, k) {
     if (out && !win) win = openView(k, m.screenX, m.screenY);
     if (win) win.moveTo(Math.round(m.screenX - 60), Math.round(m.screenY - 15));
     ghost.hidden = !!win && out;
+    tab.classList.toggle("away", !!win && out);
     ghost.classList.toggle("out", out);
     ghost.style.left = r0.left + m.clientX - x0 + "px";
     ghost.style.top = (out ? r0.top + m.clientY - y0 : r0.top) + "px";
@@ -368,7 +369,7 @@ function dragTab(e, tab, k) {
   tab.onpointerup = tab.onpointercancel = (m) => {
     tab.onpointermove = tab.onpointerup = tab.onpointercancel = null;
     ghost?.remove();
-    tab.classList.remove("drag");
+    tab.classList.remove("drag", "away");
     if (!moved) return showView(k);
     if (win && out) return detached(k, win);
     win?.close();

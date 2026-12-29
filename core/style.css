@@ -1455,6 +1455,19 @@ body.no-side .work {
   opacity: 0.4;
 }
 
+/* закладку унесли отдельным окном — в полосе её уже нет, она едет с окном */
+.tab.drag.away {
+  visibility: hidden;
+  max-width: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
+/* над отдельным окном перетаскиваемой закладки и её рамки не видно */
+.tab-ghost[hidden] {
+  display: none;
+}
+
 /* перетаскиваемая закладка — над всем окном; ниже полосы — с рамкой будущего окна */
 .tab-ghost {
   position: fixed;
