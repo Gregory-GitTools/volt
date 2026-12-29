@@ -790,11 +790,11 @@ export function createCalculator(ctx, el) {
     // FAMILY AutoCAD Electrical — код семейства; выбрать другой — то же, что сменить «Семейство»
     {
       const r = h("div", "field-row");
-      const fs = select(famList.map((f) => [f, f]), b.fam, (v) => {
+      const fs = select(famList.map((f) => [f, `${f} — ${famName(f, lang)}`]), b.fam, (v) => {
         refam(v);
         ctx.change();
       });
-      fs.title = famName(b.fam, lang);
+      fs.title = `${b.fam} — ${famName(b.fam, lang)}`;
       r.append(h("span"), h("label", null, esc(t("family"))), aceCell("FAMILY"), fs);
       ab.append(r);
     }
