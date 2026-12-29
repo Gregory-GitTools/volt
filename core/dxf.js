@@ -338,8 +338,11 @@ function famOf(ins, tag) {
   if (by) return /EMERGENCY|АВАР/i.test(Object.values(ins.attrs).join(" ")) && by === "PB" ? "ES" : by;
   if (/^[HV]CB\d*THI/.test(nm) && byArticle(ins) === "MP") return "MP";
   if (/^(DS|CB)$/.test(f) && /^\s*g[GLRM]\s*\d/i.test(ins.attrs.RATING1 || "")) return "FU";
+  // лампу рисуют символом автомата: цвет в описании и нет номинала
+  if (/^(DS|CB)$/.test(f) && LAMP.test(ins.attrs.DESC1 || "") && !ins.attrs.RATING1) return "LT";
   if (/^(CR|MS)$/.test(f)) {
-    if (/\brelay\b|реле/i.test([1, 2, 3].map((n) => ins.attrs["DESC" + n] || "").join(" "))) return "KA";
+    // реле: так и названо, переключающие контакты (2CO) или изготовитель реле
+    if (/\brelay\b|реле|\d\s*CO\b/i.test([1, 2, 3].map((n) => ins.attrs["DESC" + n] || "").join(" ")) || RELAY_MFG.test(ins.attrs.MFG || "")) return "KA";
     // ни одного вывода — упор, пластина, блокировка: деталь, а не контактор
     if (!ins.pins.length && ins.attrs.CAT && !ins.kids) return "PART";
   }
@@ -354,6 +357,8 @@ function famOf(ins, tag) {
   if (!ins.pins.length && !ins.attrs.TAG2) return "PART";
   return lib.famByTag(tag) || "LD";
 }
+const LAMP = /^\s*(WHITE|RED|GREEN|YELLOW|BLUE|ORANGE|AMBER|БЕЛ|КРАСН|ЗЕЛ|ЖЁЛТ|ЖЕЛТ|СИН)/i;
+const RELAY_MFG = /\b(finder|relpol)\b/i;
 // автомат защиты двигателя от обычного отличает уставка: «set 7.0A», «6.0…10A»
 const byArticle = (ins) => (/\bset\s*\d|\d\s*(\.{2,3}|…|-)\s*\d+\s*A\b/i.test([1, 2, 3].map((n) => ins.attrs["DESC" + n] || "").join(" ")) ? "MP" : "CB");
 // уточнить аппарат по тому, как он нарисован: число полюсов и их выводы сверху и снизу, уставка, напряжение катушки, сечение
@@ -400,8 +405,8 @@ export function importInto(p, buf) {
   const D = parse(decode(buf));
   const { prims, inserts } = flatten(D);
   if (!prims.length) return null;
-  // обозначение: TAG1, у закреплённых — TAG1F, у клемм — клеммник TAGSTRIP; рамки листов — не аппараты
-  const tagOf = (x) => x.attrs.TAG1 || x.attrs.TAG1F || x.attrs.TAGSTRIP || "";
+  // обозначение: TAG1, у закреплённых — TAG1F, у клеммы — «клеммник:номер», каждая клемма — свой компонент; рамки листов — не аппараты
+  const tagOf = (x) => x.attrs.TAG1 || x.attrs.TAG1F || (x.attrs.TAGSTRIP ? x.attrs.TAGSTRIP + (x.attrs.TERM01 ? ":" + x.attrs.TERM01 : "") : "");
   const tagged = inserts.filter((x) => tagOf(x) && !("WD_TB" in x.attrs) && !FRAME.test(x.name));
   const frames = inserts.filter((x) => "WD_TB" in x.attrs || FRAME.test(x.name)).map((x) => bboxOf(prims, x.from, x.to)).filter((b) => b[2] > b[0]);
   // аппараты: по обозначению — один блок; дочерние (контакты с TAG2) — к нему же
@@ -456,6 +461,16 @@ export function importInto(p, buf) {
     if (b) hits.push({ id: b.id, b: bboxOf(prims, ins.from, ins.to) });
   }
 
+  // изготовитель и артикул часто записаны только у первой клеммы клеммника — остальным от неё
+  const strips = new Map();
+  for (const x of tagged) if (x.attrs.TAGSTRIP && !x.attrs.TAG1) (strips.get(x.attrs.TAGSTRIP) || strips.set(x.attrs.TAGSTRIP, new Set()).get(x.attrs.TAGSTRIP)).add(byTag.get(tagOf(x)));
+  for (const set of strips.values()) {
+    const from = [...set].find((b) => b.attrs.CAT);
+    if (from) for (const b of set) for (const k of ["MFG", "CAT"]) if (!b.attrs[k] && from.attrs[k]) {
+      b.attrs[k] = from.attrs[k];
+      if (!b.on.includes(k)) b.on.push(k);
+    }
+  }
   for (const [tag, b] of byTag) refine(b, [...tagged, ...lost].filter((x) => (tagOf(x) || x.attrs.TAG2) === tag), kids.get(tag) || [], fromFile[b.id] || new Set());
   // в чертежах место у каждого аппарата бывает заполнено его же обозначением, а щит стоит в «Установке» — место щита оттуда
   const main = [...byTag.values()].filter((b) => b.fam !== "PART");
@@ -554,7 +569,13 @@ export function importInto(p, buf) {
   const tables = inserts.filter((x) => x.table?.length > 1).map((x) => x.table);
   const head = tables.find((d) => d[0].some((c) => /manufacturer|изготовитель|производитель/i.test(c)))?.[0];
   if (head) for (const d of tables) if (d[0] !== head && d[0].length === head.length && d[0].filter((c, i) => c === head[i]).length >= head.length - 1) d[0] = head;
-  const chain = power(p, D, inserts, byTag, tagOf, tables);
+  // в силовой цепочке клеммник — одно звено: его первая клемма
+  const unit = (x) => {
+    if (!x.attrs.TAGSTRIP || x.attrs.TAG1) return byTag.get(tagOf(x) || x.attrs.TAG2);
+    const set = strips.get(x.attrs.TAGSTRIP);
+    return set && [...set][0];
+  };
+  const chain = power(p, D, inserts, byTag, unit, tables);
   return { sheet, tables, chain, blocks: byTag.size, looks: looks.length, sheets: frames.length + (rest.length ? 1 : 0) };
 }
 
@@ -566,7 +587,7 @@ const POWER = new Set(["DS", "CB", "MP", "FU", "MS", "OL", "VF", "XF", "W0", "T0
 const WIRE = /wire|провод|abiliin/i;
 // выводы цепей управления: катушка A1/A2, расцепители C1/C2 и D1/D2, лампа X1/X2, блок-контакты 11…44 — силовую цепочку не соединяют
 const CTL_PIN = /^([A-EX]\d|\d\d)$/i;
-function power(p, D, inserts, byTag, tagOf, tables) {
+function power(p, D, inserts, byTag, unit, tables) {
   const segs = [];
   for (const e of D.ents) {
     if (!WIRE.test(get(e, 8, "")) || /^PE$/i.test(get(e, 8, "").trim())) continue;
@@ -586,7 +607,7 @@ function power(p, D, inserts, byTag, tagOf, tables) {
   });
   const nets = new Map();
   for (const ins of inserts) {
-    const b = byTag.get(tagOf(ins) || ins.attrs.TAG2);
+    const b = unit(ins);
     if (!b || !POWER.has(b.fam)) continue;
     for (const q of ins.pins) {
       const i = segs.findIndex((s) => on(q.x, q.y, s));
@@ -682,6 +703,7 @@ function power(p, D, inserts, byTag, tagOf, tables) {
   addLayer(p, 0);
   const src = addBlock(p, "SRC", 0, 0);
   src.attrs.DESC1 = "Ввод";
+  src.noSheet = true; // ввод нужен расчёту, на чертеже его нет — в «Не нарисованы» не идёт
   const row = (r) => {
     while (p.layers.length <= r) addLayer(p, p.layers.length);
     return p.layers[r];

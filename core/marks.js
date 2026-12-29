@@ -73,7 +73,8 @@ const devices = (p) => Object.values(p.blocks).filter((b) => !b.owner && !b.of &
 export function finder(p) {
   const map = new Map();
   for (const b of devices(p)) if (!map.has(bare(b.attrs.TAG1))) map.set(bare(b.attrs.TAG1), b);
-  return (m) => map.get(bare(split(m).tag)) || null;
+  // клемма — свой компонент «X1:3»: сначала вся бирка, потом аппарат до двоеточия
+  return (m) => map.get(bare(m)) || map.get(bare(split(m).tag)) || null;
 }
 
 // «аппарат:вывод» → проводов по схеме; только аппараты, нарисованные на листах Volt (у чертежа из файла провода — рисунок)

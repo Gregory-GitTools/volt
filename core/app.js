@@ -25,20 +25,20 @@ const $ = (id) => document.getElementById(id);
 const phone = matchMedia("(max-width: 600px)");
 document.documentElement.lang = getLang();
 
-// режимы барабана; ready — сделан, phone — доступен на телефоне; tone — цвет значка
+// режимы барабана; ready — сделан, phone — доступен на телефоне
 const MODES = [
-  { key: "calc", ready: true, phone: true, tone: "#1a73e8" },
-  { key: "line", ready: true, tone: "#43a047" },
-  { key: "principal", ready: true, tone: "#fb8c00" },
-  { key: "control", ready: true, tone: "#7c4dff" },
-  { key: "strips", ready: true, tone: "#6d4c41" },
-  { key: "cables", ready: true, tone: "#c0ca33" },
-  { key: "marking", ready: true, tone: "#00acc1" },
-  { key: "spec", ready: true, tone: "#ec407a" },
-  { key: "catalog", ready: true, tone: "#90a4ae" },
-  { key: "plc", tone: "#039be5" },
-  { key: "chart", ready: true, tone: "#e53935" },
-  { key: "settings", ready: true, phone: true, tone: "#546e7a" },
+  { key: "calc", ready: true, phone: true },
+  { key: "line", ready: true },
+  { key: "principal", ready: true },
+  { key: "control", ready: true },
+  { key: "strips", ready: true },
+  { key: "cables", ready: true },
+  { key: "marking", ready: true },
+  { key: "spec", ready: true },
+  { key: "catalog", ready: true },
+  { key: "plc" },
+  { key: "chart", ready: true },
+  { key: "settings", ready: true, phone: true },
 ];
 
 let modesOpen = false; // барабан режимов
@@ -203,7 +203,7 @@ $("scheme").addEventListener("touchend", (e) => {
   if (e.touches.length < 2) pinch.d = 0;
 });
 const sheet = () => (onSheet() ? sheets[ctx.view].mod : onMarks() ? marking : onStrips() ? strips : onCables() ? cables : onSpec() ? spec : onBase() ? base : calc); // куда ставить и что удалять
-const view = createView({ scheme: $("scheme"), el: () => zoomEl(zoomKey()), key: zoomKey, zoom: zoomNow, zoomTo, onTool: () => renderRail() });
+const view = createView({ scheme: $("scheme"), el: () => zoomEl(zoomKey()), key: zoomKey, zoom: zoomNow, zoomTo, onTool: () => renderRail(), tags: viewTags, find: findTag });
 const chart = createChart(ctx, $("chart"));
 
 // ---------- отмена (Ctrl+Z) и возврат (Ctrl+Y): снимок модели после каждого изменения; набор в поле — одним шагом ----------
@@ -553,6 +553,25 @@ function showPlace(a) {
   sc.scrollTop += d.top + at.y * z - (s.top + sc.clientHeight / 2);
 }
 
+const drawnHere = () => new Set(ctx.p.sheets?.[ctx.view]?.dxf?.hits.map((x) => x.id) || Object.keys(ctx.p.sheets?.[ctx.view]?.items || {}));
+// поиск в поле: обозначения аппаратов этого вида — сперва нарисованные здесь
+function viewTags() {
+  const here = drawnHere();
+  const all = Object.values(ctx.p.blocks).filter((b) => b.attrs.TAG1);
+  const tags = (l) => l.map((b) => b.attrs.TAG1).sort((x, y) => x.localeCompare(y, undefined, { numeric: true }));
+  return [...new Set([...tags(all.filter((b) => here.has(b.id))), ...tags(all.filter((b) => !here.has(b.id)))])];
+}
+// точное обозначение, без него — начало («X1» — первая клемма X1); большие и малые буквы, «-» впереди не важны
+function findTag(q) {
+  const bare = (s) => s.toUpperCase().replace(/^[-=+]+/, "");
+  const want = bare(q), list = viewTags().map((t) => [t, bare(t)]);
+  const tag = (list.find(([, t]) => t === want) || list.find(([, t]) => t.startsWith(want)) || [])[0];
+  const b = tag && Object.values(ctx.p.blocks).find((x) => x.attrs.TAG1 === tag);
+  if (!b) return false;
+  showPlace(drawnHere().has(b.id) ? { id: b.id, view: ctx.view } : { id: b.id }); // нет на этом виде — там, где есть
+  return true;
+}
+
 // ---------- прошлое окно: открытый проект, выбранное, левая панель, барабан аппаратуры ----------
 function saveSession() {
   if (solo) return;
@@ -620,7 +639,7 @@ function modeOn(k) {
 const isOpen = (k) => (k === "catalog" && baseOn) || (VIEWS.includes(k) ? !!ctx.p && (tabs.includes(k) || [...away.values()].some((l) => l.includes(k))) : modeOn(k));
 const modeReady = (m) => m.ready && (!phone.matches || m.phone);
 
-// кнопка: значок цветом tone; подпись слева (видна в барабане); включённая — с крестиком в углу.
+// кнопка: значки одного цвета, цветной — только лампа (tone — цвет линзы); подпись слева (видна в барабане); включённая — с крестиком в углу.
 // Нажатие никогда не пропадает: у кнопки с крестиком оно убирает крестик (off), где бы ни нажали;
 // x: false — без крестика (вид), но повторное нажатие так же выключает
 function btn(svg, title, on, onClick, opts = {}) {
@@ -684,15 +703,15 @@ function partBtn(it, next, point = false) {
   const f = typeof it === "string" ? it : it.icon || it.fam;
   const name = (c) => (point && t("pt" + c) !== "pt" + c ? t("pt" + c) : famName(c, getLang()));
   const label = typeof it === "string" ? name(it) : it.fam && !it.attrs ? name(it.fam) : t(it.key);
-  const tone = LENS[it.attrs?.LCOLOR] || famTone(f);
+  const tone = LENS[it.attrs?.LCOLOR];
   if (it.items) {
-    const b = btn(icon(f), label, false, () => openSub(it, b, next), { tone, label: true, cls: "fam group" });
+    const b = btn(icon(f), label, false, () => openSub(it, b, next), { tone, label: true, cls: "fam group" + (tone ? " lens" : "") });
     return b;
   }
   return btn(icon(f), label, false, () => {
     sheet().place(f, it.attrs, point);
     pick();
-  }, { tone, label: true, cls: "fam" });
+  }, { tone, label: true, cls: "fam" + (tone ? " lens" : "") });
 }
 
 // ---------- движение: с оттяжкой и инерцией, появление и угасание нелинейные ----------
@@ -726,7 +745,7 @@ function followThreads(ms) {
 // ---------- сворачивание: 5 с покоя; после выбора — через 1 с (успеть отменить или выбрать другое);
 // барабаны по очереди, материнский — ещё через 1 с, чтобы успеть его подхватить ----------
 const FOLD_MS = 5000, PICK_MS = 1000, CATCH_MS = 1000, CANCEL_STEP = 220;
-let foldTimer = 0, steps = [], picking = false;
+let foldTimer = 0, steps = [], picking = false, thawed = false; // thawed — выбор сделан: поле живое, пока барабаны уходят
 const anyOpen = () => modesOpen || partsOpen || viewOpen;
 function stopFold() {
   clearTimeout(foldTimer);
@@ -740,11 +759,12 @@ function idle(ms = FOLD_MS) {
 // выбрана функция барабана
 function pick() {
   picking = true;
+  thawed = true;
+  veil.classList.remove("on");
   idle(PICK_MS);
 }
 // кнопку вытянули на поле — поле снова живое, барабаны уходят как после выбора
 function dragOut() {
-  veil.classList.remove("on");
   pick();
 }
 function foldAll(gap = CATCH_MS) {
@@ -843,8 +863,7 @@ function drawThreads() {
       if (c.hidden) continue;
       const b = c.firstElementChild, r = b.getBoundingClientRect();
       const ex = r.right - 10, ey = r.top + r.height / 2, mx = (ax + ex) / 2;
-      const tone = "#8f96a0"; // нити — цветом значков
-      out += `<path d="M${ax} ${ay}C${mx} ${ay} ${mx} ${ey} ${ex} ${ey}" stroke="${tone}" opacity="${((+c.style.opacity || 1) * 0.5 * fade).toFixed(2)}"/>`;
+      out += `<path d="M${ax} ${ay}C${mx} ${ay} ${mx} ${ey} ${ex} ${ey}" opacity="${((+c.style.opacity || 1) * 0.5 * fade).toFixed(2)}"/>`;
     }
   };
   if (!viewDrum.el.hidden) branch(viewDrum, viewBtn);
@@ -926,6 +945,7 @@ const SWAP_MS = 340 + 480;
 let swapTimer = 0;
 function toggleDrum(k) {
   clearTimeout(swapTimer);
+  thawed = false;
   const open = { view: viewOpen, modes: modesOpen, parts: partsOpen };
   const other = Object.keys(open).some((o) => o !== k && open[o]);
   const set = (v) => (k === "view" ? (viewOpen = v) : k === "modes" ? (modesOpen = v) : (partsOpen = v));
@@ -951,7 +971,7 @@ function fillRail(intro) {
   viewBtn.replaceChildren(btn(UI[tool], t(tool), viewOpen, () => {
     if (!ctx.p || onMarks()) return;
     toggleDrum("view");
-  }, { pale: !ctx.p || onMarks(), tone: MAIN_TONE, label: true }));
+  }, { pale: !ctx.p || onMarks(), label: true }));
   const wasView = !viewDrum.el.hidden && !fading.has(viewDrum);
   viewDrum.set(VIEW_CMDS.map((k) => {
     const ready = !!ctx.p && (k !== "zPrev" || view.hasPrev()) && (k !== "zObject" || view.hasSelected());
@@ -961,50 +981,38 @@ function fillRail(intro) {
       else pick();
       view.run(k);
       renderRail();
-    }, { pale: !ready, off: k === "select" ? null : () => (view.stop(), pick()), x: false, tone: VIEW_TONE, label: true });
+    }, { pale: !ready, off: k === "select" ? null : () => (view.stop(), pick()), x: false, label: true });
   }), wasView);
   // значок один и тот же: открытых окон много, и кнопка — ко всем сразу
-  modeBtn.replaceChildren(btn(UI.windows, t("windows"), modesOpen, () => toggleDrum("modes"), { tone: MAIN_TONE, label: true }));
+  modeBtn.replaceChildren(btn(UI.windows, t("windows"), modesOpen, () => toggleDrum("modes"), { label: true }));
   const wasModes = !modesDrum.el.hidden && !fading.has(modesDrum), wasParts = !partsDrum.el.hidden && !fading.has(partsDrum);
   modesDrum.set(MODES.map((m) => {
     const ready = modeReady(m);
     return btn(UI[m.key], t(m.key), ready && modeOn(m.key), () => {
       pickMode(m, ready);
       if (ready) pick();
-    }, { pale: !ready, open: ready && isOpen(m.key), off: () => modeOff(m.key), tone: m.tone, label: true });
+    }, { pale: !ready, open: ready && isOpen(m.key), off: () => modeOff(m.key), label: true });
   }), wasModes);
   partsBtn.replaceChildren(btn(UI.parts, t("parts"), partsOpen, () => {
     if (!ctx.p || onMarks()) return;
     toggleDrum("parts");
-  }, { pale: !ctx.p || onMarks(), tone: MAIN_TONE, label: true }));
+  }, { pale: !ctx.p || onMarks(), label: true }));
   saveSession();
   partsDrum.set(parts().map((f) => partBtn(f, 0)), wasParts);
   showOrFold(viewDrum, viewOpen, wasView);
   showOrFold(modesDrum, modesOpen, wasModes);
   showOrFold(partsDrum, partsOpen, wasParts);
   sizeDrums();
-  veil.classList.toggle("on", anyOpen());
+  if (!anyOpen()) thawed = false;
+  veil.classList.toggle("on", anyOpen() && !thawed);
   if (intro && viewOpen && !wasView) viewDrum.intro();
   if (intro && modesOpen && !wasModes) modesDrum.intro();
   if (intro && partsOpen && !wasParts) partsDrum.intro();
   if (intro && anyOpen()) idle();
 }
 
-const VIEW_TONE = "#5c6bc0";
-const MAIN_TONE = "#8ab4f8"; // три кнопки рейки — одного цвета
-
-// цвет значка аппарата по группе
-// исполнение лампы или кнопки — значок цвета линзы
+// цвет значка — только у лампы и кнопки с подсветкой: цвет линзы
 const LENS = { WHITE: "#9aa0a6", RED: "#e53935", GREEN: "#43a047", YELLOW: "#f9a825", BLUE: "#1e88e5", ORANGE: "#fb8c00" };
-function famTone(f) {
-  if (ACCESSORIES.includes(f)) return "#039be5";
-  if (CONTROL.includes(f)) return "#00897b";
-  if (["CB", "MP", "FU", "OL"].includes(f)) return "#e53935";
-  if (["ATS", "DS", "MS"].includes(f)) return "#fb8c00";
-  if (["VF", "XF", "SRC", "LINE", "SOURCES"].includes(f)) return "#7c4dff";
-  if (["MO", "LD"].includes(f)) return "#1a73e8";
-  return "#43a047";
-}
 
 function pickMode(m, ready) {
   if (!ready) return toast(m.ready ? t("phoneOnly") : t("soon"));

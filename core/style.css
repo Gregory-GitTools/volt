@@ -7,7 +7,7 @@
   --panel-hover: #353e4b;
   --text: #e8eaed;
   --muted: #9aa0a6;
-  --label: #c4c8ce; /* подписи кнопок — светло-серые */
+  --label: #8d939b; /* подписи кнопок — бледно-серые */
   --btn: #8f96a0; /* все значки кнопок — один цвет */
   --kant: #4a5361; /* кант кнопок — темнее значка */
   --line: #3d4655;
@@ -119,6 +119,11 @@ svg {
 }
 
 /* открытое приколото гвоздиком — тонкая линия без кружка; гвоздик по мотивам Lucide «pin» (ISC) */
+/* цветной значок — только у лампы: цвет линзы */
+.btn.lens {
+  color: var(--tone);
+}
+
 .btn > .x {
   position: absolute;
   top: -7px;
@@ -219,12 +224,13 @@ svg {
   background: color-mix(in srgb, var(--soft) 55%, transparent);
   opacity: 0;
   pointer-events: none;
-  transition: opacity 0.6s cubic-bezier(0.22, 0.61, 0.36, 1);
 }
 
+/* заморозка наплывает плавно, а после выбора уходит сразу */
 .veil.on {
   opacity: 1;
   pointer-events: auto;
+  transition: opacity 0.6s cubic-bezier(0.22, 0.61, 0.36, 1);
 }
 
 /* барабан группы — левее на шаг значка */
@@ -250,6 +256,7 @@ svg {
 
 .threads path {
   fill: none;
+  stroke: var(--btn);
   stroke-width: 1.3;
 }
 
@@ -1405,6 +1412,15 @@ body.no-side .work {
   width: 80px;
 }
 
+.view-ask.find > .inp {
+  width: 160px;
+}
+
+/* не нашлось — кант поля красный, пока не поправят */
+.view-ask.miss > .inp {
+  border-color: #c0504d;
+}
+
 /* закладки видов — как вкладки документов AutoCAD; утащить с полосы — вид в своём окне */
 .tabs {
   flex: none;
@@ -1433,6 +1449,7 @@ body.no-side .work {
   background: #313946;
   color: var(--muted);
   font-size: 12px;
+  text-transform: uppercase; /* как заголовки разделов */
   white-space: nowrap;
   cursor: pointer;
   user-select: none;

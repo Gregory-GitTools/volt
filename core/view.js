@@ -2,12 +2,12 @@
 // все, в динамике, с заданием масштаба, центра, объект.
 // Поле — прокручиваемый scheme, у содержимого свой CSS zoom. Командам, которым нужно место на поле, — прозрачный слой над ним;
 // Esc или правая кнопка — выход
-export const VIEW_CMDS = ["select", "zHand", "zExtents", "zWindow", "zPrev", "zRealtime", "zAll", "zDynamic", "zScale", "zCenter", "zObject"];
+export const VIEW_CMDS = ["select", "zHand", "zExtents", "zWindow", "zPrev", "zRealtime", "zAll", "zDynamic", "zScale", "zCenter", "zObject", "zFind"];
 const ON_FIELD = ["zHand", "zWindow", "zRealtime", "zDynamic", "zCenter"];
-export const needsField = (k) => ON_FIELD.includes(k) || k === "zScale";
+export const needsField = (k) => ON_FIELD.includes(k) || k === "zScale" || k === "zFind";
 
 // api: scheme — прокручиваемое поле; el() — текущий лист; key() — чей масштаб; zoom() — масштаб; zoomTo(z, x, y) — задать;
-// onTool() — команда началась или кончилась
+// onTool() — команда началась или кончилась; tags() — обозначения аппаратов; find(tag) — показать аппарат, нашёлся ли
 export function createView(api) {
   const { scheme } = api;
   let tool = null, end = null, dynWheel = null;
@@ -255,6 +255,31 @@ export function createView(api) {
           api.zoomTo(v / 100);
         }
       };
+      inp.onblur = () => stop();
+    },
+    // найти: обозначение аппарата — выбран и в середине поля
+    zFind() {
+      start("zFind");
+      layer.hidden = true;
+      const ask = document.createElement("label");
+      ask.className = "view-ask find";
+      ask.innerHTML = `<input class="inp" list="view-tags" spellcheck="false"><datalist id="view-tags"></datalist>`;
+      const inp = ask.firstChild;
+      ask.lastChild.append(...api.tags().map((t) => Object.assign(document.createElement("option"), { value: t })));
+      const r = scheme.getBoundingClientRect();
+      ask.style.left = r.left + r.width / 2 + "px";
+      ask.style.top = r.top + 12 + "px";
+      document.body.append(ask);
+      inp.focus();
+      end = () => ask.remove();
+      inp.onkeydown = (e) => {
+        if (e.key === "Escape") return stop();
+        if (e.key !== "Enter" || !inp.value.trim()) return;
+        // не нашёлся — поле остаётся: поправить и ещё раз
+        if (!api.find(inp.value.trim())) return ask.classList.add("miss");
+        stop();
+      };
+      inp.oninput = () => ask.classList.remove("miss");
       inp.onblur = () => stop();
     },
     select: () => stop(), // стрелка — обычная работа с полем
