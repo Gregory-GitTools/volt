@@ -14,6 +14,7 @@ import { createView, VIEW_CMDS, needsField } from "./view.js";
 import { createCalculator } from "../modules/calculator.js";
 import { createSheet } from "../modules/sheet.js";
 import { createMarking } from "../modules/marking.js";
+import { createStrips } from "../modules/strips.js";
 import { createChart } from "../modules/chart.js";
 
 const $ = (id) => document.getElementById(id);
@@ -26,6 +27,7 @@ const MODES = [
   { key: "line", ready: true, tone: "#43a047" },
   { key: "principal", ready: true, tone: "#fb8c00" },
   { key: "control", ready: true, tone: "#7c4dff" },
+  { key: "strips", ready: true, tone: "#6d4c41" },
   { key: "marking", ready: true, tone: "#00acc1" },
   { key: "plc", tone: "#039be5" },
   { key: "chart", ready: true, tone: "#e53935" },
@@ -73,7 +75,7 @@ const ctx = {
     if (phone.matches && sel.type !== "project") showSide(true);
     renderAll(true);
     // маркировка в другом окне покажет бирки этого аппарата
-    if (ctx.view !== "marking" && sel.type === "block") link.postMessage({ do: "device", p: ctx.p.id, id: sel.id });
+    if (!onTable() && sel.type === "block") link.postMessage({ do: "device", p: ctx.p.id, id: sel.id });
   },
   goto: (a, quiet) => goto(a, quiet),
   // внешний вид аппарата: из Layout проекта, иначе из базы по производителю и артикулу
@@ -111,15 +113,21 @@ const markEl = document.createElement("div");
 $("scheme").append(markEl);
 const marking = createMarking(ctx, markEl, calc);
 const onMarks = () => !!ctx.p && ctx.view === "marking";
+// клеммник — такая же таблица
+const stripEl = document.createElement("div");
+$("scheme").append(stripEl);
+const strips = createStrips(ctx, stripEl, calc);
+const onStrips = () => !!ctx.p && ctx.view === "strips";
+const onTable = () => onMarks() || onStrips();
 const onSheet = () => !!ctx.p && SHEETS.includes(ctx.view);
 
 // масштаб рабочего поля, а не браузера: Ctrl+колесо (и щипок тачпада), Ctrl+плюс/минус/0, два пальца на экране.
 // У калькулятора и каждого листа свой масштаб, точка под курсором остаётся на месте
 const ZOOM_MIN = 0.1, ZOOM_MAX = 4;
 const zooms = JSON.parse(localStorage.getItem("volt-zoom") || "{}");
-const zoomKey = () => (onSheet() || onMarks() ? ctx.view : "calc");
-const zoomEl = (k) => (k === "calc" ? calcEl : k === "marking" ? markEl : sheets[k].el);
-for (const k of ["calc", ...SHEETS, "marking"]) zoomEl(k).style.zoom = zooms[k] || 1;
+const zoomKey = () => (onSheet() || onTable() ? ctx.view : "calc");
+const zoomEl = (k) => (k === "calc" ? calcEl : k === "marking" ? markEl : k === "strips" ? stripEl : sheets[k].el);
+for (const k of ["calc", ...SHEETS, "strips", "marking"]) zoomEl(k).style.zoom = zooms[k] || 1;
 // линии листов и калькулятора — в один пиксель экрана, как AutoCAD, при любой плотности экрана и масштабе поля
 const hair = () => ["calc", ...SHEETS].forEach((k) => zoomEl(k).style.setProperty("--hair", 1 / devicePixelRatio / (+zoomEl(k).style.zoom || 1) + "px"));
 const watchDpr = () => matchMedia(`(resolution: ${devicePixelRatio}dppx)`).addEventListener("change", () => (hair(), watchDpr()), { once: true });
@@ -168,7 +176,7 @@ $("scheme").addEventListener("touchmove", (e) => {
 $("scheme").addEventListener("touchend", (e) => {
   if (e.touches.length < 2) pinch.d = 0;
 });
-const sheet = () => (onSheet() ? sheets[ctx.view].mod : onMarks() ? marking : calc); // куда ставить и что удалять
+const sheet = () => (onSheet() ? sheets[ctx.view].mod : onMarks() ? marking : onStrips() ? strips : calc); // куда ставить и что удалять
 const view = createView({ scheme: $("scheme"), el: () => zoomEl(zoomKey()), key: zoomKey, zoom: zoomNow, zoomTo, onTool: () => renderRail() });
 const chart = createChart(ctx, $("chart"));
 
@@ -207,9 +215,11 @@ function renderAll(side = true) {
   track();
   saveSession();
   calc.render();
-  calcEl.hidden = onSheet() || onMarks();
+  calcEl.hidden = onSheet() || onTable();
   markEl.hidden = !onMarks();
   if (onMarks()) marking.render();
+  stripEl.hidden = !onStrips();
+  if (onStrips()) strips.render();
   for (const k of SHEETS) {
     const on = onSheet() && ctx.view === k;
     sheets[k].el.hidden = !on;
@@ -225,7 +235,7 @@ function renderAll(side = true) {
 
 // ---------- закладки: нажать — вид; перетащить по полосе — порядок; утащить с полосы — вид в своём окне,
 // его можно поставить на другой монитор; окна одного проекта видят изменения друг друга ----------
-const VIEWS = ["calc", ...SHEETS, "marking"];
+const VIEWS = ["calc", ...SHEETS, "strips", "marking"];
 function renderTabs() {
   const bar = $("tabs");
   bar.hidden = phone.matches;
@@ -420,6 +430,7 @@ link.onmessage = ({ data: d }) => {
   if (d.do === "taken") return answered?.(d.n);
   if (!ctx.p || d.p !== ctx.p.id) return;
   if (d.do === "device" && onMarks()) return marking.showDevice(d.id);
+  if (d.do === "device" && onStrips()) return strips.showDevice(d.id);
   // аппарат выбрали в другом окне — выбран и здесь: подсвечен на любом виде
   if (d.do === "device") {
     if (!ctx.p.blocks[d.id] || (ctx.sel.type === "block" && ctx.sel.id === d.id)) return;

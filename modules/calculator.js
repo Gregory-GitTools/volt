@@ -6,6 +6,7 @@ import { termList, termOf } from "../core/terms.js";
 import * as M from "../core/model.js";
 import { loads, above } from "../core/calc.js";
 import { framesSvg, placeOf } from "../core/frames.js";
+import { localize, settle } from "../core/locate.js";
 import { small, icon, UI } from "../core/symbols.js";
 import { t, getLang } from "../core/i18n.js";
 import * as store from "../core/store.js";
@@ -381,9 +382,12 @@ export function createCalculator(ctx, el) {
       if (b.layer === pr.layers[li].id && b.col === col) return;
       M.moveBlock(pr, payload.id, li, col);
       M.trimEdges(pr);
+      localize(pr);
       ctx.sel = { type: "block", id: payload.id };
     } else {
       const b = M.addBlock(pr, payload.fam, li, col);
+      settle(pr, b);
+      localize(pr);
       ctx.sel = { type: "block", id: b.id };
     }
     ctx.change();
@@ -492,6 +496,8 @@ export function createCalculator(ctx, el) {
     else li = pr.layers.length - 1;
     if (li < 0) li = 0;
     const b = M.addBlock(pr, f, li, col);
+    settle(pr, b);
+    localize(pr);
     ctx.sel = { type: "block", id: b.id };
     ctx.change();
   }
@@ -824,6 +830,8 @@ export function createCalculator(ctx, el) {
       let inp;
       const set = (v) => {
         b.attrs[a.key] = a.type === "num" && v !== "" && !isNaN(+v.replace(",", ".")) ? +v.replace(",", ".") : v;
+        // другой щит — аппарат уходит в его точки
+        if (a.key === "LOC") localize(pr);
         ctx.change(a.key === "TAG1" || a.key === "POLES");
       };
       if (a.type === "sel") inp = select([["", ""], ...a.opts.map((o) => [o, a.say ? t(a.say + o) : o])], b.attrs[a.key], set);

@@ -84,6 +84,7 @@ function single(p, g, id, seen = new Set()) {
   const b = p.blocks[id];
   if (b.fam === "PW") return true;
   if (b.attrs.PH) return b.attrs.PH === "1";
+  if (FAMILIES[b.fam]?.kind === "load") return false; // двигатель без указанных фаз — трёхфазный
   if (seen.has(id)) return null;
   seen.add(id);
   let any = false;

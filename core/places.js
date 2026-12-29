@@ -37,7 +37,12 @@ function far(w, h, strip) {
 function zone(words, tile, x, y) {
   const near = (l, k, v) => l.sort((a, b) => Math.abs(a[k] - v) - Math.abs(b[k] - v))[0]?.s || "";
   const col = words.filter((w) => /^\d{1,2}$/.test(w.s) && w.y - tile.y < tile.h * 0.03), row = words.filter((w) => /^[A-Z]$/.test(w.s) && w.x - tile.x < tile.w * 0.03);
-  return col.length > 2 && row.length > 2 ? "." + near(row, "y", y) + near(col, "x", x) : "";
+  return col.length > 2 ? "." + (row.length > 2 ? near(row, "y", y) : "") + near(col, "x", x) : "";
+}
+// точка поля чертежа → ссылка «/3.B2»
+export function spot(tiles, x, y) {
+  const n = tiles.findIndex((t) => inside(t, { x, y }));
+  return n < 0 ? "" : `/${n + 1}` + zone(texts(tiles[n]), tiles[n], x, y);
 }
 // Места вывода term аппарата id: лучшее на каждом листе, ближние — первыми, общий вид щита (мелкие надписи) — последним.
 // hits — места всех аппаратов: номер, который ближе к соседнему аппарату, — его. strip(id) — это клеммник.

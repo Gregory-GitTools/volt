@@ -158,6 +158,7 @@ export const UI = {
   line: I('<path d="M12 2v4M12 18v4"/><rect x="9" y="6" width="6" height="5"/><path d="M12 11v2"/><circle cx="12" cy="15.5" r="2.5"/>'),
   principal: I('<path d="M6 2v6l-3 6M6 22v-8M12 2v6l-3 6M12 22v-8M18 2v6l-3 6M18 22v-8"/><path d="M4.5 11H16" stroke-dasharray="1.5 2"/>'),
   control: I('<path d="M3 4v16M21 4v16M3 8h5l3-3M14 8h7M3 16h6"/><rect x="9" y="13" width="7" height="6"/><path d="M16 16h5"/>'),
+  strips: I('<rect x="2.5" y="5" width="19" height="14" rx="1.5"/><path d="M8.8 5v14M15.2 5v14"/><circle cx="5.6" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="18.4" cy="12" r="1.2"/>'),
   marking: I('<path d="M2 12h3M9 5h11a1.5 1.5 0 0 1 1.5 1.5v11A1.5 1.5 0 0 1 20 19H9l-4-7z"/><path d="M11.5 10h6.5M11.5 14h6.5"/>'),
   plc: I('<rect x="6" y="4" width="12" height="16" rx="1"/><path d="M3 8h3M3 12h3M3 16h3M18 8h3M18 12h3M18 16h3"/>'),
   chart: I('<path d="M3 3v18h18"/><path d="M6 6c3 0 4 6 7 9s4 2 7 2"/><path d="M14 3v18" stroke-dasharray="2 2"/>'),

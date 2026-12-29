@@ -2377,6 +2377,94 @@ body.no-side .fold-row {
   text-decoration: underline;
 }
 
+/* ---------- клеммник: заголовок клеммника, номер клеммы рамкой, перемычка — точками с линией ---------- */
+.strip-table .strip-head td {
+  position: static;
+  font-weight: 600;
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+}
+
+.strip-table .strip-head .inp {
+  width: 110px;
+  font-weight: 600;
+  background: transparent;
+  border-color: transparent;
+}
+
+.strip-table .strip-head .inp:focus {
+  background: var(--panel);
+  border-color: var(--accent);
+}
+
+.strip-table .strip-head .muted {
+  font-weight: 400;
+}
+
+.strip-table .ts-c-t {
+  position: relative;
+  border-inline: 1px solid var(--muted);
+}
+
+.strip-table .ts-c-t > .inp {
+  width: calc(100% - 26px);
+  text-align: center;
+  font-weight: 600;
+}
+
+.ts-jump {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  width: 26px;
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+}
+
+.ts-jump::before {
+  content: "";
+  position: absolute;
+  left: 9px;
+  top: calc(50% - 4px);
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 1px solid var(--muted);
+  box-sizing: border-box;
+}
+
+.ts-jump.on::before {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.ts-jump::after {
+  content: "";
+  position: absolute;
+  left: 12px;
+  width: 2px;
+  top: 50%;
+  bottom: 50%;
+  background: var(--accent);
+}
+
+.ts-jump.next::after {
+  bottom: -1px;
+}
+
+.ts-jump.prev::after {
+  top: -1px;
+}
+
+.strip-table .ts-note::placeholder,
+.strip-table tr.ts-bad .ts-note::placeholder {
+  color: #f9a825;
+  opacity: 1;
+}
+
 .mark-panel {
   position: relative;
   flex: none;

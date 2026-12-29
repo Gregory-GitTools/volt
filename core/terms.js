@@ -5,10 +5,13 @@ import { poles, isWhole } from "./symbols.js";
 
 // проводники присоединения: полюсы аппарата (4-й — N); у символа целиком — фазы нагрузки, у управления — одна линия
 export function cond(b) {
+  // два полюса в однофазной цепи — фаза и нейтраль (у 24 В — плюс и минус)
+  if (!isWhole(b.fam) && poles(b) === 2 && b.attrs.PH === "1") return ["L1", "N"];
   if (!isWhole(b.fam)) return poles(b) === 4 ? ["L1", "L2", "L3", "N"] : ["L1", "L2", "L3"].slice(0, poles(b));
   const k = FAMILIES[b.fam]?.kind;
   if (b.fam === "PW") return ["L1", "N"];
   if (k === "ctl" || k === "acc") return ["L1"];
+  if (k === "source" && b.attrs.NEUT === "YES" && b.attrs.PH !== "1") return ["L1", "L2", "L3", "N"];
   return b.attrs.PH === "1" ? ["L1", "N"] : ["L1", "L2", "L3"];
 }
 // проводники на выходе: трансформатор на 250 В и ниже — два провода, правый — N; у блока питания — плюс и минус
@@ -39,7 +42,7 @@ function terms(b) {
   switch (b.fam) {
     case "MO": return { top: b.attrs.PH === "1" ? ["U1", "U2"] : ["U1", "V1", "W1"], bot: [] };
     case "LD": return { top: one(b), bot: [] };
-    case "SRC": case "LINE": return { top: [], bot: one(b) };
+    case "SRC": case "LINE": return { top: [], bot: b.attrs.PH === "1" ? one(b) : cond(b) };
     case "XF": return { top: ["1U", "1V", "1W"], bot: condOut(b).length === 2 ? ["2U", "2N"] : ["2U", "2V", "2W"] };
     case "VF": return { top: one(b), bot: ["U", "V", "W"] };
     case "LT": return { top: ["X1"], bot: ["X2"] };

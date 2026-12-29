@@ -4,9 +4,12 @@
 // Внешний вид аппарата на Layout ищется так: вставка с атрибутом P_TAG1 (посадочное место AutoCAD Electrical) или NAME = обозначению,
 // иначе надпись, равная обозначению аппарата, внутри наименьшего замкнутого контура, где других обозначений нет.
 // Силовая схема (провода слоя «ПРОВОДА») — цепочкой в калькулятор: ввод, шины, отходящие линии, кабели, двигатели.
-import { FAMILIES, ATTRS } from "./families.js";
+import { FAMILIES, ATTRS, LAMP_COLORS } from "./families.js";
 import { makeBlock, addLayer, addBlock } from "./model.js";
-import { famByTag } from "./library.js";
+import { localize } from "./locate.js";
+import { read as readStrips } from "./strips.js";
+import { spot } from "./places.js";
+import * as lib from "./library.js";
 
 const U = 3; // px в единице чертежа — как на листах Volt
 const r2 = (v) => Math.round(v * 100) / 100;
@@ -328,7 +331,18 @@ function toSvg(prims, B, k, cls = "") {
 // семейство: атрибут FAMILY, затем имя блока AutoCAD Electrical (H/V + семейство), затем буква обозначения
 const ACE_FAM = { CB: "CB", CR: "MS", PB: "PB", SS: "SS", LT: "LT", LS: "LS", PS: "PW", FU: "FU", DS: "DS", OL: "OL", MO: "MO", XF: "XF", T0: "T0", TRMS: "T0", MS: "MS", ES: "ES", CBL: "W0", TB: "T0", TS: "T0", PW: "PW", KA: "KA", VF: "VF", DR: "DR" };
 function famOf(ins, tag) {
-  const f = (ins.attrs.FAMILY || "").toUpperCase();
+  const f = (ins.attrs.FAMILY || "").toUpperCase(), nm = ins.name.toUpperCase().replace(/^\*/, "");
+  // символ говорит о семействе вернее, чем FAMILY: лампу и кнопку часто копируют из автомата вместе с его атрибутами
+  const by = nm.match(/^[HV](LT|PB|PW)/)?.[1];
+  if (by === "LT" && ins.lit) return "PB";
+  if (by) return /EMERGENCY|АВАР/i.test(Object.values(ins.attrs).join(" ")) && by === "PB" ? "ES" : by;
+  if (/^[HV]CB\d*THI/.test(nm) && byArticle(ins) === "MP") return "MP";
+  if (/^(DS|CB)$/.test(f) && /^\s*g[GLRM]\s*\d/i.test(ins.attrs.RATING1 || "")) return "FU";
+  if (/^(CR|MS)$/.test(f)) {
+    if (/\brelay\b|реле/i.test([1, 2, 3].map((n) => ins.attrs["DESC" + n] || "").join(" "))) return "KA";
+    // ни одного вывода — упор, пластина, блокировка: деталь, а не контактор
+    if (!ins.pins.length && ins.attrs.CAT && !ins.kids) return "PART";
+  }
   // CR у AutoCAD Electrical — реле, но в чертежах им помечают и контакторы; силовую цепочку решают провода
   if (f === "CR") return "MS";
   if (FAMILIES[f]) return f;
@@ -338,7 +352,45 @@ function famOf(ins, tag) {
   if (/^[HV]/.test(n)) for (const k of [n.slice(1, 5), n.slice(1, 3)]) if (ACE_FAM[k]) return ACE_FAM[k];
   // ни FAMILY, ни выводов — не электрический аппарат: деталь с Layout (кабельный ввод M16, End plate…)
   if (!ins.pins.length && !ins.attrs.TAG2) return "PART";
-  return famByTag(tag) || "LD";
+  return lib.famByTag(tag) || "LD";
+}
+// автомат защиты двигателя от обычного отличает уставка: «set 7.0A», «6.0…10A»
+const byArticle = (ins) => (/\bset\s*\d|\d\s*(\.{2,3}|…|-)\s*\d+\s*A\b/i.test([1, 2, 3].map((n) => ins.attrs["DESC" + n] || "").join(" ")) ? "MP" : "CB");
+// уточнить аппарат по тому, как он нарисован: число полюсов и их выводы сверху и снизу, уставка, напряжение катушки, сечение
+const POLE_PIN = /^(\d[LT]\d|\d|N)$/i;
+function refine(b, own, kids, mine) {
+  const d = [1, 2, 3].map((n) => b.attrs["DESC" + n] || "").join(" "), a = b.attrs;
+  const set = (k, v) => {
+    a[k] = v;
+    if (!b.on.includes(k)) b.on.push(k);
+  };
+  if (["DS", "CB", "MP", "FU", "MS"].includes(b.fam)) {
+    const pole = [...own, ...kids].map((x) => x.pins.filter((q) => /^TERM\d+$/.test(q.k) && POLE_PIN.test(q.pin)).sort((u, v) => v.y - u.y)).filter((l) => l.length === 2 && l[0].y > l[1].y).sort((u, v) => u[0].x - v[0].x);
+    if (pole.length && pole.length < 5) {
+      set("POLES", String(pole.length));
+      pole.forEach((l, i) => l.forEach((q, k) => (a["TERM" + String(2 * i + k + 1).padStart(2, "0")] = q.pin)));
+    }
+  }
+  const amps = (re) => +(d.match(re)?.[1] || "").replace(",", ".") || null;
+  if (b.fam === "MP" && amps(/set\s*(\d+(?:[.,]\d+)?)/i)) set("IR", amps(/set\s*(\d+(?:[.,]\d+)?)/i));
+  if (b.fam === "FU" && amps(/g[GLRM]\s*(\d+(?:[.,]\d+)?)/i)) set("IN", amps(/g[GLRM]\s*(\d+(?:[.,]\d+)?)/i));
+  // контакт у этих аппаратов — след символа, из которого их скопировали; сечение клеммы — только с чертежа
+  if (["LT", "CB", "MP", "DS", "FU"].includes(b.fam)) delete a.CONTACT;
+  if (b.fam === "T0" && !mine.has("SEC")) delete a.SEC;
+  const uc = d.match(/(?:Ctrl\.?\s*|\b)(\d{2,3})\s*V\s*(AC|DC)/i);
+  if (uc && ["MS", "KA", "LT"].includes(b.fam)) set("UC", `${uc[1]} ${uc[2].toUpperCase()}`);
+  if (["LT", "PB"].includes(b.fam)) {
+    if (LAMP_COLORS.includes(a.DESC1)) set("LCOLOR", a.DESC1);
+    if (b.fam === "PB" && own.some((x) => /^[HV]LT/i.test(x.name))) set("LED", "YES");
+    if (a.IN === 100) delete a.IN; // номинал автомата, из которого скопировали символ
+  }
+  if (b.fam === "W0") {
+    // «LKSM-HF 4G2,5», «RFE-HF 2x2x0.75» — сечение из типа; длины на чертеже нет — и у нас её нет
+    const s = d.match(/\b(\d+\s*[xх]\s*\d+\s*[xх]\s*\d+(?:[.,]\d+)?|\d+\s*[GxXх]\s*\d+(?:[.,]\d+)?)/);
+    if (s) a.SEC = s[1].replace(/\s/g, "").replace(",", ".");
+    else if (!mine.has("SEC")) delete a.SEC;
+    if (!mine.has("LEN")) delete a.LEN;
+  }
 }
 // служебные атрибуты AutoCAD Electrical — не в аппарат
 const JUNK = /^(WD_|XREF|X\dTERM|X\dLINK|LINKTERM|TAG2|TAG1F|FAMILY|P_TAG|CAT2|MFG2|WDBLKNAM|DESC\d?F|TAGSTRIP|INST_|LOC_|TERMDESC|WIRENO|SIGCODE|CBL|XDESC|RDESC|RXREF)/;
@@ -369,6 +421,14 @@ export function importInto(p, buf) {
   // AutoCAD теряет главную вставку и оставляет одни контакты (TAG2) — аппарат собирается из них, первым — с изготовителем
   const lost = inserts.filter((x) => x.attrs.TAG2 && !tagOf(x) && !tagged.some((y) => tagOf(y) === x.attrs.TAG2));
   lost.sort((u, v) => !!v.attrs.MFG - !!u.attrs.MFG);
+  const kids = new Map();
+  for (const x of inserts) if (x.attrs.TAG2 && !tagOf(x) && !lost.includes(x)) (kids.get(x.attrs.TAG2) || kids.set(x.attrs.TAG2, []).get(x.attrs.TAG2)).push(x);
+  // кнопка с подсветкой нарисована дважды — лампой и кнопкой: это кнопка
+  const lit = new Set(tagged.filter((x) => /^[HV]PB/i.test(x.name)).map(tagOf));
+  for (const x of tagged) {
+    x.kids = kids.has(tagOf(x));
+    x.lit = lit.has(tagOf(x));
+  }
   for (const ins of [...tagged, ...lost]) {
     const b = blockOf(tagOf(ins) || ins.attrs.TAG2, ins);
     for (const [k, v] of Object.entries(ins.attrs)) {
@@ -395,6 +455,16 @@ export function importInto(p, buf) {
     const b = byTag.get(ins.attrs.TAG2);
     if (b) hits.push({ id: b.id, b: bboxOf(prims, ins.from, ins.to) });
   }
+
+  for (const [tag, b] of byTag) refine(b, [...tagged, ...lost].filter((x) => (tagOf(x) || x.attrs.TAG2) === tag), kids.get(tag) || [], fromFile[b.id] || new Set());
+  // в чертежах место у каждого аппарата бывает заполнено его же обозначением, а щит стоит в «Установке» — место щита оттуда
+  const main = [...byTag.values()].filter((b) => b.fam !== "PART");
+  if (main.filter((b) => b.attrs.LOC && b.attrs.LOC === b.attrs.TAG1).length > main.length / 2)
+    for (const b of byTag.values()) {
+      if (b.fam === "W0") delete b.attrs.LOC;
+      else if (b.attrs.INST) b.attrs.LOC = b.attrs.INST;
+      delete b.attrs.INST;
+    }
 
   // Layout: посадочные места P_TAG1, иначе надпись-обозначение в наименьшем контуре
   p.looks ||= {};
@@ -463,6 +533,22 @@ export function importInto(p, buf) {
   const out = tiles
     .sort((a, b) => b.B[3] - a.B[3] || a.B[0] - b.B[0])
     .map((x) => ({ ...pos(x.B), svg: toSvg(x.prims, x.B, U) }));
+  // клеммники — из сети проводов чертежа; место клеммы — в координатах поля
+  const wires = [];
+  for (const e of D.ents) {
+    const l = get(e, 8, "").trim();
+    if (e.type === "LINE") wires.push([num(e, 10), num(e, 20), num(e, 11), num(e, 21), l]);
+    else if (e.type === "LWPOLYLINE") {
+      const xs = all(e, 10).map(Number), ys = all(e, 20).map(Number);
+      for (let i = 1; i < xs.length; i++) wires.push([xs[i - 1], ys[i - 1], xs[i], ys[i], l]);
+    }
+  }
+  p.strips = readStrips(wires, inserts);
+  for (const s of p.strips) for (const r of s.rows) {
+    r.x = r2((r.x - W[0]) * U);
+    r.y = r2((W[3] - r.y) * U);
+    r.s = spot(out, r.x, r.y);
+  }
   const sheet = { w: r2((W[2] - W[0]) * U), h: r2((W[3] - W[1]) * U), tiles: out, hits: hits.filter((x) => x.b[2] > x.b[0]).map((x) => ({ id: x.id, ...pos(x.b) })) };
   // таблицы чертежа — спецификации для базы; продолжение на другом листе с испорченной шапкой получает шапку первой
   const tables = inserts.filter((x) => x.table?.length > 1).map((x) => x.table);
@@ -657,6 +743,7 @@ function power(p, D, inserts, byTag, tagOf, tables) {
     });
   };
   place(top, 1, 0);
+  localize(p);
   return n;
 }
 

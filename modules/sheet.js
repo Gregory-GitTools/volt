@@ -13,6 +13,8 @@ import * as DXF from "../core/dxf.js";
 import * as BLOCKS from "../core/blocks.js";
 import * as LINES from "../core/lines.js";
 import { framesSvg, placeOf } from "../core/frames.js";
+import { localize } from "../core/locate.js";
+import { graph } from "../core/calc.js";
 import * as COMP from "../core/components.js";
 
 // лист — как пространство модели AutoCAD: чёрный фон, сетка с шагом фаз нашего чертежа (5 единиц), шрифт Simplex 0,7
@@ -271,7 +273,8 @@ export function createSheet(ctx, el, calcMod, kind) {
     const calc = calcMod.results();
     // первый раз — как в калькуляторе; дальше лист живёт сам
     if (!sheet()) {
-      (pr.sheets ||= {})[kind] = sheetFrom(pr, calc.g);
+      localize(pr); // щиты — по своим точкам, без ступенек
+      (pr.sheets ||= {})[kind] = sheetFrom(pr, graph(pr));
       store.save(pr);
     }
     const s = sheet();
@@ -362,7 +365,8 @@ export function createSheet(ctx, el, calcMod, kind) {
         for (const nm of (MULTI && headLines(b)) || []) {
           const y = lineY(it, b, nm);
           line(`M${colX(it.c) + 40} ${y}H${colX(it.c + spans(it)) - 10}`, b.gone ? BAD : tone(nm, calcMod.results().res[id]?.U, color(id)), b.gone ? 'stroke-dasharray="4 3"' : "");
-          wires.push(svgText(colX(it.c) + 20, y + 4, nm, "start"));
+          // у шины постоянного тока — плюс и минус
+          wires.push(svgText(colX(it.c) + 20, y + 4, /V\s*DC/i.test(b.attrs.DESC1 || "") ? { L1: "+", N: "−" }[nm] || nm : nm, "start"));
         }
         continue;
       }
@@ -550,6 +554,7 @@ export function createSheet(ctx, el, calcMod, kind) {
       const v = k === "TAG1" ? tagOf(b) : a[k];
       if (v == null || v === "" || !shown(b, k)) return "";
       if (d?.say) return t(d.say + v);
+      if (k === "SEC") return `${v} mm²`; // «5G6» — жилы и сечение, а не число с припиской
       // единица — сразу за числом: 24 DC → 24V DC
       return d?.unit ? String(v).replace(/^([\d.,]+)\s*(.*)$/, (_, n, rest) => `${n}${UNIT[d.unit] || d.unit}${rest ? " " + rest : ""}`) : String(v);
     };
@@ -813,7 +818,7 @@ export function createSheet(ctx, el, calcMod, kind) {
     again.onclick = () => {
       if (!confirm(t("confirmRedraw"))) return;
       // провода остаются у тех, кто остался на листе
-      const was = pr.sheets[kind], now = sheetFrom(pr, calcMod.results().g);
+      const was = pr.sheets[kind], now = (localize(pr), sheetFrom(pr, graph(pr)));
       now.wires = (was.wires || []).filter((w) => now.items[w.a[0]] && now.items[w.z[0]]);
       if (was.dxf) now.dxf = was.dxf;
       pr.sheets[kind] = now;
