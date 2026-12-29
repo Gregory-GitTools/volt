@@ -291,12 +291,14 @@ function bboxOf(prims, from = 0, to = prims.length) {
 function grow(b, p) {
   if (p.t === "line") for (const [x, y] of p.pts) (b[0] = Math.min(b[0], x)), (b[1] = Math.min(b[1], y)), (b[2] = Math.max(b[2], x)), (b[3] = Math.max(b[3], y));
   else {
+    // строка текста — прямоугольник от точки вставки, повёрнутый вместе с текстом (подпись реле на Layout — вертикальная)
     const w = p.s.length * p.h * 0.7 * p.wf;
-    const x0 = p.ha === "middle" ? p.x - w / 2 : p.ha === "end" ? p.x - w : p.x;
-    b[0] = Math.min(b[0], x0);
-    b[1] = Math.min(b[1], p.y - p.h * 0.3);
-    b[2] = Math.max(b[2], x0 + w);
-    b[3] = Math.max(b[3], p.y + p.h);
+    const x0 = p.ha === "middle" ? -w / 2 : p.ha === "end" ? -w : 0;
+    const c = Math.cos(p.rot || 0), s = Math.sin(p.rot || 0);
+    for (const [u, v] of [[x0, -p.h * 0.3], [x0 + w, -p.h * 0.3], [x0, p.h], [x0 + w, p.h]]) {
+      const x = p.x + u * c - v * s, y = p.y + u * s + v * c;
+      (b[0] = Math.min(b[0], x)), (b[1] = Math.min(b[1], y)), (b[2] = Math.max(b[2], x)), (b[3] = Math.max(b[3], y));
+    }
   }
 }
 const inside = (b, B, tol = 1e-6) => b[0] >= B[0] - tol && b[1] >= B[1] - tol && b[2] <= B[2] + tol && b[3] <= B[3] + tol;
