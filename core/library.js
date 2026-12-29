@@ -60,6 +60,46 @@ const changed = () => listeners.forEach((fn) => fn());
 
 export const key = (r) => `${r.fam || ""}|${(r.MANUFACTURER || "").trim().toLowerCase()}|${(r.CATALOG || "").trim().toLowerCase()}`;
 export const all = () => rows;
+
+// ---------- повторы: одно изделие — одна запись ----------
+// Изготовителя пишут по-разному («Schneider El», «Schneider Electric», «Schneider»; Weidmüller, Weidmueller):
+// при том же артикуле это один изготовитель, если одно написание — начало другого
+const maker = (r) => {
+  const s = (r.MANUFACTURER || "").toLowerCase().replace(/ue/g, "u").normalize("NFD").replace(/[^\p{L}\p{N}]/gu, "");
+  return s === "ge" ? "generalelectric" : s;
+};
+const article = (r) => (r.CATALOG || "").replace(/\s/g, "").toLowerCase();
+// запись, в которой кроме изготовителя, артикула и параметров аппарата из проекта ничего нет
+const PLAIN = new Set(["fam", "table", "MANUFACTURER", "CATALOG", "ASSEMBLYCODE"]);
+const bare = (r) =>
+  Object.entries(r).every(([k, v]) => v === "" || v == null || PLAIN.has(k) || (k === "DESCRIPTION" && /^(NO|NC|SW)$/.test(v)) || (k.startsWith("VOLT_") && !SIZE.includes(k)));
+let byArticle = null; // артикул → записи; собирается заново после правки базы
+function alike(r) {
+  const a = article(r), m = maker(r);
+  if (!a) return [];
+  if (!byArticle) {
+    byArticle = new Map();
+    for (const x of rows) if (article(x)) byArticle.set(article(x), [...(byArticle.get(article(x)) || []), x]);
+  }
+  return (byArticle.get(a) || []).filter((x) => x !== r && (maker(x).startsWith(m) || m.startsWith(maker(x))));
+}
+// то же изделие в базе — в любой категории; лучше своего класса, потом — заполненная запись
+export const known = (r) => alike(r).sort((x, y) => (y.fam === r.fam) - (x.fam === r.fam) || bare(x) - bare(y))[0] || null;
+// убрать пустые повторы: рядом есть заполненная запись того же изделия
+let gone = 0;
+function single() {
+  byArticle = null;
+  const out = new Set(rows.filter((r) => bare(r) && alike(r).some((x) => !bare(x))));
+  rows = rows.filter((r) => !out.has(r));
+  byArticle = null;
+  gone += out.size;
+}
+// сколько повторов убрано с прошлого вопроса
+export function cleaned() {
+  const n = gone;
+  gone = 0;
+  return n;
+}
 export const folder = () => ({ state, name: dir?.name || "" });
 export const look = (name) => (name ? looks.get(name) : null);
 
@@ -162,10 +202,13 @@ async function readFolder() {
   for await (const [name, h] of g.entries()) if (h.kind === "file" && /\.svg$/i.test(name)) looks.set(name, await (await h.getFile()).text());
   await readBlocks();
   got.splice(0, got.length, ...uncopied(got));
-  // в папке — главное; записи только из браузера дописываются в неё
-  const have = new Map(got.map((r) => [key(r), r]));
+  // в папке — главное; записи только из браузера дописываются в неё, кроме повторов
+  const have = new Map(got.map((r) => [key(r), r])), tables = new Set(got.map((r) => r.table));
   for (const r of rows) if (!have.has(key(r))) got.push(r);
   rows = got;
+  single();
+  // в таблице были одни повторы — её тоже переписать
+  for (const x of tables) dirty.add(x);
   await kv("looks", Object.fromEntries(looks));
   keep();
   await writeAll();
@@ -263,6 +306,7 @@ export const ready = (async () => {
   try {
     // и в базе браузера — новый код, иначе её контакторы сочтутся недостающими в папке и допишутся ещё раз
     rows = ((await kv("rows")) || []).map((r) => ({ ...r, fam: famNow(r.fam) }));
+    single();
     for (const [k, v] of Object.entries((await kv("looks")) || {})) looks.set(k, v);
     BLOCKS.use(await kv("blocks"));
     dir = (await kv("dir")) || null;
@@ -294,14 +338,21 @@ export function toAttrs(r) {
   }
   return a;
 }
-// дописать или обновить: пустые поля заполняются, заполненные не трогаются (force — заменить)
+// дописать или обновить: пустые поля заполняются, заполненные не трогаются (force — заменить);
+// изделие уже есть под другим написанием или в другой категории — новой записи нет, найденная не меняется
 export function upsert(r, force = false) {
   if (!(r.MANUFACTURER || r.CATALOG)) return null;
   const k = key(r);
   let x = rows.find((y) => key(y) === k);
   if (!x) {
+    const same = known(r);
+    if (same && (!bare(same) || bare(r))) return same;
+    x = same;
+  }
+  if (!x) {
     x = { ...r };
     rows.push(x);
+    byArticle = null;
   } else for (const [c, v] of Object.entries(r)) if (v !== "" && v != null && (force || x[c] == null || x[c] === "")) x[c] = v;
   keep();
   write(x.table || tableOf(x.fam));
@@ -317,6 +368,7 @@ export function refam(b, from, p) {
   if (!Object.values(p?.blocks || {}).some((o) => key(fromBlock(o)) === k(from))) remove(r);
 }
 export function edit(r, col, v) {
+  byArticle = null;
   const was = r.table || tableOf(r.fam);
   if (col === "fam") {
     r.fam = v;
@@ -332,6 +384,7 @@ export function edit(r, col, v) {
 }
 // запись вписана целиком (колонки уже поменяны) — сохранить
 export function touch(r) {
+  byArticle = null;
   delete r.table;
   keep();
   write(tableOf(r.fam));
@@ -341,6 +394,7 @@ export function touch(r) {
 export function add(r) {
   const x = { fam: "LD", MANUFACTURER: "", CATALOG: "", DESCRIPTION: "", ...r };
   rows.push(x);
+  byArticle = null;
   keep();
   write(catOf(x));
   changed();
@@ -348,6 +402,7 @@ export function add(r) {
 }
 export function remove(r) {
   rows = rows.filter((x) => x !== r);
+  byArticle = null;
   keep();
   write(r.table || tableOf(r.fam));
   changed();
@@ -355,7 +410,7 @@ export function remove(r) {
 export function find(fam, mfg, cat) {
   if (!(mfg || cat)) return null;
   const k = key({ fam, MANUFACTURER: mfg, CATALOG: cat });
-  return rows.find((r) => key(r) === k) || rows.find((r) => key({ ...r, fam }) === k) || null;
+  return rows.find((r) => key(r) === k) || rows.find((r) => key({ ...r, fam }) === k) || known({ fam, MANUFACTURER: mfg, CATALOG: cat });
 }
 // внешний вид записи: svg из файла или прямоугольник по габариту
 export function lookOf(r) {
@@ -389,9 +444,10 @@ export function absorb(p, own) {
   for (const b of Object.values(p?.blocks || {})) {
     if (!FAMILIES[b.fam] || !(b.attrs.MFG || b.attrs.CAT)) continue;
     const before = rows.length;
-    const r = upsert(fromBlock(b));
+    const mine = fromBlock(b), r = upsert(mine);
     const L = (p.looks || own)?.[b.id];
-    if (r && L && !lookOf(r)) {
+    // в чужую запись вид не пишется поверх имён блоков AutoCAD
+    if (r && L && !lookOf(r) && (key(r) === key(mine) || !r.SYMBOL2D)) {
       setLook(r, L.svg, L.w, L.h);
     }
     if (rows.length > before) n++;

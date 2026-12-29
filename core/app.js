@@ -99,6 +99,8 @@ const ctx = {
 };
 // база изменилась (подключили папку, дописали записи) — таблица открыта, перерисовать
 lib.onChange(() => {
+  const n = lib.cleaned();
+  if (n) toast(`${t("libCleaned")}: ${n}`);
   renderBase();
   if (ctx.p && onSheet()) renderAll(); // прочитаны описания блоков — символы листа другие
 });
@@ -1378,6 +1380,15 @@ function catalogPanel(body, top) {
   };
   bar.append(fam, find);
   btn("plus", "libAdd", () => {
+    // изделие выбранного аппарата уже есть — показать его, а не заводить второй раз
+    const same = b && b.attrs.CAT && lib.known(lib.fromBlock(b));
+    if (same) {
+      catRow = same;
+      catFam = lib.catOf(same);
+      find.value = catalogPanel.q = "";
+      renderBase();
+      return toast(`${t("libHave")}: ${catLabel(catFam)}`);
+    }
     catRow = lib.add({ ...(b ? lib.fromBlock(b) : {}), fam: lib.famOfCat(catFam) || b?.fam || "LD", ...(catFam ? { table: catFam } : {}) });
     find.value = catalogPanel.q = "";
     renderBase();
@@ -1481,8 +1492,11 @@ function catalogPanel(body, top) {
       if (done) return;
       done = true;
       const v = list ? inp.value : inp.value.trim();
-      if (ok && v !== (k === "colFam" ? r.fam : val(r))) set(r, v);
-      else renderBase();
+      if (ok && v !== (k === "colFam" ? r.fam : val(r))) {
+        set(r, v);
+        const same = (k === "colCat" || k === "colMfg") && lib.known(r);
+        if (same) toast(`${t("libHave")}: ${catLabel(lib.catOf(same))}`);
+      } else renderBase();
     };
     inp.onkeydown = (e) => {
       if (e.key === "Enter") save(true);
