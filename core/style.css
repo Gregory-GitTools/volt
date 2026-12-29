@@ -955,6 +955,31 @@ svg {
   height: calc(100vh - 80px - var(--tabs));
 }
 
+/* база аппаратов двигается за шапку; в отдельном окне занимает его целиком */
+.float-head {
+  cursor: move;
+  touch-action: none;
+  user-select: none;
+}
+
+body.float {
+  background: #3b4453;
+}
+
+/* пустая страница окна — без doctype, таблицы в ней сами шрифт не наследуют */
+body.float table {
+  font: inherit;
+  color: inherit;
+}
+
+body.float > .panel.wide {
+  inset: 0;
+  width: auto;
+  height: auto;
+  max-height: none;
+  border-radius: 0;
+}
+
 .cat-bar {
   display: flex;
   align-items: center;

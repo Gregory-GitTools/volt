@@ -4,6 +4,7 @@ import { t, getLang, setLang, LANGS, READY } from "./i18n.js";
 import { UI, icon } from "./symbols.js";
 import * as COMP from "./components.js";
 import { limit, grip } from "./heights.js";
+import { createFloat } from "./float.js";
 import { PALETTE, ACCESSORIES, CONTROL, GROUPS, VARIANTS, ATTRS, FAMILIES, famName } from "./families.js";
 import { createDrum, LABELS_MS } from "./drum.js";
 import * as store from "./store.js";
@@ -1018,7 +1019,9 @@ function modeOff(k) {
   renderPanel();
 }
 
-function togglePanel(k) {
+function togglePanel(k, show) {
+  // база — в отдельном окне: кнопка программы показывает его, а не закрывает
+  if (show && k === panel && float.win) return float.win.focus();
   panel = panel === k ? null : k;
   renderRail();
   renderPanel();
@@ -1102,9 +1105,9 @@ function create(name) {
   store.save(p);
   open(p);
 }
-function pickFile(accept) {
+function pickFile(accept, doc = document) {
   return new Promise((ok) => {
-    const inp = Object.assign(document.createElement("input"), { type: "file", accept });
+    const inp = Object.assign(doc.createElement("input"), { type: "file", accept });
     inp.onchange = () => ok(inp.files[0] || null);
     inp.click();
   });
@@ -1176,7 +1179,7 @@ function renderPM() {
     toast(t("merged"));
   });
   b("dxf", "importDxf", true, () => importDxf());
-  b("catalog", "catalog", true, () => togglePanel("catalog"));
+  b("catalog", "catalog", true, () => togglePanel("catalog", true));
   const find = Object.assign(document.createElement("input"), { type: "search", className: "inp pm-find", placeholder: t("search"), value: pmQuery, autocomplete: "off" });
   const list = document.createElement("div");
   list.className = "pm-list";
@@ -1209,14 +1212,36 @@ function findProject() {
 }
 
 // ---------- окно справа ----------
+// части окна — ссылками: база аппаратов может быть вынесена из программы, и в этой странице их тогда нет
+const box = Object.fromEntries(["panel", "panel-title", "panel-out", "panel-close", "panel-body"].map((k) => [k, $(k)]));
+const float = createFloat(box.panel, box.panel.querySelector(".panel-head"), {
+  title: () => `${t("catalog")} · Volt`,
+  opened: allowScreens,
+  blocked: () => toast(t("popupBlocked")),
+  closed() {
+    panel = null;
+    renderRail();
+    renderPanel();
+  },
+});
 function renderPanel() {
-  $("panel").hidden = !panel;
-  $("panel").classList.toggle("wide", panel === "catalog");
+  const base = panel === "catalog";
+  box.panel.hidden = !panel;
+  box.panel.classList.toggle("wide", base);
+  float.show(base && !phone.matches);
+  box["panel-out"].hidden = !base || phone.matches;
   if (!panel) return;
-  $("panel-close").innerHTML = UI.close;
-  $("panel-close").onclick = () => togglePanel(panel);
-  $("panel-title").innerHTML = `${UI[panel]}<span>${t(panel)}</span>`;
-  const body = $("panel-body");
+  box["panel-out"].innerHTML = UI.windows;
+  box["panel-out"].title = t(float.win ? "panelIn" : "panelOut");
+  box["panel-out"].classList.toggle("on", !!float.win);
+  box["panel-out"].onclick = () => {
+    float.toggle();
+    renderPanel();
+  };
+  box["panel-close"].innerHTML = UI.close;
+  box["panel-close"].onclick = () => togglePanel(panel);
+  box["panel-title"].innerHTML = `${UI[panel]}<span>${t(panel)}</span>`;
+  const body = box["panel-body"];
   body.innerHTML = "";
   if (panel === "settings") settings(body);
   if (panel === "catalog") catalogPanel(body);
@@ -1307,7 +1332,7 @@ function catalogPanel(body) {
     toast(n ? `${t("libAdded")}: ${n}` : t("libNone"));
   });
   btn("sheetIn", "libFromSpec", async () => {
-    const f = await pickFile(".xlsx,.xlsm,.csv,.txt,.xls");
+    const f = await pickFile(".xlsx,.xlsm,.csv,.txt,.xls", body.ownerDocument);
     if (!f) return;
     if (/\.xls$/i.test(f.name)) return toast(t("libXls"));
     const books = await readTable(f).catch(() => null);
@@ -1319,7 +1344,7 @@ function catalogPanel(body) {
   const st = lib.folder();
   const fb = btn("folder", st.state === "on" ? "libFolderOn" : st.state === "ask" ? "libFolderAsk" : "libFolder", async () => {
     if (!window.showDirectoryPicker && st.state === "none") return toast(t("libNoFolder"));
-    if (await lib.connect()) toast(`${t("libFolderOn")}: ${lib.folder().name}`);
+    if (await lib.connect(null, float.win || window)) toast(`${t("libFolderOn")}: ${lib.folder().name}`);
   });
   fb.classList.toggle("on", st.state === "on");
   if (st.name) fb.title += `: ${st.name}`;
@@ -1587,8 +1612,15 @@ $("grip").onpointerdown = (e) => {
 let toastTimer = 0;
 function toast(msg) {
   $("toast").textContent = msg;
+  // база в своём окне — сообщение видно и в нём
+  const there = float.win?.document.body;
+  if (there) (there.querySelector(".toast") || there.appendChild(Object.assign(document.createElement("div"), { className: "toast" }))).textContent = msg;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => ($("toast").textContent = ""), 2500);
+  toastTimer = setTimeout(() => {
+    $("toast").textContent = "";
+    const x = float.win?.document.querySelector(".toast");
+    if (x) x.textContent = "";
+  }, 2500);
 }
 
 phone.onchange = () => {

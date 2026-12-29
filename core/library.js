@@ -228,20 +228,22 @@ const README = `# Библиотека Volt
 Таблицы можно править в Excel — кодировка UTF-8, разделитель запятая.
 `;
 // выбрать папку (нужно нажатие пользователя); h — уже выбранная папка (проверка без диалога)
-export async function connect(h) {
+// win — окно, где нажали: доступ к папке браузер даёт только ему
+export async function connect(h, win = window) {
   if (!h) {
     if (dir && state === "ask") {
-      if ((await dir.requestPermission({ mode: "readwrite" })) !== "granted") return false;
+      if ((await (win === window ? dir : win.structuredClone(dir)).requestPermission({ mode: "readwrite" })) !== "granted") return false;
     } else {
-      if (!window.showDirectoryPicker) return false;
+      if (!win.showDirectoryPicker) return false;
       try {
-        h = await showDirectoryPicker({ id: "volt-library", mode: "readwrite", startIn: "documents" });
+        h = await win.showDirectoryPicker({ id: "volt-library", mode: "readwrite", startIn: "documents" });
       } catch {
         return false;
       }
     }
   }
-  if (h) dir = h;
+  // папка, выбранная в другом окне, перестала бы открываться с его закрытием — взять её себе
+  if (h) dir = win === window ? h : structuredClone(h);
   state = "on";
   await kv("dir", dir).catch(() => {});
   try {
