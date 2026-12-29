@@ -51,7 +51,7 @@ function terms(b) {
 }
 
 // у шины, провода и кабеля своих выводов нет
-const NO_TERMS = ["BUS", "BB", "W0"];
+const NO_TERMS = ["PART", "BUS", "BB", "W0"];
 const termKey = (n) => "TERM" + String(n).padStart(2, "0");
 // выводы аппарата по порядку TERMnn: у полюса — вход и выход (TERM01 1L1, TERM02 2T1, TERM03 3L2…),
 // у символа целиком — сначала входы, потом выходы; катушка контактора — после полюсов (A1, A2).
@@ -66,7 +66,7 @@ export function termList(b) {
     T.bot.forEach((s, i) => add("bot", i, s));
     if (T.nc) add("nc", 0, T.nc);
   }
-  if (b.fam === "CR") ["A1", "A2"].forEach((s, i) => add("coil", i, s));
+  if (b.fam === "MS") ["A1", "A2"].forEach((s, i) => add("coil", i, s));
   return out;
 }
 export const termOf = (b, t) => (b.attrs[t.key] != null && b.attrs[t.key] !== "" ? String(b.attrs[t.key]) : t.def);

@@ -49,7 +49,7 @@ export const count = () => syms.size;
 export const isContact = (b) => b.fam === "KA" && !!b.of;
 const byContact = (b, no, nc, co) => ({ NO: no, NC: nc, CO: co })[b.attrs.CONTACT || "NO"];
 const USUAL = {
-  CB: () => "VCB1", MS: () => "VCB11THI", DS: () => "VDS11", FU: () => "VFU1", CR: () => "VMS21", OL: () => "VOL1",
+  CB: () => "VCB1", MP: () => "VCB11THI", DS: () => "VDS11", FU: () => "VFU1", MS: () => "VMS21", OL: () => "VOL1",
   LT: () => "VLT1H25",
   KA: (b) => (isContact(b) ? byContact(b, "VCR21", "VCR22", "VCR23") : "VCR1K1"),
   PB: (b) => byContact(b, "VPB11", "VPB12"),
@@ -58,7 +58,7 @@ const USUAL = {
   LS: (b) => byContact(b, "VLS11", "VLS12"),
 };
 // из каких файлов можно выбрать замену
-const FROM = { CB: ["CB"], MS: ["CB", "MS"], DS: ["DS", "CB"], FU: ["FU"], CR: ["MS", "CR", "CB"], OL: ["OL", "CB"], LT: ["LT"], PB: ["PB"], ES: ["PB"], SS: ["SS"], LS: ["LS"] };
+const FROM = { CB: ["CB"], MP: ["CB", "MS"], DS: ["DS", "CB"], FU: ["FU"], MS: ["MS", "CR", "CB"], OL: ["OL", "CB"], LT: ["LT"], PB: ["PB"], ES: ["PB"], SS: ["SS"], LS: ["LS"] };
 const from = (b) => (b.fam === "KA" ? (isContact(b) ? ["CR", "TD", "MS", "SW", "OL"] : ["CR", "TD", "MS"]) : FROM[b.fam] || []);
 const polesOf = (b) => (["ctl", "acc"].includes(FAMILIES[b.fam]?.kind) ? 1 : Math.max(1, +b.attrs.POLES || 3));
 const wantsNc = (b) => b.attrs.CONTACT === "CO" && (isContact(b) || ["PB", "ES", "SS", "LS"].includes(b.fam));
@@ -83,7 +83,7 @@ export function symbolOf(b) {
     for (let i = 0; i < n; i++) parts.push([i ? next : s, i * PITCH]);
   }
   // катушка контактора — справа от полюсов
-  const coil = b.fam === "CR" ? syms.get("VMS1") || syms.get("VCR1K1") : null, coilX = (n + 1) * PITCH;
+  const coil = b.fam === "MS" ? syms.get("VMS1") || syms.get("VCR1K1") : null, coilX = (n + 1) * PITCH;
   if (coil) parts.push([coil, coilX]);
   const links = [];
   if (s.link && s.k === 1) for (let i = 1; i < n; i++) links.push(i * PITCH - 4);

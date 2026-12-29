@@ -2,6 +2,7 @@
 // окно справа (настройки), левая панель, рабочее поле со схемой и графиком.
 import { t, getLang, setLang, LANGS, READY } from "./i18n.js";
 import { UI, icon } from "./symbols.js";
+import * as COMP from "./components.js";
 import { PALETTE, ACCESSORIES, CONTROL, GROUPS, VARIANTS, ATTRS, FAMILIES, famName } from "./families.js";
 import { createDrum, LABELS_MS } from "./drum.js";
 import * as store from "./store.js";
@@ -55,7 +56,7 @@ const ctx = {
     clearTimeout(saveTimer);
     const p = ctx.p;
     // сохранить; всё, что вписано в аппараты, — и в базу
-    saveTimer = setTimeout(() => p && (store.save(p), lib.absorb(p)), 300);
+    saveTimer = setTimeout(() => p && (store.save(p), lib.absorb(p, store.looksOf(p.id))), 300);
     renderAll(side);
   },
   // база аппаратов для выбранного блока — в окне справа
@@ -68,7 +69,15 @@ const ctx = {
   },
   select(sel) {
     ctx.sel = sel;
-    if (phone.matches && sel.type !== "project") showSide(true);
+    // выбран аппарат — открыть панель и «Свойства»: он виден в перечне компонентов
+    if (sel.type === "block") {
+      if (SHUT.props) {
+        SHUT.props = false;
+        localStorage.setItem("volt-shut", JSON.stringify(SHUT));
+        applyShut();
+      }
+      if (!sideWanted) showSide(true);
+    } else if (phone.matches && sel.type !== "project") showSide(true);
     renderAll(true);
     // маркировка в другом окне покажет бирки этого аппарата
     if (ctx.view !== "marking" && sel.type === "block") link.postMessage({ do: "device", p: ctx.p.id, id: sel.id });
@@ -76,7 +85,7 @@ const ctx = {
   goto: (a) => goto(a),
   // внешний вид аппарата: из Layout проекта, иначе из базы по производителю и артикулу
   lookOf(b) {
-    const own = ctx.p?.looks?.[b.id];
+    const own = ctx.p && store.looksOf(ctx.p.id)[b.id];
     if (own) return { ...own, from: "project" };
     const r = lib.find(b.fam, b.attrs.MFG, b.attrs.CAT);
     const svg = lib.lookOf(r);
@@ -216,6 +225,7 @@ function renderAll(side = true) {
   }
   if (side) renderSide();
   else calc.refreshSide();
+  COMP.mark(ctx.p, ctx.sel);
   renderChartPane();
   renderTabs();
 }
@@ -269,9 +279,11 @@ function renderTabs() {
 function showView(k) {
   if (ctx.view === k) return;
   mode = ctx.view = k;
-  ctx.sel = { type: "project" };
+  // выбранный аппарат остаётся выбранным и на другом виде — там он тоже подсвечен; остальное выбрано только на своём виде
+  ctx.sel = ctx.sel.type === "block" && ctx.p?.blocks[ctx.sel.id] ? { type: "block", id: ctx.sel.id } : { type: "project" };
   renderRail();
   renderAll();
+  if (ctx.sel.type === "block") COMP.reveal();
 }
 function closeTab(k) {
   const i = tabs.indexOf(k);
@@ -382,6 +394,10 @@ function allowScreens() {
   localStorage.setItem("volt-screens", "1");
   getScreenDetails().catch(() => {});
 }
+// виды аппаратов проекта прочитаны — карточка аппарата их покажет
+store.whenLooks((id) => ctx.p?.id === id && renderAll());
+// хранилище браузера переполнено — изменения не сохранены
+addEventListener("volt-full", () => toast(t("storeFull")));
 // другое окно сохранило этот проект — взять его версию
 addEventListener("storage", (e) => {
   // вид вернули из своего окна
@@ -411,6 +427,12 @@ link.onmessage = ({ data: d }) => {
   if (d.do === "taken") return answered?.(d.n);
   if (!ctx.p || d.p !== ctx.p.id) return;
   if (d.do === "device" && onMarks()) return marking.showDevice(d.id);
+  // аппарат выбрали в другом окне — выбран и здесь: подсвечен на любом виде
+  if (d.do === "device") {
+    if (!ctx.p.blocks[d.id] || (ctx.sel.type === "block" && ctx.sel.id === d.id)) return;
+    ctx.sel = { type: "block", id: d.id };
+    return renderAll(!document.activeElement?.closest?.("#side input, #side select, #side textarea"));
+  }
   if (d.do !== "goto") return;
   const view = placeView(d.a);
   const mine = d.main ? !solo : ctx.view === view;
@@ -881,8 +903,8 @@ const LENS = { WHITE: "#9aa0a6", RED: "#e53935", GREEN: "#43a047", YELLOW: "#f9a
 function famTone(f) {
   if (ACCESSORIES.includes(f)) return "#039be5";
   if (CONTROL.includes(f)) return "#00897b";
-  if (["CB", "MS", "FU", "OL"].includes(f)) return "#e53935";
-  if (["ATS", "DS", "CR"].includes(f)) return "#fb8c00";
+  if (["CB", "MP", "FU", "OL"].includes(f)) return "#e53935";
+  if (["ATS", "DS", "MS"].includes(f)) return "#fb8c00";
   if (["VF", "XF", "SRC", "LINE", "SOURCES"].includes(f)) return "#7c4dff";
   if (["MO", "LD"].includes(f)) return "#1a73e8";
   return "#43a047";
@@ -1022,7 +1044,7 @@ async function importDxf(file) {
   await DXF.keepTiles(p.id, r.sheet.tiles);
   (p.sheets ||= {}).control = { items: {}, links: [], dxf: { key: p.id, w: r.sheet.w, h: r.sheet.h, hits: r.sheet.hits } };
   store.save(p);
-  lib.absorb(p);
+  lib.absorb(p, store.looksOf(p.id));
   // таблицы спецификации чертежа — в базу аппаратов
   const toBase = lib.addMany(r.tables.flatMap((d) => lib.fromTable(d)));
   open(p);
@@ -1032,7 +1054,7 @@ async function importDxf(file) {
 async function openFile() {
   const p = await store.importFile(DXF.keepTiles);
   if (p) open(p);
-  else toast(t("importFail"));
+  else if (p !== false) toast(t("importFail"));
 }
 
 // сохранить в файл; с исходным чертежом — если стоит галочка в настройках, и тогда каждый раз предупредить о размере
@@ -1211,7 +1233,7 @@ function catalogPanel(body) {
   });
   btn("fromProjects", "libFromProjects", () => {
     let n = 0;
-    for (const x of store.list()) n += lib.absorb(x.id === ctx.p?.id ? ctx.p : store.load(x.id));
+    for (const x of store.list()) n += lib.absorb(x.id === ctx.p?.id ? ctx.p : store.load(x.id), store.looksOf(x.id));
     toast(n ? `${t("libAdded")}: ${n}` : t("libNone"));
   });
   btn("sheetIn", "libFromSpec", async () => {

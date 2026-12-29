@@ -291,12 +291,14 @@ function bboxOf(prims, from = 0, to = prims.length) {
 function grow(b, p) {
   if (p.t === "line") for (const [x, y] of p.pts) (b[0] = Math.min(b[0], x)), (b[1] = Math.min(b[1], y)), (b[2] = Math.max(b[2], x)), (b[3] = Math.max(b[3], y));
   else {
+    // строка текста — прямоугольник от точки вставки, повёрнутый вместе с текстом (подпись реле на Layout — вертикальная)
     const w = p.s.length * p.h * 0.7 * p.wf;
-    const x0 = p.ha === "middle" ? p.x - w / 2 : p.ha === "end" ? p.x - w : p.x;
-    b[0] = Math.min(b[0], x0);
-    b[1] = Math.min(b[1], p.y - p.h * 0.3);
-    b[2] = Math.max(b[2], x0 + w);
-    b[3] = Math.max(b[3], p.y + p.h);
+    const x0 = p.ha === "middle" ? -w / 2 : p.ha === "end" ? -w : 0;
+    const c = Math.cos(p.rot || 0), s = Math.sin(p.rot || 0);
+    for (const [u, v] of [[x0, -p.h * 0.3], [x0 + w, -p.h * 0.3], [x0, p.h], [x0 + w, p.h]]) {
+      const x = p.x + u * c - v * s, y = p.y + u * s + v * c;
+      (b[0] = Math.min(b[0], x)), (b[1] = Math.min(b[1], y)), (b[2] = Math.max(b[2], x)), (b[3] = Math.max(b[3], y));
+    }
   }
 }
 const inside = (b, B, tol = 1e-6) => b[0] >= B[0] - tol && b[1] >= B[1] - tol && b[2] <= B[2] + tol && b[3] <= B[3] + tol;
@@ -324,16 +326,18 @@ function toSvg(prims, B, k, cls = "") {
 
 // ---------- аппараты ----------
 // семейство: атрибут FAMILY, затем имя блока AutoCAD Electrical (H/V + семейство), затем буква обозначения
-const ACE_FAM = { CB: "CB", CR: "CR", PB: "PB", SS: "SS", LT: "LT", LS: "LS", PS: "PW", FU: "FU", DS: "DS", OL: "OL", MO: "MO", XF: "XF", T0: "T0", TRMS: "T0", MS: "CR", ES: "ES", CBL: "W0", TB: "T0", TS: "T0", PW: "PW", KA: "KA", VF: "VF", DR: "DR" };
+const ACE_FAM = { CB: "CB", CR: "MS", PB: "PB", SS: "SS", LT: "LT", LS: "LS", PS: "PW", FU: "FU", DS: "DS", OL: "OL", MO: "MO", XF: "XF", T0: "T0", TRMS: "T0", MS: "MS", ES: "ES", CBL: "W0", TB: "T0", TS: "T0", PW: "PW", KA: "KA", VF: "VF", DR: "DR" };
 function famOf(ins, tag) {
   const f = (ins.attrs.FAMILY || "").toUpperCase();
-  // MS у AutoCAD Electrical — пускатель (катушка контактора), у Volt MS — автомат защиты двигателя
-  if (f === "MS") return "CR";
+  // CR у AutoCAD Electrical — реле, но в чертежах им помечают и контакторы; силовую цепочку решают провода
+  if (f === "CR") return "MS";
   if (FAMILIES[f]) return f;
   if (ACE_FAM[f]) return ACE_FAM[f];
   if (ins.attrs.TAGSTRIP) return "T0";
   const n = ins.name.toUpperCase().replace(/^\*/, "");
   if (/^[HV]/.test(n)) for (const k of [n.slice(1, 5), n.slice(1, 3)]) if (ACE_FAM[k]) return ACE_FAM[k];
+  // ни FAMILY, ни выводов — не электрический аппарат: деталь с Layout (кабельный ввод M16, End plate…)
+  if (!ins.pins.length && !ins.attrs.TAG2) return "PART";
   return famByTag(tag) || "LD";
 }
 // служебные атрибуты AutoCAD Electrical — не в аппарат
@@ -472,7 +476,7 @@ export function importInto(p, buf) {
 // Провода — линии слоёв «провод/wire»; аппараты соединены, если их точки подключения на одном проводе (PE не в счёт).
 // От ввода (аппарат, от которого дальше всего до нагрузок) — дерево: одна ветка — блоки друг под другом,
 // разветвление — шина слоя; параллельные одинаковые аппараты (реверс K1F/K1R) — первым; кабели на проводе — между аппаратами.
-const POWER = new Set(["DS", "CB", "MS", "FU", "CR", "OL", "VF", "XF", "W0", "T0", "MO", "LD", "BB", "ATS"]);
+const POWER = new Set(["DS", "CB", "MP", "FU", "MS", "OL", "VF", "XF", "W0", "T0", "MO", "LD", "BB", "ATS"]);
 const WIRE = /wire|провод|abiliin/i;
 // выводы цепей управления: катушка A1/A2, расцепители C1/C2 и D1/D2, лампа X1/X2, блок-контакты 11…44 — силовую цепочку не соединяют
 const CTL_PIN = /^([A-EX]\d|\d\d)$/i;

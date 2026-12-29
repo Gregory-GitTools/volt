@@ -1208,6 +1208,106 @@ table.loads tbody tr:hover {
   flex: 1;
 }
 
+/* ---------- компоненты: поиск и перечень; найденное — подсвечено и в перечне, и на поле ---------- */
+.comp-find {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+.comp-find > svg {
+  width: var(--ico);
+  height: var(--ico);
+  flex: none;
+  color: var(--muted);
+}
+
+.comp-find > .inp {
+  flex: 1;
+  min-width: 0;
+}
+
+.comp-group {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  height: var(--row);
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.comp-group:hover {
+  background: var(--panel-hover);
+}
+
+.comp-group > svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  transition: transform 0.2s;
+}
+
+.comp-group.shut > svg {
+  transform: rotate(-90deg);
+}
+
+.comp-group > span {
+  flex: 1;
+}
+
+.comp-list .acc-item {
+  padding-left: 22px;
+}
+
+.comp-list .acc-item.on {
+  outline: 1px solid #ffd54f;
+}
+
+.comp-list {
+  max-height: 40vh;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+
+.comp-list .acc-item.found {
+  background: var(--active);
+}
+
+.comp-list mark {
+  background: none;
+  color: var(--accent);
+  font-weight: 600;
+}
+
+#work .found {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+  border-radius: 4px;
+}
+
+.dxf-hit.found {
+  background: rgba(138, 180, 248, 0.25);
+}
+
+/* выбранный аппарат — на любом виде, со всеми контактами */
+#work .picked {
+  outline: 2px solid #ffd54f;
+  outline-offset: 1px;
+  border-radius: 4px;
+}
+
+.dxf-hit.picked {
+  background: rgba(255, 213, 79, 0.22);
+}
+
 /* ---------- рабочее поле ---------- */
 .work {
   position: fixed;
