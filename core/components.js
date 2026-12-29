@@ -1,7 +1,7 @@
 // Компоненты проекта — перечень в свойствах, по группам (семействам); группа сворачивается, все сразу — кнопкой у поиска.
 // Поиск сверху подсвечивает найденное в перечне и на поле (лист, чертёж, калькулятор);
 // ищется по обозначению, семейству, описанию, артикулу и изготовителю. Строка поиска помнится, пока программа открыта.
-// Выбранный аппарат подсвечен на любом виде — со всеми своими контактами.
+// Выбранный аппарат подсвечен на любом виде — со всеми своими контактами, а в перечне его группа открывается.
 import { FAMILIES, famName } from "./families.js";
 import { icon, UI } from "./symbols.js";
 import { t, getLang } from "./i18n.js";
@@ -9,6 +9,7 @@ import { t, getLang } from "./i18n.js";
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const TRI = `<svg viewBox="0 0 24 24"><path d="M7 9.5h10L12 15.5z" fill="currentColor"/></svg>`; // как у разделов
 let query = "";
+let opened = null; // аппарат, ради которого последний раз открыли перечень: свернуть группу снова можно
 const shut = new Set(JSON.parse(localStorage.getItem("volt-comp-shut") || "[]"));
 const keepShut = () => localStorage.setItem("volt-comp-shut", JSON.stringify([...shut]));
 
@@ -44,6 +45,15 @@ export function reveal() {
 
 // раздел «Компоненты»: строка поиска, свернуть/развернуть всё и перечень по группам; нажать строку — выбрать аппарат
 export function fill(box, pr, select, sel) {
+  // выбран контакт — в перечне его аппарат
+  const pick = sel?.type === "block" && pr.blocks[sel.id] ? pr.blocks[sel.id].of || sel.id : null;
+  let fresh = !!pick && pick !== opened && !!pr.blocks[pick];
+  if (fresh) {
+    shut.delete(pr.blocks[pick].fam);
+    keepShut();
+    if (box.hidden) box.previousSibling.click();
+  }
+  opened = pick;
   const field = document.createElement("div");
   field.className = "comp-find";
   field.innerHTML = `${UI.search}<input class="inp" type="search" autocomplete="off"><button class="ibtn"></button>`;
@@ -85,7 +95,7 @@ export function fill(box, pr, select, sel) {
         const at = on ? tag.toLowerCase().indexOf(query) : -1;
         const name = at < 0 ? esc(tag) : `${esc(tag.slice(0, at))}<mark>${esc(tag.slice(at, at + query.length))}</mark>${esc(tag.slice(at + query.length))}`;
         const it = document.createElement("div");
-        it.className = "acc-item" + (on ? " found" : "") + (sel?.type === "block" && sel.id === b.id ? " on" : "");
+        it.className = "acc-item" + (on ? " found" : "") + (pick === b.id ? " on" : "");
         it.innerHTML = `${icon(b.fam)}<span>${name} <small class="muted">${esc(b.attrs.DESC1 || "")}</small></span>`;
         it.onclick = () => {
           select({ type: "block", id: b.id });
@@ -95,8 +105,10 @@ export function fill(box, pr, select, sel) {
         if (on && !first) first = it;
       }
     }
-    const cur = first || list.querySelector(".acc-item.on");
-    if (cur) list.scrollTop = cur.offsetTop - list.offsetTop - 4;
+    const now = list.querySelector(".acc-item.on");
+    const cur = (fresh && now) || first || now;
+    fresh = false;
+    if (cur) list.scrollTop = cur.offsetTop - list.offsetTop - (list.clientHeight - cur.offsetHeight) / 2;
     mark(pr, sel);
   };
   all.onclick = () => {

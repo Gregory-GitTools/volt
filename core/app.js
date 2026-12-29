@@ -69,7 +69,15 @@ const ctx = {
   },
   select(sel) {
     ctx.sel = sel;
-    if (phone.matches && sel.type !== "project") showSide(true);
+    // выбран аппарат — открыть панель и «Свойства»: он виден в перечне компонентов
+    if (sel.type === "block") {
+      if (SHUT.props) {
+        SHUT.props = false;
+        localStorage.setItem("volt-shut", JSON.stringify(SHUT));
+        applyShut();
+      }
+      if (!sideWanted) showSide(true);
+    } else if (phone.matches && sel.type !== "project") showSide(true);
     renderAll(true);
     // маркировка в другом окне покажет бирки этого аппарата
     if (ctx.view !== "marking" && sel.type === "block") link.postMessage({ do: "device", p: ctx.p.id, id: sel.id });
