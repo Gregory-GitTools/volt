@@ -8,7 +8,7 @@ import * as lib from "../core/books.js";
 const VIEWER = "viewer/"; // тот же адрес, что у Volt, — поэтому файл с диска ему виден
 const MAX = 40; // найденных страниц на книгу
 
-export function createBooks({ toast, win }) {
+export function createBooks({ toast, win, openWin }) {
   let body = null, query = "", picked = null, run = 0, drawn = "";
   let reader = null; // открытая книга: { b, frame, page }
   const PAGE = "volt-books-page"; // на какой странице остановились в каждой книге
@@ -51,7 +51,7 @@ export function createBooks({ toast, win }) {
   }
   function show(book, url, page) {
     const at = page || pages()[book.id] || 1, frame = h("iframe", "bk-frame");
-    const link = (n) => `${new URL(VIEWER, location.href)}?file=${encodeURIComponent(url)}#page/${n}`;
+    const link = (n) => `${new URL(VIEWER, location.href)}?file=${encodeURIComponent(url)}&id=${encodeURIComponent(book.id)}#page/${n}`;
     const mine = (reader = { b: book, frame, page: at, link });
     frame.allow = "autoplay; fullscreen; clipboard-write";
     frame.src = link(at);
@@ -63,6 +63,13 @@ export function createBooks({ toast, win }) {
     });
     keep();
     draw(body);
+  }
+  // отдельное окно вернуло книгу на панель: та же книга — по адресу, другой файл — его листами
+  function dock({ id, name, page, url, bytes }) {
+    const book = lib.books().find((x) => x.id === id) || { id, title: name, lang: "" };
+    url ||= `${URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }))}#/${encodeURIComponent(name)}`;
+    openWin();
+    show(book, url, page);
   }
   const keep = () => localStorage.setItem(PAGE, JSON.stringify({ ...pages(), [reader.b.id]: reader.page }));
   const hashPage = (f) => {
@@ -91,6 +98,7 @@ export function createBooks({ toast, win }) {
     out.innerHTML = `${UI.windows}<span>${t("bkOwn")}</span>`;
     out.onclick = () => {
       const { page, link } = reader, w = win(), W = Math.min(1500, screen.availWidth - 80), H = Math.min(1000, screen.availHeight - 80);
+      w.voltDock = dock;
       if (!w.open(link(page), "_blank", `popup,width=${W},height=${H}`)) return toast(t("popupBlocked"));
       shut();
     };

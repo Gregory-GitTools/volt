@@ -1345,7 +1345,7 @@ own.catalog = ownWindow("catalog", "volt-panel", (body) => {
   body.innerHTML = "";
   catalogPanel(body, top);
 });
-const books = createBooks({ toast, win: () => own.books.float.win || window });
+const books = createBooks({ toast, win: () => own.books.float.win || window, openWin: () => own.books.open() });
 own.books = ownWindow("books", "volt-books", (body) => books.render(body));
 
 // база аппаратов — таблицей: класс (по умолчанию — класс выбранного аппарата, можно любой или все), поиск по всем полям;

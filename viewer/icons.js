@@ -20,6 +20,8 @@ export const ICON = {
   voice: I('<circle cx="9" cy="8" r="4"/><path d="M2.5 21a6.5 6.5 0 0 1 13 0"/><path d="M17 6.5a4 4 0 0 1 0 5M19.5 4a7.5 7.5 0 0 1 0 10"/>'),
   sheet: I('<path d="M6 2h8l5 5v15H6z"/><path d="M14 2v5h5"/>'),
   pdf: UI.merge,
+  dock: I('<rect x="3" y="3" width="18" height="18" rx="1.5"/><path d="M15 15H8V8M8 15l9-9"/>'),
+  translate: I('<path d="M3 5h9M7.5 3v2M10 5c-.5 4-3 7-6.5 8.5M5.5 8.5c1 2 2.8 3.6 5 4.5"/><path d="M12.5 21l4-10 4 10M14 17.5h5"/>'),
 };
 
 // значок ставится первым в кнопку; сменить — заменить первый svg

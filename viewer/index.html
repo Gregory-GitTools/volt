@@ -13,6 +13,7 @@
 <body>
 <header id="bar">
   <button id="bOpen" title="Открыть PDF" data-i="open"></button>
+  <button id="bDock" title="Вернуть на панель" data-i="dock" hidden></button>
   <span id="docName"></span>
   <span class="gap"></span>
   <span class="grp needDoc">
@@ -23,6 +24,7 @@
   </span>
   <span class="grp needDoc">
     <button id="bRead" title="Читать вслух" data-i="read"></button>
+    <button id="bTrans" title="Перевод на русский" data-i="translate"></button>
     <button id="bZoom" title="Увеличить" data-i="zoom"></button>
     <button id="bFull" title="Во весь экран" data-i="full"></button>
   </span>
@@ -64,11 +66,13 @@
       <button id="bOpenBig" data-i="open"><span>Открыть PDF</span></button>
     </div>
     <div id="bookWrap"></div>
+    <div id="subs" hidden></div>
   </section>
 </main>
 
 <footer id="foot" class="needDoc">
-  <input id="slider" type="range" min="1" max="1" value="1">
+  <input id="goPage" type="text" inputmode="numeric" placeholder="Перейти на лист" autocomplete="off">
+  <span id="slWrap"><input id="slider" type="range" min="1" max="1" value="1"><span id="slTip"></span></span>
   <span id="pageNo"></span>
 </footer>
 

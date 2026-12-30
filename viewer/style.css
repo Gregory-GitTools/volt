@@ -167,8 +167,33 @@ body.hideNotes .pin { display: none; }
   display: flex; align-items: center; gap: 12px; padding: 3px 10px;
   background: var(--panel); border-top: 1px solid var(--line);
 }
-#slider { flex: 1; accent-color: var(--accent); }
+#goPage {
+  flex: none; width: 120px; height: calc(var(--row) + 3px); padding: 0 6px;
+  border: 1px solid var(--line); border-radius: 2px; background: var(--soft); color: inherit; font: inherit; outline: none;
+}
+#goPage:focus { border-color: var(--accent); }
+#goPage::placeholder { color: var(--label); }
+/* ползунок: бегунок — окошко с номером листа */
+#slWrap { --thumb: 40px; flex: 1; position: relative; display: flex; align-items: center; height: calc(var(--row) + 3px); }
+#slider { -webkit-appearance: none; appearance: none; width: 100%; height: 100%; margin: 0; background: none; cursor: pointer; }
+#slider::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: var(--line); }
+#slider::-moz-range-track { height: 4px; border-radius: 2px; background: var(--line); }
+#slider::-webkit-slider-thumb { -webkit-appearance: none; width: var(--thumb); height: 20px; margin-top: -8px; border: 0; background: transparent; }
+#slider::-moz-range-thumb { width: var(--thumb); height: 20px; border: 0; background: transparent; }
+#slTip {
+  position: absolute; top: 50%; width: var(--thumb); height: 20px; transform: translateY(-50%);
+  display: grid; place-items: center; pointer-events: none; font-variant-numeric: tabular-nums;
+  border-radius: 2px; background: var(--active); box-shadow: inset 0 0 0 1px var(--btn);
+}
 #pageNo { min-width: 90px; text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); }
+
+/* перевод звучащего предложения — под книгой */
+#subs {
+  position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); z-index: 4;
+  width: max-content; max-width: min(720px, calc(100% - 40px)); padding: 6px 12px;
+  background: var(--panel); border: 1px solid var(--kant); border-radius: 6px;
+  font-size: 13px; line-height: 1.45; text-align: center; pointer-events: none;
+}
 
 #zoom { position: fixed; inset: 0; z-index: 20; background: var(--soft); overflow: hidden; cursor: grab; }
 #zoom:active { cursor: grabbing; }
@@ -224,4 +249,26 @@ dialog h3 { margin: 0 0 10px; font-size: 12px; font-weight: 600; color: var(--mu
 }
 .book .stf__wrapper { height: 100%; }
 
-.inVolt #bOpen { display: none; }
+/* встроен в библиотеку Volt — только чтение */
+.inVolt #bOpen, .inVolt #docName, .inVolt #editGrp, .inVolt #editBar, .inVolt #mEdit { display: none !important; }
+
+/* отдельным окном — значки полосой справа, как у Volt; узкий экран — снова полосой сверху */
+@media (min-width: 701px) {
+  body.rail {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto minmax(0, 1fr) auto;
+    grid-template-areas: "edit bar" "main bar" "foot bar";
+  }
+  body.rail #bar {
+    grid-area: bar; flex-direction: column; gap: 4px; padding: 6px 4px;
+    border-bottom: 0; border-left: 1px solid var(--line); overflow-y: auto;
+  }
+  body.rail #bar .grp { flex-direction: column; }
+  body.rail #bar .grp + .grp { padding: 4px 0 0; border-left: 0; border-top: 1px solid var(--line); }
+  body.rail #docName, body.rail #bar .gap { display: none; }
+  body.rail #bMenu { margin-top: auto; }
+  body.rail #bar > .grp:first-of-type { padding-top: 4px; border-top: 1px solid var(--line); }
+  body.rail #editBar { grid-area: edit; }
+  body.rail #main { grid-area: main; }
+  body.rail #foot { grid-area: foot; }
+  body.rail #menu { top: auto; bottom: 6px; right: 44px; }
+}
