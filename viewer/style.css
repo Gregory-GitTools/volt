@@ -232,6 +232,7 @@ dialog h3 { margin: 0 0 10px; font-size: 12px; font-weight: 600; color: var(--mu
 #dlgBody .vRow .vt { flex: 1; min-width: 0; }
 #dlgBody .vRow .vs { color: var(--muted); }
 #dlgBody .vRow button { flex: none; }
+#dlgBody .vSec { margin: 14px 0 4px; font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; }
 #dlgBody input[type=range] { width: 100%; accent-color: var(--accent); }
 
 /* сообщение — как подсказка Volt внизу */

@@ -1,8 +1,9 @@
 // Что и в каком порядке читать на листе. В PDF куски текста лежат как попало: часто сначала колонтитулы, а
 // заголовок — в конце. Здесь убираются колонтитулы, номера листов и значки списков, заголовок ставится первым,
 // а между абзацами появляется перенос строки — на нём голос делает паузу.
-// Кусок: { x, y, w, size, str, src }: y — от верха листа, в точках; src — исходный кусок PDF
-const TOP = 0.12, BOTTOM = 0.92, SIDE = 0.07;
+// Кусок: { x, y, w, size, str, src, aside }: y — от верха листа, в точках; src — исходный кусок PDF
+// поля, где ищут колонтитулы: строка там убирается, только если повторяется на соседних листах на том же месте
+const TOP = 0.12, BOTTOM = 0.86, SIDE = 0.07;
 const pageNo = s => /^[\p{L}]{0,2}[-–.\s]*\d{1,4}[-–.\s]*$/u.test(s.trim()) || /^[ivxlc]{1,6}$/i.test(s.trim());
 // строка без цифр: «Глава 3 · 41» и «Глава 3 · 42» — один и тот же колонтитул
 const keyOf = s => s.replace(/\d+/g, '').replace(/[^\p{L}]+/gu, ' ').trim().toLowerCase();
@@ -28,6 +29,9 @@ function edgeLines(page) {
 
 // page — { w, h, items }, before и after — соседние листы (ближний первым); ответ — [{ it, br }], br — с новой строки
 export function readingOrder(page, before = [], after = []) {
+  // aside — текст рисунка или служебный; убирается, если на листе есть и обычный текст
+  const len = a => a.reduce((n, i) => n + i.str.trim().length, 0), main = page.items.filter(i => !i.aside);
+  if (len(main) > len(page.items) / 3) page = { ...page, items: main };
   const chars = {};
   for (const it of page.items) { const s = Math.round(it.size * 2) / 2; chars[s] = (chars[s] || 0) + it.str.trim().length; }
   const body = +(Object.entries(chars).sort((a, b) => b[1] - a[1])[0]?.[0] || 10);

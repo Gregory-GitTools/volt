@@ -156,7 +156,7 @@ async function speakPiper(parts, id, onPart, onPos) {
 }
 // послушать голос в настройках: фраза-образец; onProgress(доля, что качается) — пока голос скачивается
 export async function tryVoice(id, onProgress) {
-  const text = 'Здравствуйте! Я буду читать вам книгу. Так звучит мой голос.';
+  const text = /^en/.test(id || '') ? 'Hello! I will read the book to you. This is how my voice sounds.' : 'Здравствуйте! Я буду читать вам книгу. Так звучит мой голос.';
   if (!id) { stopSpeech(); return speakText(text); }
   piper ??= import('./piper.js');
   const P = await piper;

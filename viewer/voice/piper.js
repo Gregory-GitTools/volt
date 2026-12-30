@@ -5,7 +5,7 @@
 // большое — через model() (core/storage.js): видно и удаляется в настройках. Голоса Piper 1.5 (Денис, Дмитрий)
 // считают звуки по своему словарю со слитными гласными («aɪ») — поэтому номера звуков считаются здесь, по
 // словарю голоса (как piper1-gpl, phoneme_ids.py), а не внутри piper-wasm
-import { model, cacheGet, cacheSet } from "./storage.js";
+import { model, cacheGet, cacheSet, get } from "./storage.js";
 
 const HF = "https://huggingface.co/rhasspy/piper-voices/resolve/main/";
 const ORT = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/";
@@ -19,6 +19,16 @@ export const VOICES = [
   { id: "ru_RU-denis-medium", name: "Денис", male: true, license: "CC0" },
   { id: "ru_RU-dmitri-medium", name: "Дмитрий", male: true, license: "CC0" },
   { id: "ru_RU-ruslan-medium", name: "Руслан", male: true, license: "CC BY-NC-SA 4.0 — только некоммерческое" },
+];
+// английские голоса — на выбор в настройках («voice.en»), только со свободной лицензией
+export const EN_VOICES = [
+  { id: "en_US-ljspeech-medium", name: "Линда", male: false, license: "общественное достояние" },
+  { id: "en_US-kristin-medium", name: "Кристин", male: false, license: "общественное достояние" },
+  { id: "en_GB-cori-medium", name: "Кори", male: false, license: "CC BY 4.0", accent: "британский" },
+  { id: "en_US-joe-medium", name: "Джо", male: true, license: "CC0" },
+  { id: "en_US-john-medium", name: "Джон", male: true, license: "общественное достояние" },
+  { id: "en_US-norman-medium", name: "Норман", male: true, license: "общественное достояние" },
+  { id: "en_US-bryce-medium", name: "Брайс", male: true, license: "общественное достояние" },
 ];
 // голоса языков стран — для текста на других языках: по одному на язык, medium, лицензии свободные.
 // Нет у Piper: хорватского, боснийского, черногорского (sr_RS у него — лужицкие дикторы), японского (свой разбор
@@ -38,10 +48,11 @@ const langName = (c) => { try { return new Intl.DisplayNames(["ru"], { type: "la
 // голос Piper для языка фразы (et-EE → эстонский) или null
 export function countryVoice(lang) {
   const c = String(lang || "").toLowerCase().split(/[-_]/)[0];
-  return COUNTRY[c] ? { ...COUNTRY[c], name: langName(c) } : null;
+  const en = c === "en" && EN_VOICES.find((v) => v.id === get("voice.en"));
+  return COUNTRY[c] ? { ...COUNTRY[c], ...(en && { id: en.id, license: en.license }), name: en ? en.name : langName(c) } : null;
 }
 const countryOf = (id) => Object.keys(COUNTRY).find((c) => COUNTRY[c].id === id);
-const nameOf = (id) => VOICES.find((v) => v.id === id)?.name || (countryOf(id) ? langName(countryOf(id)) : id);
+const nameOf = (id) => [...VOICES, ...EN_VOICES].find((v) => v.id === id)?.name || (countryOf(id) ? langName(countryOf(id)) : id);
 const speakerOf = (id, config) => config.speaker_id_map?.[COUNTRY[countryOf(id)]?.speaker] ?? 0;
 export const VOICE_MB = 63, ENGINE_MB = 30; // голос и общая часть (движок и произношение) — для подписи до загрузки
 const pathOf = (id) => { const [lang, name, q] = id.split("-"); return `${HF}${lang.split("_")[0]}/${lang}/${name}/${q}/${id}.onnx`; };
@@ -142,7 +153,11 @@ function ids(list, config) {
   return out;
 }
 
-// предложение → звук (Float32Array) и частота; громкость выровнена, как у piper1-gpl
+// громкость: средняя сила звука (RMS) у всех голосов одна; пиковое выравнивание, как у piper1-gpl, делало ровные
+// голоса (английская Линда) заметно громче русских
+const LEVEL = 0.1, PEAK = 0.95;
+
+// предложение → звук (Float32Array) и частота
 export async function synth(text, id, onProgress) {
   const { session, config } = await voice(id, onProgress);
   const r = await phonemes(text, config.espeak?.voice || "ru");
@@ -157,9 +172,10 @@ export async function synth(text, id, onProgress) {
   if (session.inputNames.includes("sid")) feeds.sid = new ort.Tensor("int64", BigInt64Array.from([BigInt(speakerOf(id, config))]), [1]);
   const res = await session.run(feeds);
   const pcm = Float32Array.from(res[session.outputNames[0]].data);
-  let max = 0;
-  for (const x of pcm) max = Math.max(max, Math.abs(x));
-  if (max > 1e-8) for (let i = 0; i < pcm.length; i++) pcm[i] /= max;
+  let max = 0, sum = 0;
+  for (const x of pcm) { max = Math.max(max, Math.abs(x)); sum += x * x; }
+  const rms = Math.sqrt(sum / (pcm.length || 1));
+  if (max > 1e-8) { const k = Math.min(LEVEL / rms, PEAK / max); for (let i = 0; i < pcm.length; i++) pcm[i] *= k; }
   return { pcm, rate: config.audio?.sample_rate || 22050 };
 }
 

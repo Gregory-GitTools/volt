@@ -2,7 +2,7 @@ import * as pdfjsLib from './lib/pdf.min.mjs';
 import * as voice from './voice/speech.js';
 import { readingOrder } from './voice/reading.js';
 import * as store from './voice/storage.js';
-import { VOICES, VOICE_MB, ENGINE_MB } from './voice/piper.js';
+import { VOICES, EN_VOICES, VOICE_MB, ENGINE_MB } from './voice/piper.js';
 import { ICON, setIcon } from './icons.js';
 import { translatorReady, canTranslate, translate, langName } from './voice/translate.js';
 import { guessLang } from './voice/guess-lang.js';
@@ -1118,11 +1118,19 @@ const ruler = document.createElement('canvas').getContext('2d');
 // Куски текста листа с местом от верхнего левого угла — для порядка чтения
 async function textItems(p) {
   if (p.s < 0) return { w: p.w, h: p.h, items: [] };
-  const tc = await (await S.srcs[p.s].pdf.getPage(p.n)).getTextContent();
-  return { w: p.w, h: p.h, items: tc.items.filter(i => i.transform).map(i => {
-    const [x, y] = p.vp.convertToViewportPoint(i.transform[4], i.transform[5]);
-    return { x, y, w: i.width, size: Math.hypot(i.transform[2], i.transform[3]) || i.height || 1, str: i.str, src: i };
-  }) };
+  const tc = await (await S.srcs[p.s].pdf.getPage(p.n)).getTextContent({ includeMarkedContent: true });
+  // текст внутри рисунка (часто это вставленный чужой лист, от которого видна одна формула) и служебный текст
+  // размеченного PDF не читаются
+  const tags = [], items = [];
+  for (const i of tc.items) {
+    if (i.type === 'beginMarkedContent' || i.type === 'beginMarkedContentProps') tags.push(i.tag);
+    else if (i.type === 'endMarkedContent') tags.pop();
+    else if (i.transform) {
+      const [x, y] = p.vp.convertToViewportPoint(i.transform[4], i.transform[5]);
+      items.push({ x, y, w: i.width, size: Math.hypot(i.transform[2], i.transform[3]) || i.height || 1, str: i.str, src: i, aside: tags.some(t => t === 'Figure' || t === 'Artifact') });
+    }
+  }
+  return { w: p.w, h: p.h, items };
 }
 
 // Где на листе знаки: rects(от, до) → прямоугольники по строкам
@@ -1326,13 +1334,16 @@ async function voiceDialog() {
   toggleMenu(false);
   const have = k => !!store.models()[k];
   const engine = have('piper-ort') && have('piper-espeak');
-  const cur = voice.piperVoice() || '', oldRate = voice.rate();
-  const row = (id, title, sub) => `<label class="vRow"><input type="radio" name="voice" value="${id}" ${id === cur ? 'checked' : ''}>
+  const cur = voice.piperVoice() || '', curEn = store.get('voice.en') || EN_VOICES[0].id, oldRate = voice.rate();
+  const row = (id, title, sub, name = 'voice') => `<label class="vRow"><input type="radio" name="${name}" value="${id}" ${id === (name === 'en' ? curEn : cur) ? 'checked' : ''}>
     <span class="vt">${esc(title)}<div class="vs">${esc(sub)}</div></span><button type="button" data-try="${id}">Послушать</button></label>`;
+  const own = (v, name) => row(v.id, v.name + (name ? '' : ' — свой голос'), `${v.male ? 'мужской' : 'женский'}${v.accent ? ', ' + v.accent : ''} · ${have('piper-' + v.id) ? 'скачан, работает без сети'
+    : `скачается один раз — ${VOICE_MB} МБ${engine ? '' : ` и ${ENGINE_MB} МБ общей части`}`} · ${v.license}`, name);
   const got = Object.values(store.models()).reduce((a, m) => a + m.bytes, 0);
   const html = row('', 'Голос браузера', 'Сразу, без загрузки; на разных устройствах звучит по-разному')
-    + VOICES.map(v => row(v.id, v.name + ' — свой голос', `${v.male ? 'мужской' : 'женский'} · ${have('piper-' + v.id) ? 'скачан, работает без сети'
-      : `скачается один раз — ${VOICE_MB} МБ${engine ? '' : ` и ${ENGINE_MB} МБ общей части`}`} · ${v.license}`)).join('')
+    + VOICES.map(v => own(v)).join('')
+    // английский текст свой голос читает этим голосом
+    + '<div class="vSec">Английский текст</div>' + EN_VOICES.map(v => own(v, 'en')).join('')
     + `<label>Скорость: <b id="vRateNo">${oldRate.toFixed(1)}</b><input type="range" name="rate" min="0.6" max="2" step="0.1" value="${oldRate}"></label>`
     + (got ? `<div class="sub">Скачано для голоса и перевода: ${store.formatBytes(got)} <button type="button" id="vDel">Удалить</button></div>` : '');
   const res = ask('Голос', html);
@@ -1354,6 +1365,7 @@ async function voiceDialog() {
   voice.stopSpeech();
   if (!fd) { store.set('voice.rate', oldRate); return; }
   store.set('voice.piper', fd.get('voice') || null);
+  store.set('voice.en', fd.get('en'));
   if (readIx >= 0) startReading(readIx);
 }
 $('mVoice').onclick = voiceDialog;
