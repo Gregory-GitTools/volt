@@ -10,10 +10,10 @@ import { model, cacheGet, cacheSet } from "./storage.js";
 const HF = "https://huggingface.co/rhasspy/piper-voices/resolve/main/";
 const ORT = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/";
 const PHON = "https://cdn.jsdelivr.net/npm/@diffusionstudio/piper-wasm@1.0.0/build/piper_phonemize";
-// та же программа piper-wasm, собранная модулем ES (у самой piper-wasm — только для <script>)
-const PHON_JS = "https://cdn.jsdelivr.net/npm/@mintplex-labs/piper-tts-web@1.0.5/dist/piper-o91UDS6e.js";
+// Сами программы (MIT) лежат рядом, в lib: onnxruntime-web 1.22.0 и piper-wasm, собранная модулем ES
+// (@mintplex-labs/piper-tts-web 1.0.5); у самой piper-wasm — только для <script>
 
-// русские голоса: лицензия — из карточки модели (MODEL_CARD); просмотрщик некоммерческий — некоммерческие можно
+// русские голоса: лицензия — из карточки модели (MODEL_CARD); некоммерческие — только для чтения себе
 export const VOICES = [
   { id: "ru_RU-irina-medium", name: "Ирина", male: false, license: "набор RHVoice, лицензия не указана" },
   { id: "ru_RU-denis-medium", name: "Денис", male: true, license: "CC0" },
@@ -53,11 +53,11 @@ const voices = new Map(); // id → { session, config }
 function engine(onProgress) {
   ortLoading ??= (async () => {
     const [mod, ortWasm, phWasm, phData, phJs] = await Promise.all([
-      import(`${ORT}ort.wasm.bundle.min.mjs`),
+      import("../lib/ort.wasm.bundle.min.mjs"),
       model("piper-ort", { url: `${ORT}ort-wasm-simd-threaded.wasm`, title: "Свой голос — движок" }, (f) => onProgress?.(f, "движок")),
       model("piper-phonemize", { url: `${PHON}.wasm`, title: "Свой голос — произношение, программа" }),
       model("piper-espeak", { url: `${PHON}.data`, title: "Свой голос — произношение, словари" }, (f) => onProgress?.(f, "словари произношения")),
-      import(PHON_JS),
+      import("../lib/piper-phonemize.js"),
     ]);
     ort = mod.default || mod;
     ort.env.wasm.wasmBinary = await ortWasm.arrayBuffer();

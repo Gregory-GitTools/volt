@@ -1,7 +1,9 @@
 // Библиотека: мануалы (PDF) и карточки стандартов из папки library на диске. Папка только читается:
 //   index.json — перечень с оглавлениями и карточками (его собирает tools/index.py той же папки);
-//   manuals/ — сами PDF, text/<id>.txt — их текст, страницы через \f.
+//   manuals/ — сами PDF, text/<id>.txt — их текст, страницы через \f; voices/ — голоса для чтения вслух.
 // Перечень помнится в браузере: оглавления и карточки видны и без доступа к папке.
+import { seed } from "./voices.js";
+
 const DB = "volt-books";
 function kv(k, v) {
   return new Promise((ok, no) => {
@@ -63,6 +65,7 @@ async function read(from) {
   state = "on";
   await kv("index", index).catch(() => {});
   changed();
+  seed(fileAt).catch(() => {});
   return true;
 }
 // выбрать папку или вернуть доступ (нужно нажатие); win — окно, где нажали. "" — получилось, "no" — отказ, "bad" — не та папка
