@@ -1,11 +1,11 @@
 // Библиотека: слева перечень — мануалы и стандарты, справа оглавление книги, карточка стандарта или найденное.
-// Нажатие на строку оглавления, ссылку или найденное открывает книгу на этой странице: свой вьювер (pdf-flipbook)
+// Нажатие на строку оглавления, ссылку или найденное открывает книгу на этой странице: свой вьювер (viewer/)
 // встроен в это же окно; кнопкой — отдельным окном без адресной строки.
 import { t, getLang } from "../core/i18n.js";
 import { UI } from "../core/symbols.js";
 import * as lib from "../core/books.js";
 
-const VIEWER = "../pdf-flipbook/"; // соседний сайт того же адреса — поэтому файл с диска ему виден
+const VIEWER = "viewer/"; // тот же адрес, что у Volt, — поэтому файл с диска ему виден
 const MAX = 40; // найденных страниц на книгу
 
 export function createBooks({ toast, win }) {
@@ -37,6 +37,19 @@ export function createBooks({ toast, win }) {
     } catch {
       return toast(`${t("bkLost")}: ${book.file}`);
     }
+    show(book, url, page);
+  }
+  // любой PDF с диска, в библиотеку не попадает
+  function openFile() {
+    const i = h("input");
+    Object.assign(i, { type: "file", accept: "application/pdf,.pdf" });
+    i.onchange = () => {
+      const f = i.files[0], title = f.name.replace(/\.pdf$/i, "");
+      show({ id: "file/" + f.name, title, lang: "" }, `${URL.createObjectURL(f)}#/${encodeURIComponent(title)}`);
+    };
+    i.click();
+  }
+  function show(book, url, page) {
     const at = page || pages()[book.id] || 1, frame = h("iframe", "bk-frame");
     const link = (n) => `${new URL(VIEWER, location.href)}?file=${encodeURIComponent(url)}#page/${n}`;
     const mine = (reader = { b: book, frame, page: at, link });
@@ -81,7 +94,7 @@ export function createBooks({ toast, win }) {
       if (!w.open(link(page), "_blank", `popup,width=${W},height=${H}`)) return toast(t("popupBlocked"));
       shut();
     };
-    bar.append(back, h("div", "bk-now", `${reader.b.title} · ${reader.b.lang.toUpperCase()}`), out);
+    bar.append(back, h("div", "bk-now", [reader.b.title, reader.b.lang.toUpperCase()].filter(Boolean).join(" · ")), out);
     el.append(bar, reader.frame);
   }
 
@@ -184,13 +197,16 @@ export function createBooks({ toast, win }) {
     run++;
     el.innerHTML = "";
     if (reader) return reading(el);
-    const bar = h("div", "cat-bar"), find = h("input", "inp wide bk-find"), fold = h("button", "ibtn"), st = lib.folder();
+    const bar = h("div", "cat-bar"), find = h("input", "inp wide bk-find"), any = h("button", "ibtn"), fold = h("button", "ibtn"), st = lib.folder();
     Object.assign(find, { type: "search", placeholder: t("bkFind"), value: query, autocomplete: "off" });
     fold.innerHTML = UI.folder;
     fold.title = t(st.state === "on" ? "bkFolderOn" : st.state === "ask" ? "bkFolderAsk" : "bkFolder") + (st.name ? `: ${st.name}` : "");
     fold.classList.toggle("on", st.state === "on");
     fold.onclick = connect;
-    bar.append(find, fold);
+    any.innerHTML = UI.file;
+    any.title = t("bkFile");
+    any.onclick = openFile;
+    bar.append(find, any, fold);
     const main = h("div", "bk-main"), list = h("div", "bk-list"), view = h("div", "bk-view");
     main.append(list, view);
     el.append(bar, main);

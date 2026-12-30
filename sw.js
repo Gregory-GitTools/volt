@@ -10,7 +10,8 @@ self.addEventListener("fetch", (e) => {
     fetch(e.request, { cache: "no-cache" })
       .then((r) => {
         const copy = r.clone();
-        caches.open(CACHE).then((c) => c.put(e.request, copy));
+        const u = new URL(e.request.url); // без «?…»: иначе каждая открытая книга добавляла бы копию страницы вьювера
+        caches.open(CACHE).then((c) => c.put(u.origin + u.pathname, copy));
         return r;
       })
       .catch(() => caches.match(e.request, { ignoreSearch: true })),

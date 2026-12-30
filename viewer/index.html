@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Volt</title>
+<meta name="theme-color" content="#1e2023">
+<link rel="icon" href="../icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<script src="lib/page-flip.browser.js"></script>
+<script src="lib/pdf-lib.min.js"></script>
+</head>
+<body>
+<header id="bar">
+  <button id="bOpen" title="Открыть PDF">📂</button>
+  <span id="docName"></span>
+  <span class="gap"></span>
+  <span class="grp needDoc">
+    <button id="bList" class="tab" data-tab="list" title="Листы">▦</button>
+    <button id="bMarks" class="tab" data-tab="marks" title="Закладки">🔖</button>
+    <button id="bNotes" class="tab" data-tab="notes" title="Комментарии">💬</button>
+    <button id="bSearch" class="tab" data-tab="search" title="Поиск">🔍</button>
+  </span>
+  <span class="grp needDoc">
+    <button id="bRead" title="Читать вслух">🔊</button>
+    <button id="bZoom" title="Увеличить">⊕</button>
+    <button id="bFull" title="Во весь экран">⛶</button>
+  </span>
+  <span id="editGrp" class="grp needDoc">
+    <button id="bEdit" title="Правка">✎</button>
+    <button id="bRights" title="Права">🔑</button>
+    <button id="bSave" title="Сохранить PDF">💾</button>
+  </span>
+  <button id="bMenu" title="Настройки">⚙</button>
+</header>
+
+<div id="menu" hidden>
+  <button id="mShare">🔗 Поделиться</button>
+  <button id="mVoice">🗣 Голос</button>
+  <button id="mEdit">✎ Правка</button>
+</div>
+
+<div id="editBar" hidden>
+  <button id="eUndo" title="Отменить">↶</button>
+  <button id="eInsPdf" data-need="pages">＋ PDF</button>
+  <button id="eInsBlank" data-need="pages">＋ Пустой лист</button>
+  <button id="eMark" data-need="annot">＋ Закладка</button>
+  <button id="eNote" data-need="annot">＋ Комментарий</button>
+  <span id="editStatus"></span>
+</div>
+
+<main id="main">
+  <aside id="panel" hidden>
+    <div id="pList" class="pane"></div>
+    <div id="pMarks" class="pane"></div>
+    <div id="pNotes" class="pane"></div>
+    <div id="pSearch" class="pane">
+      <input id="q" type="search" placeholder="Найти в тексте" autocomplete="off">
+      <div id="qRes"></div>
+    </div>
+  </aside>
+  <section id="stage">
+    <div id="start">
+      <button id="bOpenBig">📂 Открыть PDF</button>
+    </div>
+    <div id="bookWrap"></div>
+  </section>
+</main>
+
+<footer id="foot" class="needDoc">
+  <input id="slider" type="range" min="1" max="1" value="1">
+  <span id="pageNo"></span>
+</footer>
+
+<div id="zoom" hidden>
+  <div id="zoomIn"></div>
+  <button id="zoomClose" title="Закрыть">✕</button>
+</div>
+
+<div id="bubble" hidden></div>
+
+<dialog id="dlg">
+  <form method="dialog" id="dlgForm">
+    <h3 id="dlgTitle"></h3>
+    <div id="dlgBody"></div>
+    <div class="dlgBtns">
+      <button value="cancel" formnovalidate>Отмена</button>
+      <button value="ok" id="dlgOk">OK</button>
+    </div>
+  </form>
+</dialog>
+
+<input id="fOpen" type="file" accept="application/pdf,.pdf" hidden>
+<input id="fIns" type="file" accept="application/pdf,.pdf" hidden>
+<div id="busy" hidden></div>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>
