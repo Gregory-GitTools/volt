@@ -566,7 +566,7 @@ function insertBlank() {
 async function addMark() {
   const ix = visibleIdx()[0], p = S.pages[ix];
   if (!p) return;
-  const f = await ask('Закladка'.replace('lad', 'лад'), `<label>Название<input type="text" name="t" value="Лист ${ix + 1}" required></label>`);
+  const f = await ask('Закладка', `<label>Название<input type="text" name="t" value="Лист ${ix + 1}" required></label>`);
   if (!f) return;
   snapshot();
   let at = S.marks.length;
