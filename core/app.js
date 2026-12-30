@@ -20,6 +20,7 @@ import { createStrips } from "../modules/strips.js";
 import { createCables } from "../modules/cables.js";
 import { createSpec } from "../modules/spec.js";
 import { createChart } from "../modules/chart.js";
+import { createBooks } from "../modules/books.js";
 
 const $ = (id) => document.getElementById(id);
 const phone = matchMedia("(max-width: 600px)");
@@ -36,6 +37,7 @@ const MODES = [
   { key: "marking", ready: true },
   { key: "spec", ready: true },
   { key: "catalog", ready: true },
+  { key: "books", ready: true },
   { key: "plc" },
   { key: "chart", ready: true },
   { key: "settings", ready: true, phone: true },
@@ -46,7 +48,6 @@ let partsOpen = false; // барабан аппаратуры
 let viewOpen = false; // барабан «Вид»
 let mode = "calc"; // последний выбранный режим — значок его кнопки
 let panel = null; // "settings"
-let baseOn = false; // база аппаратов открыта окном — на поле или отдельным; закладкой — она в tabs
 let catFam = null; // категория (таблица каталога) в таблице базы; "" — все
 // закладки рабочего поля — открытые виды; окно, вынесенное из закладки, открыто с ?view=…&p=… и помнит только себя
 const SOLO = new URLSearchParams(location.search);
@@ -73,8 +74,8 @@ const ctx = {
   catalog() {
     const b = ctx.sel.type === "block" && ctx.p?.blocks[ctx.sel.id];
     if (b) catFam = lib.tableOf(b.fam);
-    openBase();
-    renderBase();
+    own.catalog.open();
+    own.catalog.render();
   },
   select(sel) {
     ctx.sel = sel;
@@ -100,7 +101,7 @@ const ctx = {
 lib.onChange(() => {
   const n = lib.cleaned();
   if (n) toast(`${t("libCleaned")}: ${n}`);
-  renderBase();
+  own.catalog.render();
   if (ctx.p && onSheet()) renderAll(); // прочитаны описания блоков — символы листа другие
 });
 
@@ -138,13 +139,17 @@ const specEl = document.createElement("div");
 $("scheme").append(specEl);
 const spec = createSpec(ctx, specEl, calc);
 const onSpec = () => !!ctx.p && ctx.view === "spec";
-// база аппаратов закладкой; то же окно бывает и на поле, и отдельным
-const baseEl = document.createElement("div");
-baseEl.className = "base-tab";
-$("scheme").append(baseEl);
-const onBase = () => !!ctx.p && ctx.view === "catalog";
+// база аппаратов и библиотека — закладкой; то же окно бывает и на поле, и отдельным
+const own = {}; // вид → его окно (ownWindow)
+const ownEl = {};
+for (const k of ["catalog", "books"]) {
+  ownEl[k] = document.createElement("div");
+  ownEl[k].className = "base-tab";
+  $("scheme").append(ownEl[k]);
+}
+const onOwn = () => !!ctx.p && ctx.view in ownEl;
 const base = { side: (title, body, tools) => (calc.side(title, body, tools), (tools.innerHTML = "")), removeSelected() {}, place() {}, startDrag() {} };
-const onTable = () => onMarks() || onStrips() || onCables() || onSpec() || onBase();
+const onTable = () => onMarks() || onStrips() || onCables() || onSpec() || onOwn();
 const onSheet = () => !!ctx.p && SHEETS.includes(ctx.view);
 
 // масштаб рабочего поля, а не браузера: Ctrl+колесо (и щипок тачпада), Ctrl+плюс/минус/0, два пальца на экране.
@@ -152,8 +157,8 @@ const onSheet = () => !!ctx.p && SHEETS.includes(ctx.view);
 const ZOOM_MIN = 0.1, ZOOM_MAX = 4;
 const zooms = JSON.parse(localStorage.getItem("volt-zoom") || "{}");
 const zoomKey = () => (onSheet() || onTable() ? ctx.view : "calc");
-const zoomEl = (k) => (k === "calc" ? calcEl : k === "marking" ? markEl : k === "strips" ? stripEl : k === "cables" ? cableEl : k === "spec" ? specEl : k === "catalog" ? baseEl : sheets[k].el);
-for (const k of ["calc", ...SHEETS, "strips", "cables", "marking", "spec", "catalog"]) zoomEl(k).style.zoom = zooms[k] || 1;
+const zoomEl = (k) => (k === "calc" ? calcEl : k === "marking" ? markEl : k === "strips" ? stripEl : k === "cables" ? cableEl : k === "spec" ? specEl : ownEl[k] || sheets[k].el);
+for (const k of ["calc", ...SHEETS, "strips", "cables", "marking", "spec", ...Object.keys(ownEl)]) zoomEl(k).style.zoom = zooms[k] || 1;
 // линии листов и калькулятора — в один пиксель экрана, как AutoCAD, при любой плотности экрана и масштабе поля
 const hair = () => ["calc", ...SHEETS].forEach((k) => zoomEl(k).style.setProperty("--hair", 1 / devicePixelRatio / (+zoomEl(k).style.zoom || 1) + "px"));
 const watchDpr = () => matchMedia(`(resolution: ${devicePixelRatio}dppx)`).addEventListener("change", () => (hair(), watchDpr()), { once: true });
@@ -202,7 +207,7 @@ $("scheme").addEventListener("touchmove", (e) => {
 $("scheme").addEventListener("touchend", (e) => {
   if (e.touches.length < 2) pinch.d = 0;
 });
-const sheet = () => (onSheet() ? sheets[ctx.view].mod : onMarks() ? marking : onStrips() ? strips : onCables() ? cables : onSpec() ? spec : onBase() ? base : calc); // куда ставить и что удалять
+const sheet = () => (onSheet() ? sheets[ctx.view].mod : onMarks() ? marking : onStrips() ? strips : onCables() ? cables : onSpec() ? spec : onOwn() ? base : calc); // куда ставить и что удалять
 const view = createView({ scheme: $("scheme"), el: () => zoomEl(zoomKey()), key: zoomKey, zoom: zoomNow, zoomTo, onTool: () => renderRail(), tags: viewTags, find: findTag });
 const chart = createChart(ctx, $("chart"));
 
@@ -250,7 +255,7 @@ function renderAll(side = true) {
   if (onCables()) cables.render();
   specEl.hidden = !onSpec();
   if (onSpec()) spec.render();
-  baseEl.hidden = !onBase();
+  for (const k in ownEl) ownEl[k].hidden = !(onOwn() && ctx.view === k);
   for (const k of SHEETS) {
     const on = onSheet() && ctx.view === k;
     sheets[k].el.hidden = !on;
@@ -266,7 +271,7 @@ function renderAll(side = true) {
 
 // ---------- закладки: нажать — вид; перетащить по полосе — порядок; утащить с полосы — вид в своём окне,
 // его можно поставить на другой монитор; окна одного проекта видят изменения друг друга ----------
-const VIEWS = ["calc", ...SHEETS, "strips", "cables", "marking", "spec", "catalog"];
+const VIEWS = ["calc", ...SHEETS, "strips", "cables", "marking", "spec", ...Object.keys(ownEl)];
 function renderTabs() {
   const bar = $("tabs");
   bar.hidden = phone.matches;
@@ -299,7 +304,7 @@ function renderTabs() {
       const b = document.createElement("button");
       b.innerHTML = `${UI[k]}<span></span>`;
       b.lastChild.textContent = t(k);
-      b.onclick = () => (k === "catalog" ? dockBase() : pickMode(MODES.find((m) => m.key === k), true));
+      b.onclick = () => (own[k] ? own[k].dock() : pickMode(MODES.find((m) => m.key === k), true));
       menu.append(b);
     }
     const r = plus.getBoundingClientRect();
@@ -349,12 +354,12 @@ function dragTab(e, tab, k) {
     }
     const b = bar.getBoundingClientRect();
     out = m.clientY > b.bottom + 30 || m.clientY < 0 || m.clientX < 0 || m.clientX > innerWidth;
-    // база с полосы — сразу окно на поле; дальше её ведёт float: за край программы — отдельным окном, обратно — закладкой
-    if (out && k === "catalog") {
+    // база и библиотека с полосы — сразу окно на поле; дальше его ведёт float: за край программы — отдельным окном, обратно — закладкой
+    if (out && own[k]) {
       tab.onpointermove = tab.onpointerup = tab.onpointercancel = null;
       ghost.remove();
-      undockBase();
-      return float.grab(m, Math.min(x0 - r0.left, 200), y0 - r0.top, e);
+      own[k].undock();
+      return own[k].float.grab(m, Math.min(x0 - r0.left, 200), y0 - r0.top, e);
     }
     // утащили с полосы — сразу настоящее окно, оно едет за указателем и за пределами программы, на другой монитор;
     // окно открывается одно на одно нажатие, поэтому над полосой оно не закрывается, а ждёт: отпустили здесь — закроется
@@ -629,14 +634,14 @@ function open(p) {
 // ---------- кнопки справа вверху ----------
 function modeOn(k) {
   if (k === "calc") return !!ctx.p && ctx.view === "calc";
-  if (k === "catalog" && baseOn) return true;
+  if (own[k]?.on) return true;
   if (VIEWS.includes(k)) return !!ctx.p && ctx.view === k;
   if (k === "chart") return ctx.chart;
   if (k === "settings") return panel === "settings";
   return false;
 }
 // открытые окна: закладки этого окна, виды в своих окнах, график, настройки — у каждого в барабане крестик
-const isOpen = (k) => (k === "catalog" && baseOn) || (VIEWS.includes(k) ? !!ctx.p && (tabs.includes(k) || [...away.values()].some((l) => l.includes(k))) : modeOn(k));
+const isOpen = (k) => !!own[k]?.on || (VIEWS.includes(k) ? !!ctx.p && (tabs.includes(k) || [...away.values()].some((l) => l.includes(k))) : modeOn(k));
 const modeReady = (m) => m.ready && (!phone.matches || m.phone);
 
 // кнопка: значки одного цвета, цветной — только лампа (tone — цвет линзы); подпись слева (видна в барабане); включённая — с крестиком в углу.
@@ -1017,7 +1022,7 @@ const LENS = { WHITE: "#9aa0a6", RED: "#e53935", GREEN: "#43a047", YELLOW: "#f9a
 function pickMode(m, ready) {
   if (!ready) return toast(m.ready ? t("phoneOnly") : t("soon"));
   mode = m.key;
-  if (m.key === "catalog") return openBase();
+  if (own[m.key]) return own[m.key].open();
   const field = VIEWS.includes(m.key);
   if (field && ctx.p && ctx.view !== m.key) {
     ctx.view = m.key;
@@ -1039,7 +1044,7 @@ function pickMode(m, ready) {
 }
 
 function modeOff(k) {
-  if (k === "catalog" && baseOn) return closeBase();
+  if (own[k]?.on) return own[k].close();
   if (VIEWS.includes(k)) {
     // вид открыт только в своём окне — закрыть его там
     if (!tabs.includes(k)) return link.postMessage({ do: "shut", p: ctx.p.id, k });
@@ -1214,7 +1219,8 @@ function renderPM() {
     toast(t("merged"));
   });
   b("dxf", "importDxf", true, () => importDxf());
-  b("catalog", "catalog", true, () => openBase());
+  b("catalog", "catalog", true, () => own.catalog.open());
+  b("books", "books", true, () => own.books.open());
   const find = Object.assign(document.createElement("input"), { type: "search", className: "inp pm-find", placeholder: t("search"), value: pmQuery, autocomplete: "off" });
   const list = document.createElement("div");
   list.className = "pm-list";
@@ -1258,70 +1264,89 @@ function renderPanel() {
   if (panel === "settings") settings(body);
 }
 
-// ---------- окно базы аппаратов: закладкой, на поле или отдельным окном ----------
-const baseBox = document.createElement("section");
-baseBox.className = "panel wide";
-baseBox.innerHTML = `<div class="tabs base-head"><div class="tab on">${UI.catalog}<span></span><button class="tab-x">${UI.close}</button></div></div><div class="panel-body"></div>`;
-document.body.append(baseBox);
-baseBox.querySelector(".tab-x").onclick = () => closeBase();
+// ---------- окна базы аппаратов и библиотеки: закладкой, на поле или отдельным окном ----------
 const canDock = () => !!ctx.p && !solo && !phone.matches;
-const float = createFloat(baseBox, baseBox.firstChild, {
-  strip: $("tabs"),
-  canDock,
-  docked: (x) => dockBase(x),
-  title: () => `${t("catalog")} · Volt`,
-  opened: allowScreens,
-  blocked: () => toast(t("popupBlocked")),
-  closed: () => closeBase(),
-});
-const BASE_TAB = "volt-base-tab"; // в прошлый раз была закладкой — откроется закладкой
-// открыть там, где была; уже открыта — показать
-function openBase() {
-  if (tabs.includes("catalog")) return showView("catalog");
-  if (float.win) return float.win.focus();
-  if (!baseOn && canDock() && localStorage.getItem(BASE_TAB) === "1") return dockBase();
-  baseOn = true;
-  renderRail();
-  renderBase();
+// k — вид; name — под каким именем помнить место; draw(body) — нарисовать содержимое
+function ownWindow(k, name, draw) {
+  const el = ownEl[k], TAB = `volt-${k === "catalog" ? "base" : k}-tab`; // в прошлый раз была закладкой — откроется закладкой
+  const box = document.createElement("section");
+  box.className = `panel wide own-${k}`;
+  box.hidden = true;
+  box.innerHTML = `<div class="tabs base-head"><div class="tab on">${UI[k]}<span></span><button class="tab-x">${UI.close}</button></div></div><div class="panel-body"></div>`;
+  document.body.append(box);
+  // открытое или нажатое окно — поверх другого
+  const front = () => Object.values(own).forEach((o) => o.box.classList.toggle("front", o.box === box));
+  box.addEventListener("pointerdown", front, true);
+  const w = {
+    box,
+    on: false, // открыта окном — на поле или отдельным; закладкой — она в tabs
+    // открыть там, где была; уже открыта — показать
+    open() {
+      if (tabs.includes(k)) return showView(k);
+      front();
+      if (w.float.win) return w.float.win.focus();
+      if (!w.on && canDock() && localStorage.getItem(TAB) === "1") return w.dock();
+      w.on = true;
+      renderRail();
+      w.render();
+    },
+    close() {
+      w.on = false;
+      renderRail();
+      w.render();
+    },
+    // закладкой: x — место на полосе, без него — последней
+    dock(x) {
+      if (!canDock()) return w.open();
+      localStorage.setItem(TAB, "1");
+      w.on = false;
+      w.float.show(false);
+      el.append(box);
+      if (!tabs.includes(k)) tabs.push(k);
+      if (ctx.view === k) renderAll();
+      else showView(k);
+      if (x != null) dropAt(k, x);
+    },
+    // с полосы закладок — окном на поле
+    undock() {
+      localStorage.setItem(TAB, "0");
+      w.on = true;
+      w.float.show(true, true);
+      if (tabs.length === 1) tabs.unshift("calc");
+      closeTab(k);
+    },
+    render() {
+      const tab = !!ctx.p && tabs.includes(k);
+      if (tab) {
+        if (box.parentNode !== el) el.append(box);
+      } else w.float.show(w.on && !phone.matches);
+      box.hidden = !tab && !w.on;
+      if (!(tab ? onOwn() && ctx.view === k : w.on)) return;
+      if (!tab && phone.matches && box.parentNode === el) document.body.append(box);
+      box.querySelector(".tab > span").textContent = t(k);
+      draw(box.lastChild);
+    },
+  };
+  w.float = createFloat(box, box.firstChild, {
+    key: name,
+    strip: $("tabs"),
+    canDock,
+    docked: (x) => w.dock(x),
+    title: () => `${t(k)} · Volt`,
+    opened: allowScreens,
+    blocked: () => toast(t("popupBlocked")),
+    closed: () => w.close(),
+  });
+  box.querySelector(".tab-x").onclick = () => w.close();
+  return w;
 }
-function closeBase() {
-  baseOn = false;
-  renderRail();
-  renderBase();
-}
-// закладкой: x — место на полосе, без него — последней
-function dockBase(x) {
-  if (!canDock()) return openBase();
-  localStorage.setItem(BASE_TAB, "1");
-  baseOn = false;
-  float.show(false);
-  baseEl.append(baseBox);
-  if (!tabs.includes("catalog")) tabs.push("catalog");
-  if (ctx.view === "catalog") renderAll();
-  else showView("catalog");
-  if (x != null) dropAt("catalog", x);
-}
-// с полосы закладок — окном на поле
-function undockBase() {
-  localStorage.setItem(BASE_TAB, "0");
-  baseOn = true;
-  float.show(true, true);
-  if (tabs.length === 1) tabs.unshift("calc");
-  closeTab("catalog");
-}
-function renderBase() {
-  const tab = !!ctx.p && tabs.includes("catalog");
-  if (tab) {
-    if (baseBox.parentNode !== baseEl) baseEl.append(baseBox);
-  } else float.show(baseOn && !phone.matches);
-  baseBox.hidden = !tab && !baseOn;
-  if (!(tab ? onBase() : baseOn)) return;
-  if (!tab && phone.matches && baseBox.parentNode === baseEl) document.body.append(baseBox);
-  baseBox.querySelector(".tab > span").textContent = t("catalog");
-  const body = baseBox.lastChild, top = body.querySelector(".cat-wrap")?.scrollTop || 0;
+own.catalog = ownWindow("catalog", "volt-panel", (body) => {
+  const top = body.querySelector(".cat-wrap")?.scrollTop || 0;
   body.innerHTML = "";
   catalogPanel(body, top);
-}
+});
+const books = createBooks({ toast, win: () => own.books.float.win || window });
+own.books = ownWindow("books", "volt-books", (body) => books.render(body));
 
 // база аппаратов — таблицей: класс (по умолчанию — класс выбранного аппарата, можно любой или все), поиск по всем полям;
 // нажать строку — выбрать, нажать ячейку выбранной — править, двойной щелчок — вписать в выбранный аппарат
@@ -1403,12 +1428,12 @@ function catalogPanel(body, top) {
       catRow = same;
       catFam = lib.catOf(same);
       find.value = catalogPanel.q = "";
-      renderBase();
+      own.catalog.render();
       return toast(`${t("libHave")}: ${catLabel(catFam)}`);
     }
     catRow = lib.add({ ...(b ? lib.fromBlock(b) : {}), fam: lib.famOfCat(catFam) || b?.fam || "LD", ...(catFam ? { table: catFam } : {}) });
     find.value = catalogPanel.q = "";
-    renderBase();
+    own.catalog.render();
     body.querySelector(".cat-table tr.on td:nth-child(3)")?.click();
   });
   btn("fromProjects", "libFromProjects", () => {
@@ -1429,7 +1454,7 @@ function catalogPanel(body, top) {
   const st = lib.folder();
   const fb = btn("folder", st.state === "on" ? "libFolderOn" : st.state === "ask" ? "libFolderAsk" : "libFolder", async () => {
     if (!window.showDirectoryPicker && st.state === "none") return toast(t("libNoFolder"));
-    if (await lib.connect(null, float.win || window)) toast(`${t("libFolderOn")}: ${lib.folder().name}`);
+    if (await lib.connect(null, own.catalog.float.win || window)) toast(`${t("libFolderOn")}: ${lib.folder().name}`);
   });
   fb.classList.toggle("on", st.state === "on");
   if (st.name) fb.title += `: ${st.name}`;
@@ -1477,7 +1502,7 @@ function catalogPanel(body, top) {
         td.onclick = () => {
           if (r !== catRow) {
             catRow = r;
-            return renderBase();
+            return own.catalog.render();
           }
           if (!set || td.querySelector("input,select")) return;
           editCell(td, k, r, val, set);
@@ -1513,7 +1538,7 @@ function catalogPanel(body, top) {
         set(r, v);
         const same = (k === "colCat" || k === "colMfg") && lib.known(r);
         if (same) toast(`${t("libHave")}: ${catLabel(lib.catOf(same))}`);
-      } else renderBase();
+      } else own.catalog.render();
     };
     inp.onkeydown = (e) => {
       if (e.key === "Enter") save(true);
@@ -1651,7 +1676,7 @@ function renderSide() {
   $("pm-title").textContent = t("pm");
   $("props-title").textContent = t("props");
   renderPM();
-  renderBase();
+  own.catalog.render();
   if (ctx.p) return sheet().side($("side-title"), $("side-body"), $("side-tools"));
   $("side-title").innerHTML = `<span class="muted">${t("nothing")}</span>`;
   $("side-tools").innerHTML = "";
@@ -1702,13 +1727,17 @@ let toastTimer = 0;
 function toast(msg) {
   $("toast").textContent = msg;
   // база в своём окне — сообщение видно и в нём
-  const there = float.win?.document.body;
-  if (there) (there.querySelector(".toast") || there.appendChild(Object.assign(document.createElement("div"), { className: "toast" }))).textContent = msg;
+  for (const w of Object.values(own)) {
+    const there = w.float.win?.document.body;
+    if (there) (there.querySelector(".toast") || there.appendChild(Object.assign(document.createElement("div"), { className: "toast" }))).textContent = msg;
+  }
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => {
     $("toast").textContent = "";
-    const x = float.win?.document.querySelector(".toast");
-    if (x) x.textContent = "";
+    for (const w of Object.values(own)) {
+      const x = w.float.win?.document.querySelector(".toast");
+      if (x) x.textContent = "";
+    }
   }, 2500);
 }
 

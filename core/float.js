@@ -1,24 +1,25 @@
-// База аппаратов — такое же рабочее окно, как виды: её закладку тянут, и она встаёт куда отпустили:
+// База аппаратов и библиотека — такие же рабочие окна, как виды: закладку тянут, и она встаёт куда отпустили:
 // над полосой закладок — закладкой, над полем — окном внутри программы, за краем программы — отдельным окном
 // (его можно поставить на другой монитор). Это всегда одна и та же панель, поэтому данные и выбор общие.
-const POS = "volt-panel-pos", OUT = "volt-panel-out", BOX = "volt-panel-box";
 const load = (k) => JSON.parse(localStorage.getItem(k) || "null");
 const save = (k, v) => localStorage.setItem(k, JSON.stringify(v));
 const MIN_W = 640, HEAD = 30;
 
-// strip — полоса закладок; canDock() — можно ли встать в неё; docked(x) — встала у x; title() — заголовок окна;
+// key — под каким именем помнить место окна; strip — полоса закладок; canDock() — можно ли встать в неё; docked(x) — встала у x; title() — заголовок окна;
 // closed() — окно закрыли его крестиком; blocked() — браузер не дал открыть окно; opened() — окно открылось
-export function createFloat(panel, head, { strip, canDock, docked, title, closed, blocked, opened }) {
+export function createFloat(panel, head, { key, strip, canDock, docked, title, closed, blocked, opened }) {
+  const POS = `${key}-pos`, OUT = `${key}-out`, BOX = `${key}-box`;
   const home = panel.parentNode;
   let win = null, active = false;
 
   // место на поле: закладка всегда видна, нижний край не уходит за окно
   function place(at = load(POS)) {
     const s = panel.style;
-    if (!active || win || !at) return void (s.left = s.top = s.right = s.height = s.maxHeight = "");
+    if (!active || win || !at) return void (s.left = s.top = s.right = s.height = s.maxHeight = s.margin = "");
     const x = Math.max(120 - panel.offsetWidth, Math.min(innerWidth - 120, at.x)), y = Math.max(0, Math.min(innerHeight - HEAD - 10, at.y));
     s.left = x + "px";
     s.top = y + "px";
+    s.margin = "0";
     s.right = "auto";
     s.height = `min(100vh - 80px - var(--tabs), ${Math.max(160, innerHeight - y - 10)}px)`;
     s.maxHeight = "none";

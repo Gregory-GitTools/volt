@@ -1,0 +1,189 @@
+// Библиотека: слева перечень — мануалы и стандарты, справа оглавление книги, карточка стандарта или найденное.
+// Нажатие на строку оглавления, ссылку или найденное открывает книгу на этой странице в своём вьювере (pdf-flipbook).
+import { t } from "../core/i18n.js";
+import { UI } from "../core/symbols.js";
+import * as lib from "../core/books.js";
+
+const VIEWER = "../pdf-flipbook/"; // соседний сайт того же адреса — поэтому файл с диска ему виден
+const MAX = 40; // найденных страниц на книгу
+
+export function createBooks({ toast, win }) {
+  let body = null, query = "", picked = null, run = 0;
+  const h = (tag, cls, text) => {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  };
+  lib.onChange(() => body?.isConnected && render(body));
+
+  async function connect() {
+    if (!window.showDirectoryPicker && lib.folder().state === "none") return void toast(t("libNoFolder"));
+    const r = await lib.connect(win());
+    if (r === "bad") toast(t("bkBad"));
+    return r === "" && lib.folder().state === "on";
+  }
+  async function open(b, page) {
+    const w = win();
+    if (lib.folder().state !== "on" && !(await connect())) return;
+    const book = lib.books().find((x) => x.id === b.id) || b;
+    let url;
+    try {
+      url = await lib.urlOf(book);
+    } catch {
+      return toast(`${t("bkLost")}: ${book.file}`);
+    }
+    if (!w.open(`${new URL(VIEWER, location.href)}?file=${encodeURIComponent(url)}#page/${page || 1}`, "_blank")) toast(t("popupBlocked"));
+  }
+
+  const meta = (b) => [b.maker, b.lang.toUpperCase(), b.year, b.pages ? `${b.pages} ${t("bkPages")}` : ""].filter(Boolean).join(" · ");
+  const row = (cls, text, page, fn) => {
+    const e = h("button", "bk-row " + cls);
+    e.append(h("span", "", text), h("span", "bk-page", page ?? ""));
+    e.title = text;
+    e.onclick = fn;
+    return e;
+  };
+
+  function contents(box, b) {
+    const head = h("div", "bk-head"), go = h("button", "tbtn");
+    go.innerHTML = `${UI.open}<span>${t("bkOpen")}</span>`;
+    go.onclick = () => open(b, 1);
+    const name = h("div", "bk-name", b.title);
+    name.append(h("div", "muted", meta(b)));
+    head.append(name, go);
+    box.append(head);
+    for (const [lv, text, page] of b.toc) {
+      const e = row("lv" + Math.min(lv, 4), text, page, () => open(b, page));
+      box.append(e);
+    }
+  }
+  function card(box, s) {
+    const head = h("div", "bk-head"), name = h("div", "bk-name", s.no);
+    name.append(h("div", "", s.title));
+    head.append(name);
+    box.append(head);
+    const field = (k, v) => {
+      if (!v) return;
+      const e = h("div", "bk-field");
+      e.append(h("span", "muted", t(k)), h("span", "", v));
+      box.append(e);
+    };
+    field("bkEdition", s.edition);
+    field("bkLocal", s.local);
+    box.append(h("p", "bk-text", s.text));
+    if (s.url) {
+      const a = h("a", "bk-link", s.url.replace(/^https?:\/\//, ""));
+      Object.assign(a, { href: s.url, target: "_blank", rel: "noopener" });
+      box.append(a);
+    }
+    for (const b of lib.books()) {
+      const pages = s.refs?.[b.id];
+      if (!pages?.length) continue;
+      box.append(h("div", "sec", `${b.title} · ${b.lang.toUpperCase()}`));
+      const list = h("div", "bk-refs");
+      for (const n of pages) {
+        const e = h("button", "bk-ref", n);
+        e.onclick = () => open(b, n);
+        list.append(e);
+      }
+      box.append(list);
+    }
+  }
+  // найденное: сначала в оглавлении, потом в тексте; книги по очереди
+  async function found(box, q) {
+    const mine = ++run, low = q.toLowerCase();
+    let any = false;
+    for (const s of lib.standards()) if (`${s.no} ${s.title} ${s.local} ${s.text}`.toLowerCase().includes(low)) {
+      any = true;
+      box.append(row("lv1", `${s.no} — ${s.title}`, "", () => pick(s.no)));
+    }
+    for (const b of lib.books()) {
+      const toc = b.toc.filter((x) => x[1].toLowerCase().includes(low));
+      const text = q.length > 2 ? await lib.search(b, q) : [];
+      if (mine !== run) return;
+      if (!toc.length && !text.length && !b.title.toLowerCase().includes(low)) continue;
+      any = true;
+      box.append(h("div", "sec", `${b.title} · ${b.lang.toUpperCase()}${text.length ? ` · ${text.length}` : ""}`));
+      for (const [, s, page] of toc) box.append(row("lv1", s, page, () => open(b, page)));
+      for (const x of text.slice(0, MAX)) {
+        const e = row("lv2", "", x.page, () => open(b, x.page));
+        e.title = "";
+        e.firstChild.append(x.before, h("mark", "", x.hit), x.after);
+        box.append(e);
+      }
+      if (text.length > MAX) box.append(h("div", "muted bk-more", `… ${text.length - MAX}`));
+    }
+    if (!any) box.append(h("div", "muted", t("bkNone")));
+  }
+  function pick(id) {
+    picked = id;
+    query = "";
+    render(body);
+  }
+
+  function render(el) {
+    const typing = body === el && el.ownerDocument.activeElement?.classList.contains("bk-find");
+    const scroll = el.querySelector(".bk-list")?.scrollTop || 0;
+    body = el;
+    run++;
+    el.innerHTML = "";
+    const bar = h("div", "cat-bar"), find = h("input", "inp wide bk-find"), fold = h("button", "ibtn"), st = lib.folder();
+    Object.assign(find, { type: "search", placeholder: t("bkFind"), value: query, autocomplete: "off" });
+    fold.innerHTML = UI.folder;
+    fold.title = t(st.state === "on" ? "bkFolderOn" : st.state === "ask" ? "bkFolderAsk" : "bkFolder") + (st.name ? `: ${st.name}` : "");
+    fold.classList.toggle("on", st.state === "on");
+    fold.onclick = connect;
+    bar.append(find, fold);
+    const main = h("div", "bk-main"), list = h("div", "bk-list"), view = h("div", "bk-view");
+    main.append(list, view);
+    el.append(bar, main);
+
+    const books = lib.books(), cards = lib.standards();
+    if (!books.length && !cards.length) {
+      const b = h("button", "tbtn");
+      b.innerHTML = `${UI.folder}<span>${t("bkFolder")}</span>`;
+      b.onclick = connect;
+      list.append(b);
+      return;
+    }
+    if (!books.some((b) => b.id === picked) && !cards.some((s) => s.no === picked)) picked = books[0]?.id || cards[0].no;
+    const item = (id, a, b, pale) => {
+      const e = h("button", "bk-item" + (id === picked ? " on" : "") + (pale ? " pale" : ""));
+      e.append(h("div", "", a), h("div", "muted", b));
+      e.title = a;
+      e.onclick = () => pick(id);
+      list.append(e);
+    };
+    if (books.length) list.append(h("div", "sec", t("bkManual")));
+    for (const b of books) item(b.id, b.title, meta(b), b.lost);
+    if (cards.length) list.append(h("div", "sec", t("bkStandard")));
+    for (const s of cards) item(s.no, s.no, s.title);
+    list.scrollTop = scroll;
+
+    let timer = 0;
+    const show = () => {
+      view.innerHTML = "";
+      view.scrollTop = 0;
+      const q = query.trim();
+      if (q.length > 1) return found(view, q);
+      run++;
+      const b = books.find((x) => x.id === picked);
+      if (b) contents(view, b);
+      else card(view, cards.find((x) => x.no === picked));
+    };
+    find.oninput = () => {
+      query = find.value;
+      clearTimeout(timer);
+      timer = setTimeout(show, 200);
+    };
+    find.onkeydown = (e) => {
+      if (e.key !== "Escape") return;
+      find.value = query = "";
+      show();
+    };
+    show();
+    if (typing) find.focus();
+  }
+  return { render };
+}
