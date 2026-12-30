@@ -167,7 +167,9 @@ export function fill(box, pr, ctx, sel) {
         const name = at < 0 ? esc(tag) : `${esc(tag.slice(0, at))}<mark>${esc(tag.slice(at, at + query.length))}</mark>${esc(tag.slice(at + query.length))}`;
         const it = document.createElement("div");
         it.className = "acc-item" + (on ? " found" : "") + (seen && pick === b.id ? " on" : "");
-        it.innerHTML = `${icon(b.fam)}<span>${name} <small class="muted">${esc(b.attrs.DESC1 || "")}</small></span>`;
+        // аксессуар — с обозначением своего аппарата
+        const host = pr.blocks[b.owner]?.attrs.TAG1;
+        it.innerHTML = `${icon(b.fam)}<span>${name} <small class="muted">${esc(host ? "→ " + host : b.attrs.DESC1 || "")}</small></span>`;
         it.onclick = () => {
           select({ type: "block", id: b.id });
           reveal();

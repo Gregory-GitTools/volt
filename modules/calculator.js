@@ -12,6 +12,7 @@ import { t, getLang } from "../core/i18n.js";
 import * as store from "../core/store.js";
 import * as COMP from "../core/components.js";
 import * as SPEC from "../core/spec.js";
+import * as lib from "../core/library.js";
 import { limit, grip } from "../core/heights.js";
 
 const NAME_W = 94; // слева — имена точек; то же, что --name-w в style.css
@@ -680,6 +681,10 @@ export function createCalculator(ctx, el) {
       (r.over ? `<span class="warn">${t("over")}</span><b class="warn">${fmt((r.I / r.In) * 100, 0)} %</b>` : "");
   }
 
+  // хозяин аксессуара — аппарат с обозначением: не провод, не кабель, не другой аксессуар и не контакт реле
+  const canOwn = (x) => x.attrs.TAG1 && !x.of && !x.owner && !["BUS", "W0"].includes(x.fam) && !["acc", "part"].includes(fam(x).kind);
+  // запись базы — принадлежность: аксессуар, деталь, соединители, разное, шкафы, DIN-рейка, таблички
+  const isAccRec = (x) => x.CATALOG && !["W0", "BUS"].includes(x.fam) && (["acc", "part"].includes(FAMILIES[x.fam]?.kind) || ["C0", "MISC_CAT", "EN", "DI", "NP"].includes(lib.catOf(x)));
   function blockCard(b, title, body) {
     const pr = p();
     const lang = getLang();
@@ -690,15 +695,22 @@ export function createCalculator(ctx, el) {
       COMP.setFamily(pr, b, v);
       ctx.change();
     })).lastChild.classList.add("wide");
-    if (b.owner) {
-      const o = pr.blocks[b.owner];
-      const back = h("div", "acc-item", `${icon(o.fam)}<span>${esc(tagOf(o))} · ${esc(famName(o.fam, lang))}</span>`);
-      back.onclick = () => ctx.select({ type: "block", id: o.id });
-      body.append(back);
-    }
-
     // у детали нет электрических параметров: ни нагрузки, ни мастера, ни аксессуаров
     const isPart = fam(b).kind === "part";
+    // аксессуар и деталь — чьи: аппарат выбирается здесь, нажатие на него — к нему
+    if (isAcc || isPart || b.owner) {
+      const hosts = Object.values(pr.blocks).filter(canOwn).sort((x, y) => String(x.attrs.TAG1).localeCompare(String(y.attrs.TAG1), undefined, { numeric: true }));
+      row(body, h("span", "muted", t("accOwner")), select([["", t("none")], ...hosts.map((x) => [x.id, `${x.attrs.TAG1} · ${famName(x.fam, lang)}`])], b.owner || "", (v) => {
+        b.owner = v || null;
+        ctx.change();
+      })).lastChild.classList.add("wide");
+      const o = pr.blocks[b.owner];
+      if (o) {
+        const back = h("div", "acc-item", `${icon(o.fam)}<span>${esc(tagOf(o))} · ${esc(famName(o.fam, lang))}</span>`);
+        back.onclick = () => ctx.select({ type: "block", id: o.id });
+        body.append(back);
+      }
+    }
     calcBox = isPart ? null : h("div", "calc-box");
     if (calcBox) {
       fillCalc(calcBox, b.id);
@@ -878,16 +890,16 @@ export function createCalculator(ctx, el) {
       ctx.change();
     }));
 
-    // аксессуары — полноценные блоки
+    // аксессуары — полноценные блоки: свои, по семейству и из базы
     if (!isAcc && !isPart) {
       const ac = part(body, "accessories");
       for (const x of Object.values(pr.blocks).filter((x) => x.owner === b.id)) {
-        const it = h("div", "acc-item", `${icon(x.fam)}<span>${esc(x.attrs.TAG1)} · ${esc(famName(x.fam, lang))}</span>`);
+        const it = h("div", "acc-item", `${icon(x.fam)}<span>${esc(x.attrs.TAG1)} · ${esc(x.attrs.CAT || famName(x.fam, lang))}${+x.qty > 1 ? ` <small class="muted">× ${x.qty}</small>` : ""}</span>`);
         it.onclick = () => ctx.select({ type: "block", id: x.id });
         ac.append(it);
       }
       const r = row(ac);
-      for (const f of ACCESSORIES) {
+      for (const f of [...ACCESSORIES, "PART"]) {
         const a = tbtn(null, famName(f, lang), () => {
           M.makeBlock(pr, f, { owner: b.id });
           ctx.change();
@@ -895,6 +907,21 @@ export function createCalculator(ctx, el) {
         a.insertAdjacentHTML("afterbegin", icon(f));
         r.append(a);
       }
+      // из базы: принадлежности того же изготовителя — первыми
+      const recs = lib.all().filter(isAccRec);
+      const mine = (x) => !!b.attrs.MFG && String(x.MANUFACTURER || "").toLowerCase().startsWith(String(b.attrs.MFG).toLowerCase().slice(0, 4));
+      recs.sort((x, y) => mine(y) - mine(x) || String(x.CATALOG).localeCompare(String(y.CATALOG)));
+      const fromBase = select([["", t("accFromBase")], ...recs.map((x, i) => [String(i), `${x.CATALOG} · ${x.MANUFACTURER || ""} · ${x.DESCRIPTION || ""}`.slice(0, 90)])], "", (v) => {
+        const x = recs[+v];
+        if (!x) return;
+        const f = ["acc", "part"].includes(FAMILIES[x.fam]?.kind) ? x.fam : "PART";
+        const n = M.makeBlock(pr, f, { owner: b.id });
+        Object.assign(n.attrs, { MFG: x.MANUFACTURER || "", CAT: x.CATALOG || "", CATDESC: x.DESCRIPTION || "" });
+        for (const k of ["MFG", "CAT", "CATDESC"]) if (!n.on.includes(k)) n.on.push(k);
+        ctx.change();
+      });
+      fromBase.disabled = !recs.length;
+      row(ac, fromBase).lastChild.classList.add("wide");
     }
   }
 

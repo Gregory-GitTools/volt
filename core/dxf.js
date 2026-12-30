@@ -343,8 +343,8 @@ function famOf(ins, tag) {
   if (/^(CR|MS)$/.test(f)) {
     // реле: так и названо, переключающие контакты (2CO) или изготовитель реле
     if (/\brelay\b|реле|\d\s*CO\b/i.test([1, 2, 3].map((n) => ins.attrs["DESC" + n] || "").join(" ")) || RELAY_MFG.test(ins.attrs.MFG || "")) return "KA";
-    // ни одного вывода — упор, пластина, блокировка: деталь, а не контактор
-    if (!ins.pins.length && ins.attrs.CAT && !ins.kids) return "PART";
+    // ни одного вывода и контактов — упор, пластина, блокировка: деталь, а не контактор
+    if (!ins.pins.length && !ins.kids) return "PART";
   }
   // CR у AutoCAD Electrical — реле, но в чертежах им помечают и контакторы; силовую цепочку решают провода
   if (f === "CR") return "MS";
@@ -397,8 +397,11 @@ function refine(b, own, kids, mine) {
     if (!mine.has("LEN")) delete a.LEN;
   }
 }
-// служебные атрибуты AutoCAD Electrical — не в аппарат
+// служебные атрибуты AutoCAD Electrical — не в аппарат; и данные изделия из блоков изготовителя (WAGO, EPLAN): артикул и изготовитель из них — в CAT и MFG
 const JUNK = /^(WD_|XREF|X\dTERM|X\dLINK|LINKTERM|TAG2|TAG1F|FAMILY|P_TAG|CAT2|MFG2|WDBLKNAM|DESC\d?F|TAGSTRIP|INST_|LOC_|TERMDESC|WIRENO|SIGCODE|CBL|XDESC|RDESC|RXREF)/;
+const MAKER = /^(NN|NB|NBSYN|NT|LINA|OFFICIAL_STANDARD_NUMBERS|INFODE|INFOEN|LOD|HOEHE|BREITE|TIEFE|FARBE|GEWICHT|ECLASS\d*|BESTNR|COMPANY)$/;
+// принадлежность клеммника: торцевая пластина, упор, перемычка, разделитель
+const STRIP_ACC = /end\s*(plate|stop|bracket|clamp|cover)|endplatte|endklammer|jumper|separator|partition|торц|упор|перемычк|разделит/i;
 
 // чертёж → в проект p (новый): листы, аппараты, внешний вид
 export function importInto(p, buf) {
@@ -408,6 +411,13 @@ export function importInto(p, buf) {
   // обозначение: TAG1, у закреплённых — TAG1F, у клеммы — «клеммник:номер», каждая клемма — свой компонент; рамки листов — не аппараты
   const tagOf = (x) => x.attrs.TAG1 || x.attrs.TAG1F || (x.attrs.TAGSTRIP ? x.attrs.TAGSTRIP + (x.attrs.TERM01 ? ":" + x.attrs.TERM01 : "") : "");
   const tagged = inserts.filter((x) => tagOf(x) && !("WD_TB" in x.attrs) && !FRAME.test(x.name));
+  // блок изготовителя: артикул, изготовитель и описание — в свои атрибуты
+  for (const x of tagged) {
+    const a = x.attrs;
+    if (!a.CAT && a.BESTNR) a.CAT = a.BESTNR;
+    if (!a.MFG && a.COMPANY) a.MFG = a.COMPANY === a.COMPANY.toLowerCase() ? a.COMPANY.toUpperCase() : a.COMPANY;
+    if (!a.CATDESC && a.NT) a.CATDESC = a.NT;
+  }
   const frames = inserts.filter((x) => "WD_TB" in x.attrs || FRAME.test(x.name)).map((x) => bboxOf(prims, x.from, x.to)).filter((b) => b[2] > b[0]);
   // аппараты: по обозначению — один блок; дочерние (контакты с TAG2) — к нему же
   const byTag = new Map();
@@ -437,7 +447,7 @@ export function importInto(p, buf) {
   for (const ins of [...tagged, ...lost]) {
     const b = blockOf(tagOf(ins) || ins.attrs.TAG2, ins);
     for (const [k, v] of Object.entries(ins.attrs)) {
-      if (!v || k === "TAG1" || JUNK.test(k) || /^\d+$/.test(k)) continue;
+      if (!v || k === "TAG1" || JUNK.test(k) || MAKER.test(k) || /^\d+$/.test(k)) continue;
       const a = attrDef(k);
       // RATING1 у кабеля — цвет жилы (BRN), не ток: нечисловое значение числового атрибута — своим атрибутом
       let key = a?.type === "num" && !/^\d/.test(v) ? null : a?.key;
@@ -454,7 +464,7 @@ export function importInto(p, buf) {
       mine.add(key);
       if (!b.on.includes(key)) b.on.push(key);
     }
-    hits.push({ id: b.id, b: bboxOf(prims, ins.from, ins.to) });
+    hits.push((ins.hit = { id: b.id, b: bboxOf(prims, ins.from, ins.to) }));
   }
   for (const ins of inserts.filter((x) => x.attrs.TAG2 && !tagOf(x) && !lost.includes(x))) {
     const b = byTag.get(ins.attrs.TAG2);
@@ -471,6 +481,7 @@ export function importInto(p, buf) {
       if (!b.on.includes(k)) b.on.push(k);
     }
   }
+  owners(p, tagged, inserts, byTag, strips, tagOf);
   for (const [tag, b] of byTag) refine(b, [...tagged, ...lost].filter((x) => (tagOf(x) || x.attrs.TAG2) === tag), kids.get(tag) || [], fromFile[b.id] || new Set());
   // в чертежах место у каждого аппарата бывает заполнено его же обозначением, а щит стоит в «Установке» — место щита оттуда
   const main = [...byTag.values()].filter((b) => b.fam !== "PART");
@@ -577,6 +588,51 @@ export function importInto(p, buf) {
   };
   const chain = power(p, D, inserts, byTag, unit, tables);
   return { sheet, tables, chain, blocks: byTag.size, looks: looks.length, sheets: frames.length + (rest.length ? 1 : 0) };
+}
+
+// ---------- детали — к своему аппарату ----------
+// Деталь без выводов (блокировка LAD9R1V, торцевая пластина, упор) принадлежит тому, что нарисовано рядом:
+// принадлежность клеммника — ближайшей надписи клеммника на Layout, остальное — ближайшему аппарату в том же ряду.
+// Одинаковые детали одного хозяина — один блок с количеством; рядом никого — деталь остаётся сама по себе
+function owners(p, tagged, inserts, byTag, strips, tagOf) {
+  const bare = (s) => String(s || "").trim().replace(/^-/, "").toUpperCase();
+  // клеммник — его первая клемма по номеру
+  const first = (set) => [...set].sort((u, v) => String(u.attrs.TAG1).localeCompare(String(v.attrs.TAG1), undefined, { numeric: true }))[0];
+  const stripOf = new Map([...strips].map(([k, set]) => [bare(k), first(set)]));
+  // надпись клеммника: вставка без обозначения с одним коротким значением (XES, X1SH); клеммника нет в схеме — хозяина нет
+  const labels = inserts.flatMap((x) => {
+    if (tagOf(x) || x.attrs.TAG2) return [];
+    const v = Object.values(x.attrs).filter(Boolean);
+    return v.length === 1 && v[0].length < 12 && /^-?X/i.test(v[0]) ? [{ x: x.x, y: x.y, b: stripOf.get(bare(v[0])) || null }] : [];
+  });
+  const devs = inserts.flatMap((x) => {
+    const b = byTag.get(tagOf(x) || x.attrs.TAG2);
+    return b && !["PART", "T0", "W0", "BUS"].includes(b.fam) && FAMILIES[b.fam]?.kind !== "acc" ? [{ x: x.x, y: x.y, b }] : [];
+  });
+  const near = (ins, list) =>
+    list
+      .map((c) => ({ c, d: Math.hypot(c.x - ins.x, (c.y - ins.y) * 3) }))
+      .filter((q) => q.d < 40)
+      .sort((u, v) => u.d - v.d || u.c.x - v.c.x)[0]?.c.b || null;
+  const groups = new Map(); // блок детали → хозяин → вставки
+  for (const ins of tagged) {
+    const b = byTag.get(tagOf(ins));
+    if (b?.fam !== "PART" || ins.pins.length) continue;
+    const text = [tagOf(ins), ins.attrs.CATDESC, ins.attrs.DESC1].join(" ");
+    const o = near(ins, STRIP_ACC.test(text) ? labels : devs);
+    const g = groups.get(b) || groups.set(b, new Map()).get(b);
+    (g.get(o) || g.set(o, []).get(o)).push(ins);
+  }
+  for (const [b, g] of groups) {
+    let once = true;
+    for (const [o, list] of g) {
+      const x = once ? b : Object.assign(makeBlock(p, "PART", { sheet: b.sheet, on: [...b.on] }), { attrs: { ...b.attrs } });
+      once = false;
+      x.owner = o?.id || null;
+      if (list.length > 1) x.qty = list.length;
+      for (const ins of list) if (ins.hit) ins.hit.id = x.id;
+    }
+  }
 }
 
 // ---------- силовая цепочка — в калькулятор ----------
