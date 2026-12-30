@@ -700,8 +700,18 @@ export function createCalculator(ctx, el) {
     // аксессуар и деталь — чьи: аппарат выбирается здесь, нажатие на него — к нему
     if (isAcc || isPart || b.owner) {
       const hosts = Object.values(pr.blocks).filter(canOwn).sort((x, y) => String(x.attrs.TAG1).localeCompare(String(y.attrs.TAG1), undefined, { numeric: true }));
-      row(body, h("span", "muted", t("accOwner")), select([["", t("none")], ...hosts.map((x) => [x.id, `${x.attrs.TAG1} · ${famName(x.fam, lang)}`])], b.owner || "", (v) => {
-        b.owner = v || null;
+      // деталь может принадлежать и шкафу — месту, где стоят аппараты (кабельный ввод)
+      const count = {};
+      for (const x of hosts) if (x.attrs.LOC) count[x.attrs.LOC] = (count[x.attrs.LOC] || 0) + 1;
+      const cabs = isPart ? Object.keys(count).sort((x, y) => count[y] - count[x]) : [];
+      const cur = b.owner || (cabs.includes(b.attrs.LOC) ? "@" + b.attrs.LOC : "");
+      const opts = [["", t("none")], ...cabs.map((c) => ["@" + c, `${t("enclosure")} +${c}`]), ...hosts.map((x) => [x.id, `${x.attrs.TAG1} · ${famName(x.fam, lang)}`])];
+      row(body, h("span", "muted", t("accOwner")), select(opts, cur, (v) => {
+        b.owner = v && v[0] !== "@" ? v : null;
+        if (v[0] === "@") {
+          b.attrs.LOC = v.slice(1);
+          if (!b.on.includes("LOC")) b.on.push("LOC");
+        }
         ctx.change();
       })).lastChild.classList.add("wide");
       const o = pr.blocks[b.owner];
@@ -1048,6 +1058,18 @@ export function createCalculator(ctx, el) {
     }
     tb.append(tbody);
     ld.append(tb);
+    mismatches(pr, body);
+  }
+
+  // несовпадения проекта: аксессуар не того изготовителя, что его аппарат
+  function mismatches(pr, body) {
+    const bad = M.foreignMakers(pr);
+    const mm = part(body, "mismatch", `${t("mismatch")} · ${bad.length}`);
+    for (const [b, o] of bad) {
+      const it = h("div", "acc-item diff", `${icon(b.fam)}<span>${esc(b.attrs.TAG1)} · ${esc(b.attrs.MFG)} — ${t("otherMaker")} ${esc(o.attrs.TAG1)} · ${esc(o.attrs.MFG)}</span>`);
+      it.onclick = () => ctx.select({ type: "block", id: b.id });
+      mm.append(it);
+    }
   }
 
   function deleteProject() {

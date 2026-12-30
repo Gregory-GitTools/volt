@@ -808,12 +808,14 @@ export function createSheet(ctx, el, calcMod, kind) {
     cp.previousSibling.textContent = `${t("components")} · ${COMP.fill(cp, pr, ctx, ctx.sel)}`;
     const sp = partBox(body, "spec", "");
     sp.previousSibling.textContent = `${t("spec")} · ${SPEC.panel(sp, pr, ctx)}`;
-    const n = d.gone.length + d.sheetOnly.length + d.extra.length + d.missing.length;
+    const bad = M.foreignMakers(pr);
+    const n = d.gone.length + d.sheetOnly.length + d.extra.length + d.missing.length + bad.length;
     const mm = partBox(body, "mismatch", `${t("mismatch")} · ${n}`);
     for (const id of d.gone) item(mm, id, `${tagOfId(id)} — ${t("goneInCalc")}`, act(t("unplace"), () => unplace(id)));
     for (const id of d.sheetOnly) item(mm, id, `${tagOfId(id)} — ${t("notInCalc")}`, act(t("removeBlock"), () => unplace(id)));
     for (const k of d.extra) item(mm, k.split(">")[1], `${pair(k)} — ${t("extraLink")}`, act(t("unplace"), () => (sheet().links = sheet().links.filter((x) => x !== k))));
     for (const k of d.missing) item(mm, k.split(">")[1], `${pair(k)} — ${t("missingLink")}`, act(t("drawLink"), () => sheet().links.push(k)));
+    for (const [b, o] of bad) item(mm, b.id, `${b.attrs.TAG1} · ${b.attrs.MFG} — ${t("otherMaker")} ${o.attrs.TAG1} · ${o.attrs.MFG}`, h("span"));
     const ud = partBox(body, "undrawn", `${t("undrawn")} · ${d.undrawn.length}`);
     for (const b of d.undrawn) item(ud, b.id, `${tagOf(b)} · ${famName(b.fam, getLang())}`, act(t("drawIt"), () => draw(b.id)));
     if (d.undrawn.length > 1) ud.append(act(t("drawAll"), () => d.undrawn.forEach((b) => draw(b.id))));

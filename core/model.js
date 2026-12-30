@@ -151,6 +151,16 @@ export function removeBlock(p, id) {
   delete p.blocks[id];
 }
 
+// изготовитель по первому слову: «Schneider Electric» и «Schneider» — один, «Weidmüller» и «Weidmueller» — тоже
+const maker = (s) => String(s || "").toLowerCase().replace(/ü/g, "ue").replace(/ö/g, "oe").replace(/ä/g, "ae").match(/[a-zа-яё0-9]+/)?.[0] || "";
+// аксессуары и детали не того изготовителя, что их аппарат: [деталь, аппарат]
+export function foreignMakers(p) {
+  return Object.values(p.blocks).flatMap((b) => {
+    const o = p.blocks[b.owner], a = maker(b.attrs.MFG), z = maker(o?.attrs.MFG);
+    return a && z && a !== z ? [[b, o]] : [];
+  });
+}
+
 // поставить другой аппарат на место блока: свои параметры, обозначение — новое, если другая буква, аксессуары старого уходят;
 // остаются место, связи и назначение (DESC1)
 export function replaceBlock(p, id, fam) {

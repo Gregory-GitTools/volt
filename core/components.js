@@ -62,8 +62,12 @@ export function reveal() {
 
 // раздел «Компоненты»: строка поиска, свернуть/развернуть всё и перечень по группам; нажать строку — выбрать аппарат;
 // справа — семейство и галочка «в спецификацию» (у группы — всей сразу; по галочкам можно вести зажатой мышью)
+// шкафы — места, где стоят аппараты (не клеммы, кабели и детали)
+const cabs = (pr) => new Set(Object.values(pr.blocks).filter((x) => x.attrs.LOC && !["PART", "T0", "W0", "BUS"].includes(x.fam) && FAMILIES[x.fam]?.kind !== "acc").map((x) => x.attrs.LOC));
+
 export function fill(box, pr, ctx, sel) {
   const { select } = ctx;
+  const places = cabs(pr);
   // выбран контакт — в перечне его аппарат
   const pick = sel?.type === "block" && pr.blocks[sel.id] ? pr.blocks[sel.id].of || sel.id : null;
   // панель свёрнута — в перечне ничего не выделяется и не открывается, пока её не развернут
@@ -167,8 +171,8 @@ export function fill(box, pr, ctx, sel) {
         const name = at < 0 ? esc(tag) : `${esc(tag.slice(0, at))}<mark>${esc(tag.slice(at, at + query.length))}</mark>${esc(tag.slice(at + query.length))}`;
         const it = document.createElement("div");
         it.className = "acc-item" + (on ? " found" : "") + (seen && pick === b.id ? " on" : "");
-        // аксессуар — с обозначением своего аппарата
-        const host = pr.blocks[b.owner]?.attrs.TAG1;
+        // аксессуар — с обозначением своего аппарата, деталь шкафа — с его местом
+        const host = pr.blocks[b.owner]?.attrs.TAG1 || (b.fam === "PART" && places.has(b.attrs.LOC) ? "+" + b.attrs.LOC : "");
         it.innerHTML = `${icon(b.fam)}<span>${name} <small class="muted">${esc(host ? "→ " + host : b.attrs.DESC1 || "")}</small></span>`;
         it.onclick = () => {
           select({ type: "block", id: b.id });

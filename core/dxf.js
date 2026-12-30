@@ -401,6 +401,8 @@ function refine(b, own, kids, mine) {
 const JUNK = /^(WD_|XREF|X\dTERM|X\dLINK|LINKTERM|TAG2|TAG1F|FAMILY|P_TAG|CAT2|MFG2|WDBLKNAM|DESC\d?F|TAGSTRIP|INST_|LOC_|TERMDESC|WIRENO|SIGCODE|CBL|XDESC|RDESC|RXREF)/;
 const MAKER = /^(NN|NB|NBSYN|NT|LINA|OFFICIAL_STANDARD_NUMBERS|INFODE|INFOEN|LOD|HOEHE|BREITE|TIEFE|FARBE|GEWICHT|ECLASS\d*|BESTNR|COMPANY)$/;
 // принадлежность клеммника: торцевая пластина, упор, перемычка, разделитель
+// кабельный ввод — деталь шкафа
+const GLAND = /gland|kabelverschraub|кабельн\S* ввод|^HEN\d*_M\d+/i;
 const STRIP_ACC = /end\s*(plate|stop|bracket|clamp|cover)|endplatte|endklammer|jumper|separator|partition|торц|упор|перемычк|разделит/i;
 
 // чертёж → в проект p (новый): листы, аппараты, внешний вид
@@ -491,6 +493,16 @@ export function importInto(p, buf) {
       else if (b.attrs.INST) b.attrs.LOC = b.attrs.INST;
       delete b.attrs.INST;
     }
+  // кабельные вводы — шкафа: место — то, где стоит больше всего аппаратов
+  const count = {};
+  for (const b of main) if (b.attrs.LOC && !["T0", "W0", "BUS"].includes(b.fam)) count[b.attrs.LOC] = (count[b.attrs.LOC] || 0) + 1;
+  const cab = Object.keys(count).sort((x, y) => count[y] - count[x])[0];
+  for (const ins of tagged) {
+    const b = ins.hit && p.blocks[ins.hit.id];
+    if (!cab || b?.fam !== "PART" || b.owner || !GLAND.test(ins.name + " " + (ins.attrs.CATDESC || ""))) continue;
+    b.attrs.LOC = cab;
+    if (!b.on.includes("LOC")) b.on.push("LOC");
+  }
 
   // Layout: посадочные места P_TAG1, иначе надпись-обозначение в наименьшем контуре
   p.looks ||= {};
