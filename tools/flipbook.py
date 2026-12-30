@@ -25,10 +25,7 @@ sub('app.js', "S.name || 'Volt'", "S.name || 'PDF Flipbook'", 2)
 sub('app.js', "{ title: 'Volt', url: site }", "{ title: 'PDF Flipbook', url: site }")
 sub('app.js', '''/* ---------- настройки: поделиться ---------- */
 
-function toggleMenu(on = $('menu').hidden) {
-  $('menu').hidden = !on;
-  $('bMenu').classList.toggle('on', on);
-}''', '''/* ---------- настройки: установить и поделиться ---------- */
+function toggleMenu(on = $('menu').hidden) {''', '''/* ---------- настройки: установить и поделиться ---------- */
 
 let installEvt = null;
 const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone;
@@ -36,11 +33,8 @@ const standalone = () => matchMedia('(display-mode: standalone)').matches || nav
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; });
 window.addEventListener('appinstalled', () => { installEvt = null; toast('Приложение установлено'); });
 
-function toggleMenu(on = $('menu').hidden) {
-  $('menu').hidden = !on;
-  $('bMenu').classList.toggle('on', on);
-  if (on) $('mInstall').disabled = standalone();
-}''')
+function toggleMenu(on = $('menu').hidden) {''')
+sub('app.js', "  if (on) toggleLang(false);\n", "  if (on) toggleLang(false);\n  if (on) $('mInstall').disabled = standalone();\n")
 sub('app.js', "$('mShare').onclick", '''$('mInstall').onclick = async () => {
   toggleMenu(false);
   if (installEvt) {
