@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Volt</title>
-<meta name="theme-color" content="#1e2023">
+<meta name="theme-color" content="#3b4453">
 <link rel="icon" href="../icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css">
 <script src="lib/page-flip.browser.js"></script>
@@ -12,40 +12,40 @@
 </head>
 <body>
 <header id="bar">
-  <button id="bOpen" title="Открыть PDF">📂</button>
+  <button id="bOpen" title="Открыть PDF" data-i="open"></button>
   <span id="docName"></span>
   <span class="gap"></span>
   <span class="grp needDoc">
-    <button id="bList" class="tab" data-tab="list" title="Листы">▦</button>
-    <button id="bMarks" class="tab" data-tab="marks" title="Закладки">🔖</button>
-    <button id="bNotes" class="tab" data-tab="notes" title="Комментарии">💬</button>
-    <button id="bSearch" class="tab" data-tab="search" title="Поиск">🔍</button>
+    <button id="bList" class="tab" data-tab="list" title="Лист" data-i="list"></button>
+    <button id="bMarks" class="tab" data-tab="marks" title="Закладка" data-i="mark"></button>
+    <button id="bNotes" class="tab" data-tab="notes" title="Комментарий" data-i="note"></button>
+    <button id="bSearch" class="tab" data-tab="search" title="Найти" data-i="search"></button>
   </span>
   <span class="grp needDoc">
-    <button id="bRead" title="Читать вслух">🔊</button>
-    <button id="bZoom" title="Увеличить">⊕</button>
-    <button id="bFull" title="Во весь экран">⛶</button>
+    <button id="bRead" title="Читать вслух" data-i="read"></button>
+    <button id="bZoom" title="Увеличить" data-i="zoom"></button>
+    <button id="bFull" title="Во весь экран" data-i="full"></button>
   </span>
   <span id="editGrp" class="grp needDoc">
-    <button id="bEdit" title="Правка">✎</button>
-    <button id="bRights" title="Права">🔑</button>
-    <button id="bSave" title="Сохранить PDF">💾</button>
+    <button id="bEdit" title="Правка" data-i="edit"></button>
+    <button id="bRights" title="Права" data-i="key"></button>
+    <button id="bSave" title="Сохранить PDF" data-i="save"></button>
   </span>
-  <button id="bMenu" title="Настройки">⚙</button>
+  <button id="bMenu" title="Настройка" data-i="settings"></button>
 </header>
 
 <div id="menu" hidden>
-  <button id="mShare">🔗 Поделиться</button>
-  <button id="mVoice">🗣 Голос</button>
-  <button id="mEdit">✎ Правка</button>
+  <button id="mShare" data-i="share"><span>Поделиться</span></button>
+  <button id="mVoice" data-i="voice"><span>Голос</span></button>
+  <button id="mEdit" data-i="edit"><span>Правка</span></button>
 </div>
 
 <div id="editBar" hidden>
-  <button id="eUndo" title="Отменить">↶</button>
-  <button id="eInsPdf" data-need="pages">＋ PDF</button>
-  <button id="eInsBlank" data-need="pages">＋ Пустой лист</button>
-  <button id="eMark" data-need="annot">＋ Закладка</button>
-  <button id="eNote" data-need="annot">＋ Комментарий</button>
+  <button id="eUndo" title="Отменить" data-i="undo"></button>
+  <button id="eInsPdf" data-need="pages" data-i="pdf"><span>PDF</span></button>
+  <button id="eInsBlank" data-need="pages" data-i="sheet"><span>Пустой лист</span></button>
+  <button id="eMark" data-need="annot" data-i="mark"><span>Закладка</span></button>
+  <button id="eNote" data-need="annot" data-i="note"><span>Комментарий</span></button>
   <span id="editStatus"></span>
 </div>
 
@@ -61,7 +61,7 @@
   </aside>
   <section id="stage">
     <div id="start">
-      <button id="bOpenBig">📂 Открыть PDF</button>
+      <button id="bOpenBig" data-i="open"><span>Открыть PDF</span></button>
     </div>
     <div id="bookWrap"></div>
   </section>
@@ -74,7 +74,7 @@
 
 <div id="zoom" hidden>
   <div id="zoomIn"></div>
-  <button id="zoomClose" title="Закрыть">✕</button>
+  <button id="zoomClose" title="Закрыть" data-i="close"></button>
 </div>
 
 <div id="bubble" hidden></div>

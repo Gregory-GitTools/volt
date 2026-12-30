@@ -3,11 +3,13 @@ import * as voice from './voice/speech.js';
 import { readingOrder } from './voice/reading.js';
 import * as store from './voice/storage.js';
 import { VOICES, VOICE_MB, ENGINE_MB } from './voice/piper.js';
+import { ICON, setIcon } from './icons.js';
 pdfjsLib.GlobalWorkerOptions.workerSrc = new URL('./lib/pdf.worker.min.mjs', import.meta.url).href;
 const { PDFDocument, PDFName, PDFHexString, PDFString, PDFDict } = PDFLib;
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+document.querySelectorAll('[data-i]').forEach(e => setIcon(e, e.dataset.i));
 const dpr = () => Math.min(window.devicePixelRatio || 1, 2);
 
 // Права для всех, кроме владельца
@@ -181,7 +183,7 @@ function drawPins(v) {
     if (n.page !== v.p.id) continue;
     const b = document.createElement('button');
     b.className = 'pin';
-    b.textContent = '💬';
+    b.innerHTML = ICON.note;
     b.style.left = n.fx * 100 + '%';
     b.style.top = n.fy * 100 + '%';
     b.onclick = e => { e.stopPropagation(); showBubble(n, b); };
@@ -353,7 +355,7 @@ function renderList() {
       const b = document.createElement('button');
       b.className = 'tDel';
       b.title = 'Удалить лист';
-      b.textContent = '✕';
+      b.innerHTML = ICON.trash;
       b.onclick = e => { e.stopPropagation(); deletePage(p.id); };
       t.appendChild(b);
     }
@@ -380,7 +382,7 @@ function renderMarks() {
     r.style.paddingLeft = 8 + m.level * 16 + 'px';
     r.innerHTML = `<span class="t">${esc(m.title)}</span><span class="p">${ix >= 0 ? ix + 1 : '—'}</span>`;
     if (ed) {
-      r.append(btn('✎', 'Переименовать', () => renameMark(m)), btn('✕', 'Удалить', () => deleteMark(m)));
+      r.append(btn('edit', 'Переименовать', () => renameMark(m)), btn('trash', 'Удалить', () => deleteMark(m)));
     }
     r.onclick = () => ix >= 0 && goTo(ix);
     box.appendChild(r);
@@ -408,9 +410,9 @@ function renderNotes() {
   if (!list.length) box.innerHTML = '<div class="empty">Комментариев нет</div>';
 }
 
-function btn(text, title, fn) {
+function btn(icon, title, fn) {
   const b = document.createElement('button');
-  b.textContent = text;
+  b.innerHTML = ICON[icon];
   b.title = title;
   b.onclick = e => { e.stopPropagation(); fn(); };
   return b;
@@ -669,7 +671,7 @@ function applyRights() {
   show('bNotes', can('notes'));
   show('bEdit', can('annot') || can('pages'));
   document.body.classList.toggle('hideNotes', !can('notes'));
-  $('bRights').textContent = !S.rights ? '🔑' : S.owner ? '🔓' : '🔒';
+  setIcon($('bRights'), !S.rights ? 'key' : S.owner ? 'unlock' : 'lock');
   if (S.tab && S.tab !== 'search' && !can(S.tab)) setTab(S.tab);
   if (S.edit && !(can('annot') || can('pages'))) toggleEdit(false);
   updateEditBar();
@@ -1208,7 +1210,7 @@ function stopReading() {
   paintCursor();
   voice.stopSpeech();
   $('bRead').classList.remove('on');
-  $('bRead').textContent = '🔊';
+  setIcon($('bRead'), 'read');
 }
 
 // from — лист, с которого читать; без него — с запомненного места, если его лист на экране, иначе с текущего
@@ -1219,7 +1221,7 @@ async function startReading(from) {
   let ix = from ?? S.cur, k = 0;
   if (from == null && mark && visibleIdx().includes(mark.page)) { ix = mark.page; k = mark.k; }
   $('bRead').classList.add('on');
-  $('bRead').textContent = '⏸';
+  setIcon($('bRead'), 'pause');
   for (; run === readRun && ix < S.pages.length; ix++, k = 0) {
     readIx = ix;
     if (!visibleIdx().includes(ix)) goTo(ix);
@@ -1249,9 +1251,9 @@ async function startReading(from) {
       paintCursor();
     });
     // голос молчит и сразу «дочитал» — не пролистываем всю книгу впустую
-    if (run === readRun && !heard) { stopReading(); toast('Голос не читает — выберите другой в ⚙ → Голос'); return; }
+    if (run === readRun && !heard) { stopReading(); toast('Голос не читает — выберите другой: «Настройка» → «Голос»'); return; }
     // дальше — только когда лист прочитан до конца; место помнится
-    if (run === readRun && whole === false) { stopReading(); toast('Голос прервался — нажмите 🔊, чтобы продолжить'); return; }
+    if (run === readRun && whole === false) { stopReading(); toast('Голос прервался — нажмите «Читать вслух», чтобы продолжить'); return; }
   }
   if (run === readRun) stopReading();
 }
