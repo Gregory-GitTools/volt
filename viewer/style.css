@@ -253,23 +253,21 @@ dialog h3 { margin: 0 0 10px; font-size: 12px; font-weight: 600; color: var(--mu
 /* встроен в библиотеку Volt — только чтение */
 .inVolt #bOpen, .inVolt #docName, .inVolt #editGrp, .inVolt #editBar, .inVolt #mEdit { display: none !important; }
 
-/* отдельным окном — значки полосой справа, как у Volt; узкий экран — снова полосой сверху */
-@media (min-width: 701px) {
-  body.rail {
-    display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto minmax(0, 1fr) auto;
-    grid-template-areas: "edit bar" "main bar" "foot bar";
-  }
-  body.rail #bar {
-    grid-area: bar; flex-direction: column; gap: 4px; padding: 6px 4px;
-    border-bottom: 0; border-left: 1px solid var(--line); overflow-y: auto;
-  }
-  body.rail #bar .grp { flex-direction: column; }
-  body.rail #bar .grp + .grp { padding: 4px 0 0; border-left: 0; border-top: 1px solid var(--line); }
-  body.rail #docName, body.rail #bar .gap { display: none; }
-  body.rail #bMenu { margin-top: auto; }
-  body.rail #bar > .grp:first-of-type { padding-top: 4px; border-top: 1px solid var(--line); }
-  body.rail #editBar { grid-area: edit; }
-  body.rail #main { grid-area: main; }
-  body.rail #foot { grid-area: foot; }
-  body.rail #menu { top: auto; bottom: 6px; right: 44px; }
+/* значки — полосой справа, как у Volt: и в библиотеке, и отдельным окном */
+body.rail {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-areas: "edit bar" "main bar" "foot bar";
 }
+body.rail #bar {
+  grid-area: bar; flex-direction: column; gap: 4px; padding: 6px 4px;
+  border-bottom: 0; border-left: 1px solid var(--line); overflow-y: auto; flex-wrap: nowrap; justify-content: flex-start;
+}
+body.rail #bar .grp { flex-direction: column; }
+body.rail #bar .grp + .grp { padding: 4px 0 0; border-left: 0; border-top: 1px solid var(--line); }
+body.rail #docName, body.rail #bar .gap { display: none; }
+body.rail #bMenu { margin-top: auto; }
+body.rail #bar > .grp:first-of-type { padding-top: 4px; border-top: 1px solid var(--line); }
+body.rail #editBar { grid-area: edit; }
+body.rail #main { grid-area: main; }
+body.rail #foot { grid-area: foot; }
+body.rail #menu { top: auto; bottom: 6px; right: 44px; }

@@ -1240,18 +1240,22 @@ function stopReading() {
   $('subs').hidden = true;
 }
 
-// Перевод вслух: предложения листа переводятся на русский и читаются русским голосом; на листе подсвечено
-// исходное предложение, под книгой — перевод. Перевод листа помнится, следующий готовится, пока звучит этот
+// Перевод вслух: предложения листа переводятся на русский и читаются русским голосом, русский текст — на язык из
+// настроек «Голос» (английский или эстонский); на листе подсвечено исходное предложение, под книгой — перевод.
+// Перевод листа помнится, следующий готовится, пока звучит этот
 const trans = new Map();
+const TRANS_TO = [['en', 'английский', 'en-US'], ['et', 'эстонский', 'et-EE']];
 const srcLang = parts => { const t = parts.join(' '); return /[а-яё]/i.test(t) ? 'ru' : guessLang(t) || 'en'; };
+const transTo = parts => (srcLang(parts) === 'ru' ? store.get('transTo') || 'en' : 'ru');
+const speechLang = to => TRANS_TO.find(t => t[0] === to)?.[2] || 'ru-RU';
 function translated(p, parts) {
-  const from = srcLang(parts);
-  if (from === 'ru') return null;
-  const key = p.id + '/' + parts.length;
+  const from = srcLang(parts), to = transTo(parts);
+  if (from === to) return null;
+  const key = p.id + '/' + parts.length + '/' + to;
   if (!trans.has(key)) {
     const job = translatorReady().then(() => {
-      if (!canTranslate(from, 'ru')) throw new Error(`перевода с языка «${langName(from)}» нет`);
-      return translate(parts, from, 'ru', (f, what) => busy(`Переводчик: скачивается ${what} — ${Math.min(99, Math.round(f * 100))} %`));
+      if (!canTranslate(from, to)) throw new Error(`перевода с языка «${langName(from)}» на «${langName(to)}» нет`);
+      return translate(parts, from, to, (f, what) => busy(`Переводчик: скачивается ${what} — ${Math.min(99, Math.round(f * 100))} %`));
     });
     job.catch(() => trans.delete(key));
     trans.set(key, job);
@@ -1264,14 +1268,17 @@ async function sentencesOf(ix) {
 }
 const showTrans = on => { $('bTrans').classList.toggle('on', on); store.set('translate', on); };
 showTrans(store.get('translate', false));
-$('bTrans').onclick = () => { showTrans(!$('bTrans').classList.contains('on')); if (readIx >= 0) startReading(readIx); };
+// чтение продолжается с того же предложения — переведённым или исходным
+const restartReading = () => { const m = store.get(readKey()); startReading(readIx, m?.page === readIx ? m.k : 0); };
+$('bTrans').onclick = () => { showTrans(!$('bTrans').classList.contains('on')); if (readIx >= 0) restartReading(); };
 
-// from — лист, с которого читать; без него — с запомненного места, если его лист на экране, иначе с текущего
-async function startReading(from) {
+// from — лист, с которого читать, at — предложение на нём; без from — с запомненного места, если его лист на экране,
+// иначе с текущего
+async function startReading(from, at = 0) {
   stopReading();
   const run = readRun;
   const mark = store.get(readKey());
-  let ix = from ?? S.cur, k = 0;
+  let ix = from ?? S.cur, k = from == null ? 0 : at;
   if (from == null && mark && visibleIdx().includes(mark.page)) { ix = mark.page; k = mark.k; }
   $('bRead').classList.add('on');
   setIcon($('bRead'), 'pause');
@@ -1298,7 +1305,7 @@ async function startReading(from) {
       if (tr && ix + 1 < S.pages.length) sentencesOf(ix + 1).then(n => n.parts.length && translated(S.pages[ix + 1], n.parts)).catch(() => {});
     }
     const onPart = i => { heard = true; if (run === readRun) store.set(readKey(), { page, k: from0 + i }); };
-    const whole = tr ? await voice.speakParts(tr.slice(k), 'ru-RU', i => {
+    const whole = tr ? await voice.speakParts(tr.slice(k), speechLang(transTo(parts)), i => {
       onPart(i);
       if (run !== readRun) return;
       const n = from0 + i, a = starts[n];
@@ -1344,6 +1351,7 @@ async function voiceDialog() {
     + VOICES.map(v => own(v)).join('')
     // английский текст свой голос читает этим голосом
     + '<div class="vSec">Английский текст</div>' + EN_VOICES.map(v => own(v, 'en')).join('')
+    + '<div class="vSec">Перевод русского текста</div>' + TRANS_TO.map(([c, name]) => `<label class="vRow"><input type="radio" name="to" value="${c}" ${c === (store.get('transTo') || 'en') ? 'checked' : ''}><span class="vt">${esc(name[0].toUpperCase() + name.slice(1))}</span></label>`).join('')
     + `<label>Скорость: <b id="vRateNo">${oldRate.toFixed(1)}</b><input type="range" name="rate" min="0.6" max="2" step="0.1" value="${oldRate}"></label>`
     + (got ? `<div class="sub">Скачано для голоса и перевода: ${store.formatBytes(got)} <button type="button" id="vDel">Удалить</button></div>` : '');
   const res = ask('Голос', html);
@@ -1366,7 +1374,8 @@ async function voiceDialog() {
   if (!fd) { store.set('voice.rate', oldRate); return; }
   store.set('voice.piper', fd.get('voice') || null);
   store.set('voice.en', fd.get('en'));
-  if (readIx >= 0) startReading(readIx);
+  store.set('transTo', fd.get('to'));
+  if (readIx >= 0) restartReading();
 }
 $('mVoice').onclick = voiceDialog;
 
@@ -1418,9 +1427,9 @@ $('mShare').onclick = async () => {
 };
 
 // Встроена в окно библиотеки Volt — только чтение: там это мануалы, другой файл выбирают в библиотеке.
-// Отдельным окном — полный набор: открыть, правка, права, сохранить; значки — полосой справа
+// Отдельным окном — полный набор: открыть, правка, права, сохранить. Значки везде — полосой справа
 document.body.classList.toggle('inVolt', embedded);
-document.body.classList.toggle('rail', !embedded);
+document.body.classList.add('rail');
 
 // окно открыла библиотека Volt — книгу можно вернуть ей на панель
 const dockTo = () => { try { return !embedded && window.opener && !window.opener.closed && window.opener.voltDock; } catch { return null; } };

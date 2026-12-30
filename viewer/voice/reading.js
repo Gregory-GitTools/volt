@@ -10,6 +10,35 @@ const keyOf = s => s.replace(/\d+/g, '').replace(/[^\p{L}]+/gu, ' ').trim().toLo
 
 const median = a => a.sort((x, y) => x - y)[a.length >> 1];
 
+// В русских книгах, переведённых с английского, под русским текстом бывает спрятан английский оригинал своими
+// шрифтами. На русском листе шрифт без единой русской буквы, но со связным английским текстом (служебные слова),
+// не читается; названия, обозначения и таблицы латиницей остаются
+const CYR = /[а-яё]/gi, LAT = /[a-z]/gi, EN = /\b(?:the|and|of|to|is|are|for|with|in|by)\b/gi;
+function hidden(items) {
+  const fonts = {};
+  let cyr = 0;
+  for (const it of items) {
+    const f = (fonts[it.src?.fontName] ??= { cyr: 0, lat: 0, en: 0 }), c = (it.str.match(CYR) || []).length, l = (it.str.match(LAT) || []).length;
+    f.cyr += c; f.lat += l; f.en += (it.str.match(EN) || []).length; cyr += c;
+  }
+  if (cyr < 100) return items;
+  return items.filter(it => { const f = fonts[it.src?.fontName]; return f.cyr || f.en < 3; });
+}
+
+// Штамп у края листа (рамка чертежа, шапка скана): много кусков, которые на соседних листах стоят примерно там же
+// (скан сдвигается на несколько точек, распознанный текст чуть разный). Убирается вся его область
+function stamps(page, near) {
+  const drop = new Set(), key = keyOf; // по буквам: числа таблицы, продолжающейся на следующем листе, тоже стоят на месте
+  for (const top of [true, false]) {
+    const zone = page.items.filter(i => i.str.trim() && (top ? i.y < page.h * TOP * 1.15 : i.y > page.h * (1 - (1 - BOTTOM) * 1.15)));
+    const same = zone.filter(i => key(i.str).length >= 3 && near.some(p => p.items.some(o => Math.abs(o.y - i.y) < 12 && Math.abs(o.x - i.x) < 15 && key(o.str) === key(i.str))));
+    if (same.length < 6) continue;
+    const box = ['x', 'y'].map(k => [Math.min(...same.map(i => i[k])) - 6, Math.max(...same.map(i => i[k] + (k === 'x' ? i.w : 0))) + 6]);
+    for (const i of zone) if (i.x >= box[0][0] && i.x <= box[0][1] && i.y >= box[1][0] && i.y <= box[1][1]) drop.add(i);
+  }
+  return drop;
+}
+
 // строки у верхнего и нижнего края листа
 function edgeLines(page) {
   const out = [];
@@ -32,11 +61,12 @@ export function readingOrder(page, before = [], after = []) {
   // aside — текст рисунка или служебный; убирается, если на листе есть и обычный текст
   const len = a => a.reduce((n, i) => n + i.str.trim().length, 0), main = page.items.filter(i => !i.aside);
   if (len(main) > len(page.items) / 3) page = { ...page, items: main };
+  page = { ...page, items: hidden(page.items) };
   const chars = {};
   for (const it of page.items) { const s = Math.round(it.size * 2) / 2; chars[s] = (chars[s] || 0) + it.str.trim().length; }
   const body = +(Object.entries(chars).sort((a, b) => b[1] - a[1])[0]?.[0] || 10);
 
-  const drop = new Set(), head = [];
+  const drop = stamps(page, [...before, ...after]), head = [];
   const lines = edgeLines(page), prev = before.map(edgeLines), next = after.map(edgeLines);
   const on = l => q => q.some(o => o.key === l.key && Math.abs(o.y - l.y) < 4);
   const top = ls => Math.max(0, ...ls.filter(l => l.top).map(l => l.size)), biggest = top(lines);
@@ -54,7 +84,9 @@ export function readingOrder(page, before = [], after = []) {
   }
   for (const l of lines) {
     const title = l.top && l.size === biggest && l.size > body * 1.3 && !minor(l);
-    const running = l.key ? repeats(l) && !glued.has(l) : l.items.length === 1 && pageNo(l.items[0].str);
+    // номер листа один в строке — даже римский («IV»), у которого есть буквы
+    const alone = l.items.length === 1 && pageNo(l.items[0].str) && l.size <= body * 1.2;
+    const running = alone || (l.key ? repeats(l) && !glued.has(l) : l.items.length === 1 && pageNo(l.items[0].str));
     // название раздела вверху каждого листа читается один раз — там, где раздел начинается
     if (running && !(title && !prev.some(q => q.some(o => o.text === l.text && Math.abs(o.y - l.y) < 4)))) l.items.forEach(i => drop.add(i));
     else if (title) head.push(...l.items);
