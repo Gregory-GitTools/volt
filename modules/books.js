@@ -1,6 +1,7 @@
 // Библиотека: слева перечень — мануалы и стандарты, справа оглавление книги, карточка стандарта или найденное.
-// Нажатие на строку оглавления, ссылку или найденное открывает книгу на этой странице в своём вьювере (pdf-flipbook).
-import { t } from "../core/i18n.js";
+// Нажатие на строку оглавления, ссылку или найденное открывает книгу на этой странице: свой вьювер (pdf-flipbook)
+// встроен в это же окно; кнопкой — отдельным окном без адресной строки.
+import { t, getLang } from "../core/i18n.js";
 import { UI } from "../core/symbols.js";
 import * as lib from "../core/books.js";
 
@@ -8,14 +9,17 @@ const VIEWER = "../pdf-flipbook/"; // соседний сайт того же а
 const MAX = 40; // найденных страниц на книгу
 
 export function createBooks({ toast, win }) {
-  let body = null, query = "", picked = null, run = 0;
+  let body = null, query = "", picked = null, run = 0, drawn = "";
+  let reader = null; // открытая книга: { b, frame, page }
+  const PAGE = "volt-books-page"; // на какой странице остановились в каждой книге
+  const pages = () => JSON.parse(localStorage.getItem(PAGE) || "{}");
   const h = (tag, cls, text) => {
     const e = document.createElement(tag);
     if (cls) e.className = cls;
     if (text != null) e.textContent = text;
     return e;
   };
-  lib.onChange(() => body?.isConnected && render(body));
+  lib.onChange(() => body?.isConnected && !reader && draw(body));
 
   async function connect() {
     if (!window.showDirectoryPicker && lib.folder().state === "none") return void toast(t("libNoFolder"));
@@ -33,7 +37,52 @@ export function createBooks({ toast, win }) {
     } catch {
       return toast(`${t("bkLost")}: ${book.file}`);
     }
-    if (!w.open(`${new URL(VIEWER, location.href)}?file=${encodeURIComponent(url)}#page/${page || 1}`, "_blank")) toast(t("popupBlocked"));
+    const at = page || pages()[book.id] || 1, frame = h("iframe", "bk-frame");
+    const link = (n) => `${new URL(VIEWER, location.href)}?file=${encodeURIComponent(url)}#page/${n}`;
+    const mine = (reader = { b: book, frame, page: at, link });
+    frame.allow = "autoplay; fullscreen; clipboard-write";
+    frame.src = link(at);
+    // окно вынесли или вернули закладкой — браузер загружает вьювер заново: вернуть на ту же страницу
+    frame.addEventListener("load", () => {
+      if (hashPage(frame) !== mine.page) frame.contentWindow.location.hash = `page/${mine.page}`;
+      mine.live = true;
+      frame.contentWindow.focus(); // стрелки сразу листают книгу
+    });
+    keep();
+    draw(body);
+  }
+  const keep = () => localStorage.setItem(PAGE, JSON.stringify({ ...pages(), [reader.b.id]: reader.page }));
+  const hashPage = (f) => {
+    try {
+      return +f.contentWindow.location.hash.match(/page\/(\d+)/)?.[1] || 0;
+    } catch {
+      return 0;
+    }
+  };
+  setInterval(() => {
+    const n = reader?.live && reader.frame.isConnected && hashPage(reader.frame);
+    if (!n || n === reader.page) return;
+    reader.page = n;
+    keep();
+  }, 500);
+  // закрыть книгу; в ней есть несохранённые правки — спросить
+  function shut() {
+    if (reader.frame.contentDocument?.querySelector("#docName.dirty") && !win().confirm(t("bkDirty"))) return;
+    reader = null;
+    draw(body);
+  }
+  function reading(el) {
+    const bar = h("div", "cat-bar"), back = h("button", "tbtn"), out = h("button", "tbtn");
+    back.innerHTML = `${UI.left}<span>${t("bkBack")}</span>`;
+    back.onclick = shut;
+    out.innerHTML = `${UI.windows}<span>${t("bkOwn")}</span>`;
+    out.onclick = () => {
+      const { page, link } = reader, w = win(), W = Math.min(1500, screen.availWidth - 80), H = Math.min(1000, screen.availHeight - 80);
+      if (!w.open(link(page), "_blank", `popup,width=${W},height=${H}`)) return toast(t("popupBlocked"));
+      shut();
+    };
+    bar.append(back, h("div", "bk-now", `${reader.b.title} · ${reader.b.lang.toUpperCase()}`), out);
+    el.append(bar, reader.frame);
   }
 
   const meta = (b) => [b.maker, b.lang.toUpperCase(), b.year, b.pages ? `${b.pages} ${t("bkPages")}` : ""].filter(Boolean).join(" · ");
@@ -48,7 +97,7 @@ export function createBooks({ toast, win }) {
   function contents(box, b) {
     const head = h("div", "bk-head"), go = h("button", "tbtn");
     go.innerHTML = `${UI.open}<span>${t("bkOpen")}</span>`;
-    go.onclick = () => open(b, 1);
+    go.onclick = () => open(b);
     const name = h("div", "bk-name", b.title);
     name.append(h("div", "muted", meta(b)));
     head.append(name, go);
@@ -119,15 +168,22 @@ export function createBooks({ toast, win }) {
   function pick(id) {
     picked = id;
     query = "";
-    render(body);
+    draw(body);
   }
 
+  // программа перерисовывает окна на каждое нажатие; книга и прокрутка от этого не должны начинаться заново
   function render(el) {
+    if (el === body && el.firstChild && drawn === getLang()) return;
+    draw(el);
+  }
+  function draw(el) {
+    drawn = getLang();
     const typing = body === el && el.ownerDocument.activeElement?.classList.contains("bk-find");
     const scroll = el.querySelector(".bk-list")?.scrollTop || 0;
     body = el;
     run++;
     el.innerHTML = "";
+    if (reader) return reading(el);
     const bar = h("div", "cat-bar"), find = h("input", "inp wide bk-find"), fold = h("button", "ibtn"), st = lib.folder();
     Object.assign(find, { type: "search", placeholder: t("bkFind"), value: query, autocomplete: "off" });
     fold.innerHTML = UI.folder;

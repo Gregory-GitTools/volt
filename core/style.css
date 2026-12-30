@@ -1046,6 +1046,22 @@ body.float > .panel.wide.own-books {
   border: 1px solid var(--line);
 }
 
+.bk-frame {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  border: 1px solid var(--line);
+}
+
+.bk-now {
+  flex: 1;
+  min-width: 0;
+  padding: 0 10px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .bk-list {
   flex: none;
   width: 290px;

@@ -1677,6 +1677,7 @@ function renderSide() {
   $("props-title").textContent = t("props");
   renderPM();
   own.catalog.render();
+  own.books.render();
   if (ctx.p) return sheet().side($("side-title"), $("side-body"), $("side-tools"));
   $("side-title").innerHTML = `<span class="muted">${t("nothing")}</span>`;
   $("side-tools").innerHTML = "";
