@@ -85,7 +85,7 @@ async function openBytes(bytes, name, keep, fromLink) {
     const pdf = await pdfjsLib.getDocument({ data: bytes.slice() }).promise;
     for (const s of S.srcs) s.pdf.destroy();
     clearCache();
-    S.srcs = [{ pdf, bytes }];
+    S.srcs = [{ pdf, bytes, labels: await pdf.getPageLabels().catch(() => null) }];
     S.name = name;
     const { pages, notes } = await readSource(0);
     S.pages = pages;
@@ -227,10 +227,16 @@ function updateFoot() {
   tip();
 }
 
-// номер листа — на бегунке ползунка, едет вместе с ним
+// номер листа в самой книге («H7») — если PDF его хранит и он не совпадает с номером в файле
+const label = ix => { const p = S.pages[ix], l = p && S.srcs[p.s]?.labels?.[p.n - 1]; return l && l !== String(ix + 1) ? l : ''; };
+
+// номер листа — на бегунке ползунка, едет вместе с ним; у книги со своими номерами — оба, бегунок шире на всю книгу
 function tip() {
-  const sl = $('slider'), t = $('slTip'), max = +sl.max - 1;
-  t.textContent = sl.value;
+  const sl = $('slider'), t = $('slTip'), max = +sl.max - 1, l = label(sl.value - 1);
+  const own = S.srcs.some(s => s.labels);
+  $('slWrap').classList.toggle('lbl', own);
+  $('goPage').inputMode = own ? 'text' : 'numeric'; // на телефоне — клавиатура с буквами для «H7»
+  t.textContent = l ? `${sl.value} · ${l}` : sl.value;
   t.style.left = `calc(${max ? (sl.value - 1) / max : 0} * (100% - var(--thumb)))`;
 }
 
@@ -536,7 +542,7 @@ async function insertPdf(file) {
   try {
     const bytes = new Uint8Array(await file.arrayBuffer());
     const pdf = await pdfjsLib.getDocument({ data: bytes.slice() }).promise;
-    const s = S.srcs.push({ pdf, bytes }) - 1;
+    const s = S.srcs.push({ pdf, bytes, labels: await pdf.getPageLabels().catch(() => null) }) - 1;
     const { pages, notes } = await readSource(s);
     snapshot();
     const at = S.pages.length ? anchorIdx() + 1 : 0;
@@ -1044,7 +1050,9 @@ $('slider').oninput = e => { tip(); goTo(+e.target.value - 1, false); };
 $('goPage').onkeydown = e => {
   if (e.key === 'Escape') { e.target.value = ''; e.target.blur(); }
   if (e.key !== 'Enter') return;
-  const n = parseInt(e.target.value, 10);
+  // цифры — номер в файле, иначе номер в книге: «H7», «н7» и «Н7» — одно и то же
+  const v = e.target.value.trim(), norm = s => s.toUpperCase().replace(/\s+/g, '').replace(/[АВСЕНКМОРТХ]/g, c => 'ABCEHKMOPTX'['АВСЕНКМОРТХ'.indexOf(c)]);
+  const n = /^\d+$/.test(v) ? +v : S.pages.findIndex((_, i) => label(i) && norm(label(i)) === norm(v)) + 1;
   if (n >= 1 && n <= S.pages.length) { goTo(n - 1, false); e.target.value = ''; e.target.blur(); }
   else e.target.select();
 };
@@ -1240,16 +1248,16 @@ function stopReading() {
   $('subs').hidden = true;
 }
 
-// Перевод вслух: предложения листа переводятся на русский и читаются русским голосом, русский текст — на язык из
-// настроек «Голос» (английский или эстонский); на листе подсвечено исходное предложение, под книгой — перевод.
+// Перевод вслух: предложения листа переводятся на язык из списка под кнопкой «Перевод» и читаются голосом этого языка;
+// лист уже на нём — читается как есть. На листе подсвечено исходное предложение, под книгой — перевод.
 // Перевод листа помнится, следующий готовится, пока звучит этот
 const trans = new Map();
-const TRANS_TO = [['en', 'английский', 'en-US'], ['et', 'эстонский', 'et-EE']];
+const TRANS_TO = [['ru', 'Русский', 'ru-RU'], ['en', 'Английский', 'en-US'], ['et', 'Эстонский', 'et-EE']];
 const srcLang = parts => { const t = parts.join(' '); return /[а-яё]/i.test(t) ? 'ru' : guessLang(t) || 'en'; };
-const transTo = parts => (srcLang(parts) === 'ru' ? store.get('transTo') || 'en' : 'ru');
+const transTo = () => (TRANS_TO.some(t => t[0] === store.get('transLang')) ? store.get('transLang') : 'ru');
 const speechLang = to => TRANS_TO.find(t => t[0] === to)?.[2] || 'ru-RU';
 function translated(p, parts) {
-  const from = srcLang(parts), to = transTo(parts);
+  const from = srcLang(parts), to = transTo();
   if (from === to) return null;
   const key = p.id + '/' + parts.length + '/' + to;
   if (!trans.has(key)) {
@@ -1266,11 +1274,44 @@ async function sentencesOf(ix) {
   const lay = await pageLayout(S.pages[ix]);
   return { lay, parts: voice.sentences(lay.text) };
 }
-const showTrans = on => { $('bTrans').classList.toggle('on', on); store.set('translate', on); };
+const showTrans = on => {
+  $('bTrans').classList.toggle('on', on);
+  $('bLang').classList.toggle('pale', !on);
+  $('bLang').textContent = transTo().toUpperCase();
+  store.set('translate', on);
+};
 showTrans(store.get('translate', false));
 // чтение продолжается с того же предложения — переведённым или исходным
 const restartReading = () => { const m = store.get(readKey()); startReading(readIx, m?.page === readIx ? m.k : 0); };
 $('bTrans').onclick = () => { showTrans(!$('bTrans').classList.contains('on')); if (readIx >= 0) restartReading(); };
+
+// список языков открывается слева от кнопки; выбранный язык включает перевод
+function toggleLang(on = $('langMenu').hidden) {
+  $('langMenu').hidden = !on;
+  $('bLang').classList.toggle('on', on);
+  if (!on) return;
+  toggleMenu(false);
+  const r = $('bLang').getBoundingClientRect(), m = $('langMenu');
+  m.innerHTML = '';
+  for (const [c, name] of TRANS_TO) {
+    const b = document.createElement('button');
+    b.textContent = name;
+    b.classList.toggle('on', c === transTo());
+    b.onclick = () => {
+      store.set('transLang', c);
+      toggleLang(false);
+      showTrans(true);
+      if (readIx >= 0) restartReading();
+    };
+    m.appendChild(b);
+  }
+  m.style.top = Math.min(r.top, innerHeight - m.offsetHeight - 6) + 'px';
+  m.style.right = innerWidth - r.left + 6 + 'px';
+}
+$('bLang').onclick = e => { e.stopPropagation(); toggleLang(); };
+document.addEventListener('mousedown', e => {
+  if (!$('langMenu').hidden && !e.target.closest('#langMenu, #bLang')) toggleLang(false);
+});
 
 // from — лист, с которого читать, at — предложение на нём; без from — с запомненного места, если его лист на экране,
 // иначе с текущего
@@ -1305,7 +1346,7 @@ async function startReading(from, at = 0) {
       if (tr && ix + 1 < S.pages.length) sentencesOf(ix + 1).then(n => n.parts.length && translated(S.pages[ix + 1], n.parts)).catch(() => {});
     }
     const onPart = i => { heard = true; if (run === readRun) store.set(readKey(), { page, k: from0 + i }); };
-    const whole = tr ? await voice.speakParts(tr.slice(k), speechLang(transTo(parts)), i => {
+    const whole = tr ? await voice.speakParts(tr.slice(k), speechLang(transTo()), i => {
       onPart(i);
       if (run !== readRun) return;
       const n = from0 + i, a = starts[n];
@@ -1351,7 +1392,6 @@ async function voiceDialog() {
     + VOICES.map(v => own(v)).join('')
     // английский текст свой голос читает этим голосом
     + '<div class="vSec">Английский текст</div>' + EN_VOICES.map(v => own(v, 'en')).join('')
-    + '<div class="vSec">Перевод русского текста</div>' + TRANS_TO.map(([c, name]) => `<label class="vRow"><input type="radio" name="to" value="${c}" ${c === (store.get('transTo') || 'en') ? 'checked' : ''}><span class="vt">${esc(name[0].toUpperCase() + name.slice(1))}</span></label>`).join('')
     + `<label>Скорость: <b id="vRateNo">${oldRate.toFixed(1)}</b><input type="range" name="rate" min="0.6" max="2" step="0.1" value="${oldRate}"></label>`
     + (got ? `<div class="sub">Скачано для голоса и перевода: ${store.formatBytes(got)} <button type="button" id="vDel">Удалить</button></div>` : '');
   const res = ask('Голос', html);
@@ -1374,7 +1414,6 @@ async function voiceDialog() {
   if (!fd) { store.set('voice.rate', oldRate); return; }
   store.set('voice.piper', fd.get('voice') || null);
   store.set('voice.en', fd.get('en'));
-  store.set('transTo', fd.get('to'));
   if (readIx >= 0) restartReading();
 }
 $('mVoice').onclick = voiceDialog;
@@ -1394,6 +1433,7 @@ showEditing(store.get('editing', true));
 function toggleMenu(on = $('menu').hidden) {
   $('menu').hidden = !on;
   $('bMenu').classList.toggle('on', on);
+  if (on) toggleLang(false);
 }
 $('bMenu').onclick = e => { e.stopPropagation(); toggleMenu(); };
 document.addEventListener('mousedown', e => {
