@@ -1276,7 +1276,6 @@ async function sentencesOf(ix) {
 }
 const showTrans = on => {
   $('bTrans').classList.toggle('on', on);
-  $('bLang').classList.toggle('pale', !on);
   $('bLang').textContent = transTo().toUpperCase();
   store.set('translate', on);
 };

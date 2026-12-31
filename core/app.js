@@ -1638,7 +1638,6 @@ function applyShut() {
     const b = $(`${k}-fold`);
     b.innerHTML = `<svg viewBox="0 0 24 24"><path d="M7 9.5h10L12 15.5z" fill="currentColor"/></svg>`; // как у разделов
     b.classList.toggle("shut", !!SHUT[k]);
-    b.title = t(SHUT[k] ? "unfoldAll" : "foldAll");
   }
   $("pm").hidden = !!SHUT.pm;
   $("side").classList.toggle("props-shut", !!SHUT.props);

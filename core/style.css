@@ -1093,6 +1093,10 @@ body.float > .panel.wide.own-books {
   border-bottom: 1px solid var(--line);
 }
 
+.bk-add > .bar-fold {
+  margin-left: auto;
+}
+
 .bk-grip {
   flex: none;
   width: 7px;

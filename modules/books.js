@@ -222,7 +222,9 @@ export function createBooks({ toast, win, openWin }) {
     fileB.onclick = () => add("file");
     dirB.innerHTML = `${UI.folder}<span>${t("bkAddFolder")}</span>`;
     dirB.onclick = () => add("dir");
-    adds.append(fileB, dirB);
+    const all = h("button", "ibtn bar-fold");
+    all.innerHTML = TRI;
+    adds.append(fileB, dirB, all);
     const list = h("div", "bk-list"), view = h("div", "bk-view");
     side.append(findLib, adds, list);
     right.append(findToc, view);
@@ -282,6 +284,14 @@ export function createBooks({ toast, win, openWin }) {
         e.onkeydown = (k) => k.key === "Enter" && (k.preventDefault(), fn());
       }
       list.append(e);
+    };
+    const keys = [...groups.keys(), ...(cards.length ? [STD] : [])], allShut = keys.length > 0 && keys.every((g) => shut.has(g));
+    all.classList.toggle("shut", allShut);
+    all.disabled = !keys.length;
+    all.onclick = () => {
+      keys.forEach((g) => (allShut ? shut.delete(g) : shut.add(g)));
+      localStorage.setItem(SHUT, JSON.stringify([...shut]));
+      draw(body);
     };
     for (const [g, bs] of groups) {
       if (head(g, bs.length)) continue;

@@ -131,8 +131,10 @@ export function fill(box, pr, ctx, sel) {
     let first = null;
     const gs = groups();
     const allShut = gs.every(([f]) => shut.has(f));
-    all.innerHTML = allShut ? UI.unfold : UI.fold;
-    all.title = t(allShut ? "unfoldAll" : "foldAll");
+    all.innerHTML = TRI;
+    all.classList.add("bar-fold");
+    all.classList.toggle("shut", allShut);
+    all.removeAttribute("title");
     for (const [f, bs] of gs) {
       const found = bs.filter(hit).length;
       // при поиске группа с найденным открыта
