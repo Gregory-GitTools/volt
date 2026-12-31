@@ -82,7 +82,7 @@ body:not(.hasDoc) .needDoc { visibility: hidden; }
 #rateScale i { position: absolute; top: 0; width: 1px; height: 4px; background: var(--muted); }
 #rateScale i.int { height: 8px; background: currentColor; }
 #rateScale b { position: absolute; top: 9px; transform: translateX(-50%); font-weight: 400; font-size: 11px; }
-#bar #bLang { font-size: 11px; font-weight: 600; letter-spacing: 0.5px; color: var(--text); }
+#bar #bLang { font-size: 11px; font-weight: 600; letter-spacing: 0.5px; }
 #bar #bTrans > svg { width: calc(var(--ico) + 5px); height: calc(var(--ico) + 5px); }
 .pop {
   position: fixed; z-index: 25; min-width: 140px;
