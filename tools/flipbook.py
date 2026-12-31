@@ -61,8 +61,32 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.ser
 updateTitle();
 '''
 open(os.path.join(F, 'app.js'), 'w', encoding='utf-8', newline='\n').write(t)
+# библиотека — та же, что у Volt: перечень и оглавление из modules/books.js, книгу открывает сам Flipbook
+def copy(src, dst, fixes=()):
+    s = open(os.path.join(V, src), encoding='utf-8').read()
+    for x, y in fixes:
+        assert x in s, (src, x); s = s.replace(x, y)
+    open(os.path.join(F, dst), 'w', encoding='utf-8', newline='\n').write(s)
+copy('core/books.js', 'books.js', [('../viewer/lib/', './lib/')])
+copy('core/voices.js', 'voices.js', [('../viewer/voice/', './voice/')])
+copy('modules/books.js', 'library.js', [('../core/i18n.js', './i18n.js'), ('../core/symbols.js', './symbols.js'), ('../core/books.js', './books.js')])
+copy('core/i18n.js', 'i18n.js')
+sub('icons.js', "share: UI.share,", "share: UI.share, books: UI.books,")
+sub('index.html', '<button id="bOpen" data-i="open"></button>\n', '<button id="bOpen" data-i="open"></button>\n  <button id="bLib" title="Библиотека" data-i="books"></button>\n')
+sub('index.html', '<span>Открыть PDF</span></button>\n', '<span>Открыть PDF</span></button>\n      <button id="bLibBig" data-i="books"><span>Библиотека</span></button>\n')
+sub('index.html', '  </section>\n</main>', '  </section>\n  <div id="libWin" hidden></div>\n</main>')
+sub('app.js', "  if (!pf || !$('zoom').hidden) return;\n", "  if (!pf || !$('zoom').hidden || !$('libWin').hidden) return;\n")
+sub('app.js', "    setPlacing(false);\n    return;\n", "    setPlacing(false);\n    toggleLib(false);\n    return;\n")
+t = open(os.path.join(F, 'app.js'), encoding='utf-8').read().rstrip()
+assert t.endswith('updateTitle();')
+t = t[:-len('updateTitle();')].rstrip() + '\n' + open(os.path.join(V, 'tools/flipbook/library.js'), encoding='utf-8').read() + '\nupdateTitle();\n'
+open(os.path.join(F, 'app.js'), 'w', encoding='utf-8', newline='\n').write(t)
+css = open(os.path.join(V, 'core/style.css'), encoding='utf-8').read()
+i = css.index('/* библиотека: слева перечень'); j = css.index('/* сюда можно отпустить', i)
+with open(os.path.join(F, 'style.css'), 'a', encoding='utf-8', newline='\n') as f:
+    f.write('\n' + css[i:j].rstrip() + '\n' + open(os.path.join(V, 'tools/flipbook/library.css'), encoding='utf-8').read())
 # офлайн-кэш: все файлы оболочки
-shell = ['./', 'index.html', 'style.css', 'app.js', 'icons.js', 'symbols.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png']
+shell = ['./', 'index.html', 'style.css', 'app.js', 'icons.js', 'symbols.js', 'library.js', 'books.js', 'voices.js', 'i18n.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png']
 shell += ['lib/' + f for f in sorted(os.listdir(os.path.join(F, 'lib')))] + ['voice/' + f for f in sorted(os.listdir(os.path.join(F, 'voice')))]
 p = os.path.join(F, 'sw.js'); s = subprocess.run(['git', '-C', F, 'show', 'HEAD:sw.js'], capture_output=True, encoding='utf-8', check=True).stdout
 n = int(re.search(r"flipbook-v(\d+)", s).group(1))

@@ -11,7 +11,8 @@ const MAX = 40; // найденных страниц на книгу
 const TRI = `<svg viewBox="0 0 24 24"><path d="M5 8h14l-7 9z" fill="currentColor"/></svg>`; // большая стрелка группы
 const STD = "\u0000std"; // группа стандартов
 
-export function createBooks({ toast, win, openWin }) {
+// view — свой показ книги вместо встроенного вьювера (PDF Flipbook открывает книгу в себе)
+export function createBooks({ toast, win, openWin, view }) {
   let body = null, qLib = "", qToc = "", picked = null, run = 0, drawn = "";
   let reader = null; // открытая книга: { b, frame, page }
   const PAGE = "volt-books-page"; // на какой странице остановились в каждой книге
@@ -51,6 +52,7 @@ export function createBooks({ toast, win, openWin }) {
     i.click();
   }
   function show(book, url, page) {
+    if (view) return view(book, url, page);
     const at = page || pages()[book.id] || 1, frame = h("iframe", "bk-frame");
     const link = (n) => `${new URL(VIEWER, location.href)}?file=${encodeURIComponent(url)}&id=${encodeURIComponent(book.id)}#page/${n}`;
     const mine = (reader = { b: book, frame, page: at, link });

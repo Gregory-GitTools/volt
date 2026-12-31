@@ -1,0 +1,25 @@
+
+/* библиотека — поверх книги; кнопки и поля — как в Volt */
+#main { position: relative; }
+#libWin { position: absolute; inset: 0; z-index: 20; display: flex; flex-direction: column; background: var(--soft); }
+#start { gap: 10px; }
+#libWin button { height: auto; color: var(--text); white-space: normal; }
+#libWin .ibtn {
+  width: var(--ibtn); height: var(--ibtn); padding: 0; flex: none;
+  display: grid; place-items: center; border: none; border-radius: 6px; background: transparent; color: var(--btn);
+}
+#libWin .ibtn:hover { background: var(--panel-hover); }
+#libWin .ibtn > svg { width: var(--ico); height: var(--ico); }
+#libWin .tbtn { height: calc(var(--row) + 3px); white-space: nowrap; }
+#libWin .inp {
+  height: calc(var(--row) + 3px); padding: 0 6px; min-width: 0;
+  border: 1px solid var(--line); border-radius: 2px; background: var(--panel); color: var(--text); font: inherit; outline: none;
+}
+#libWin .inp:focus { border-color: var(--accent); }
+#libWin .muted { color: var(--muted); }
+#libWin .pale { opacity: var(--pale); }
+#libWin .sec { margin: 12px 0 6px; font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; }
+#libWin .bar-fold > svg { transition: transform 0.2s; }
+#libWin .bar-fold.shut > svg { transform: rotate(-90deg); }
+#libWin .bk-main { border: 0; }
+#libWin mark { background: var(--picked); color: #000; }
