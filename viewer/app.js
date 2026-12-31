@@ -1466,30 +1466,17 @@ document.addEventListener('mousedown', e => {
   if (!$('menu').hidden && !e.target.closest('#menu, #bMenu')) toggleMenu(false);
 });
 
+// ссылкой на программу: на телефоне — через «Поделиться» системы, на компьютере — сразу в буфер обмена
 $('mShare').onclick = async () => {
   toggleMenu(false);
-  const title = S.name || 'Volt';
-  const site = location.origin + location.pathname;
-  let data;
-  if (S.url && !S.url.startsWith('blob:') && !S.dirty) {
-    data = { title, url: site + '?file=' + encodeURIComponent(S.url) + '#page/' + (S.cur + 1) };
-  } else if (S.srcs.length) {
-    // Файл открыт с компьютера: ссылки на него нет, делимся самим файлом
-    busy('Готовлю файл…');
-    try {
-      const bytes = S.dirty ? await exportPdf() : S.srcs[0].bytes;
-      const file = new File([bytes], /\.pdf$/i.test(S.name) ? S.name : S.name + '.pdf', { type: 'application/pdf' });
-      if (navigator.canShare?.({ files: [file] })) data = { title, files: [file] };
-    } finally { busy(); }
+  const data = { title: 'Volt', url: new URL('../', location.href).href };
+  if (navigator.share && matchMedia('(pointer: coarse)').matches) {
+    try { await navigator.share(data); return; } catch (e) { if (e.name === 'AbortError') return; }
   }
-  data ??= { title: 'Volt', url: site };
   try {
-    if (navigator.share) { await navigator.share(data); return; }
-  } catch (e) { if (e.name === 'AbortError') return; }
-  if (data.url) {
     await navigator.clipboard.writeText(data.url);
     toast('Ссылка скопирована');
-  } else toast('Поделиться не получилось');
+  } catch { toast('Поделиться не получилось'); }
 };
 
 // Встроена в окно библиотеки Volt — только чтение: там это мануалы, другой файл выбирают в библиотеке.

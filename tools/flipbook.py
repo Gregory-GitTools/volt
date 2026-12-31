@@ -21,8 +21,8 @@ sub('index.html', '''<title>Volt</title>
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/icon-192.png">''')
 sub('index.html', '<div id="menu" hidden>\n', '<div id="menu" hidden>\n  <button id="mInstall" data-i="install"><span>Установить</span></button>\n')
-sub('app.js', "S.name || 'Volt'", "S.name || 'PDF Flipbook'", 2)
-sub('app.js', "{ title: 'Volt', url: site }", "{ title: 'PDF Flipbook', url: site }")
+sub('app.js', "S.name || 'Volt'", "S.name || 'PDF Flipbook'")
+sub('app.js', "{ title: 'Volt', url: new URL('../', location.href).href }", "{ title: 'PDF Flipbook', url: location.origin + location.pathname }")
 sub('app.js', '''/* ---------- настройки: поделиться ---------- */
 
 function toggleMenu(on = $('menu').hidden) {''', '''/* ---------- настройки: установить и поделиться ---------- */
