@@ -1062,17 +1062,111 @@ body.float > .panel.wide.own-books {
   white-space: nowrap;
 }
 
-.bk-list {
+/* у каждой половины свой поиск; граница между ними тянется */
+.bk-side,
+.bk-right {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.bk-side {
   flex: none;
-  width: 290px;
-  overflow: auto;
   border-right: 1px solid var(--line);
 }
 
+.bk-right {
+  flex: 1;
+}
+
+.bk-find.inp {
+  flex: none;
+  width: auto;
+  margin: 6px;
+}
+
+.bk-add {
+  display: flex;
+  gap: 2px;
+  padding: 0 6px 6px;
+  border-bottom: 1px solid var(--line);
+}
+
+.bk-grip {
+  flex: none;
+  width: 7px;
+  margin: 0 -4px 0 -3px;
+  z-index: 1;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.bk-grip:hover,
+.bk-grip.on {
+  background: linear-gradient(to right, transparent 2px, var(--accent) 2px, var(--accent) 4px, transparent 4px);
+}
+
+.bk-list,
 .bk-view {
   flex: 1;
-  min-width: 0;
+  min-height: 0;
   overflow: auto;
+}
+
+.bk-right > .bk-view {
+  border-top: 1px solid var(--line);
+}
+
+/* группа — путь к папке: большая стрелка свернуть/развернуть, урна убирает папку из библиотеки */
+.bk-group {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: calc(var(--row) + 4px);
+  padding: 0 2px 0 4px;
+  background: var(--line);
+  border-bottom: 1px solid var(--line);
+  font-weight: 600;
+  cursor: pointer;
+  user-select: none;
+}
+
+.bk-group:hover {
+  background: #262b35;
+}
+
+.bk-group.pale > :not(.ibtn) {
+  opacity: var(--pale, 0.5);
+}
+
+.bk-group > svg {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  transition: transform 0.2s;
+}
+
+.bk-group.shut > svg {
+  transform: rotate(-90deg);
+}
+
+.bk-group > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bk-group > .ibtn {
+  flex: none;
+}
+
+.bk-item > div {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .bk-main .sec {

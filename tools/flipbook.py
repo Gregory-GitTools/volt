@@ -34,7 +34,7 @@ window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); instal
 window.addEventListener('appinstalled', () => { installEvt = null; toast('Приложение установлено'); });
 
 function toggleMenu(on = $('menu').hidden) {''')
-sub('app.js', "  if (on) toggleLang(false);\n", "  if (on) toggleLang(false);\n  if (on) $('mInstall').disabled = standalone();\n")
+sub('app.js', "  if (on) { toggleLang(false); toggleRate(false); }\n", "  if (on) { toggleLang(false); toggleRate(false); }\n  if (on) $('mInstall').disabled = standalone();\n")
 sub('app.js', "$('mShare').onclick", '''$('mInstall').onclick = async () => {
   toggleMenu(false);
   if (installEvt) {

@@ -68,15 +68,24 @@ export function sentences(text) {
 
 // прочитать предложения (lang — язык, по умолчанию русский); onPart(i) — зазвучало предложение i;
 // промис — когда дочитано или прервано
-export function speakParts(parts, lang = 'ru-RU', onPart, onPos) {
+export async function speakParts(parts, lang = 'ru-RU', onPart, onPos) {
   const id = piperVoice();
+  await voicesLoaded();
+  // у браузера нет голоса языка (эстонского обычно нет) — читает свой голос, даже если для русского выбран браузер
+  if (!id && parts.length && norm(lang).split('-')[0] !== 'ru' && !langVoice(lang)) return speakCountry(parts, lang, onPart, onPos);
   if (id && parts.length && norm(lang).split('-')[0] === 'ru') return speakPiper(parts, id, onPart, onPos).catch(() => { status('Свой голос не загрузился — читает голос браузера'); return browserSpeak(parts, lang, onPart, onPos); });
   if (id && parts.length) return speakCountry(parts, lang, onPart, onPos);
   return browserSpeak(parts, lang, onPart, onPos);
 }
 export const speakText = (text, lang) => speakParts(sentences(text), lang);
 
-// текст на другом языке: голос языка на устройстве — читает он, нет — голос браузера, а голос языка качается
+// Chrome отдаёт список голосов не сразу: в первый раз он пустой — подождать (не дольше секунды)
+let loaded = null;
+const voicesLoaded = () => (loaded ??= !canSpeak() || speechSynthesis.getVoices().length ? Promise.resolve()
+  : new Promise(r => { speechSynthesis.addEventListener('voiceschanged', r, { once: true }); setTimeout(r, 1000); }));
+
+// текст на другом языке: свой голос языка скачан — читает он. Не скачан: у браузера голос языка есть — читает
+// браузер, а свой качается в фоне; нет — свой скачивается (ход — в строке состояния) и читает
 let fetching = null;
 async function speakCountry(parts, lang, onPart, onPos) {
   piper ??= import('./piper.js');
@@ -85,8 +94,9 @@ async function speakCountry(parts, lang, onPart, onPos) {
   if (!v) return browserSpeak(parts, lang, onPart, onPos);
   const m = store.models();
   if (m[`piper-${v.id}`] && m['piper-ort'] && m['piper-espeak']) return speakPiper(parts, v.id, onPart, onPos).catch(() => browserSpeak(parts, lang, onPart, onPos));
+  if (!langVoice(lang)) return speakPiper(parts, v.id, onPart, onPos).catch(() => { status(`Голос «${v.name}» не скачался`); });
   if (!fetching) {
-    fetching = P.download(v.id, (f, what) => status(`Свой голос: скачивается ${what} — ${Math.round(f * 100)} %`))
+    fetching = P.download(v.id, (f, what) => status(`Свой голос: скачивается ${what} — ${Math.round(Math.min(f, 1) * 100)} %`))
       .then(() => status(`Голос «${v.name}» скачан — дальше читает он`), () => status(`Голос «${v.name}» не скачался — читает голос браузера`))
       .finally(() => { fetching = null; });
   }
@@ -103,14 +113,14 @@ function stopPiper() {
 }
 // первое предложение — с загрузкой голоса (один раз, ход — в строке состояния); промис — когда дочитано или
 // прервано; ошибка до первого звука — наружу (тогда читает голос браузера)
-async function speakPiper(parts, id, onPart, onPos) {
+async function speakPiper(parts, id, onPart, onPos, who) {
   stopPiper();
   const run = piperRun;
   piper ??= import('./piper.js');
   const P = await piper;
   let loading = false;
-  const progress = (f, what) => { loading = true; status(`Свой голос: скачивается ${what} — ${Math.round(f * 100)} %`); };
-  const once = i => P.synth(parts[i], id, progress).then(s => ({ blob: P.wav(s), ...voiced(s) }));
+  const progress = (f, what) => { loading = true; status(`Свой голос: скачивается ${what} — ${Math.round(Math.min(f, 1) * 100)} %`); };
+  const once = i => P.synth(parts[i], id, progress, who).then(s => ({ blob: P.wav(s), ...voiced(s) }));
   // не хватило памяти или сети — ещё одна попытка
   const make = i => (i < parts.length ? once(i).catch(() => new Promise(r => setTimeout(r, 500)).then(() => (run === piperRun ? once(i) : null))) : null);
   // голос открывается несколько секунд — сказать об этом, чтобы не казалось, что всё зависло
@@ -155,14 +165,21 @@ async function speakPiper(parts, id, onPart, onPos) {
   }
 }
 // послушать голос в настройках: фраза-образец; onProgress(доля, что качается) — пока голос скачивается
-export async function tryVoice(id, onProgress) {
-  const text = /^en/.test(id || '') ? 'Hello! I will read the book to you. This is how my voice sounds.' : 'Здравствуйте! Я буду читать вам книгу. Так звучит мой голос.';
+// who — диктор (у эстонского голоса их четыре)
+export async function tryVoice(id, onProgress, who) {
+  const text = /^en/.test(id || '') ? 'Hello! I will read the book to you. This is how my voice sounds.'
+    : /^et/.test(id || '') ? 'Tere! Ma loen teile raamatut. Nii kõlab minu hääl.' : 'Здравствуйте! Я буду читать вам книгу. Так звучит мой голос.';
   if (!id) { stopSpeech(); return speakText(text); }
   piper ??= import('./piper.js');
   const P = await piper;
-  await P.synth('Да.', id, onProgress);
+  await P.synth('Да.', id, onProgress, who);
   stopSpeech();
-  return speakPiper(sentences(text), id);
+  return speakPiper(sentences(text), id, null, null, who);
+}
+// скорость меняется и у звучащей фразы
+export function setRate(r) {
+  store.set('voice.rate', r);
+  if (audio) audio.playbackRate = r;
 }
 
 let browserDone = null;

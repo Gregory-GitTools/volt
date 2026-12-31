@@ -74,6 +74,14 @@ body:not(.hasDoc) .needDoc { visibility: hidden; }
 #menu button { height: calc(var(--row) + 5px); border: none; border-radius: 0; background: none; }
 #menu button:hover { background: var(--panel-hover); }
 /* язык перевода — кнопка со списком под «Переводом»; перевод выключен — бледная, но нажимается */
+#bar #bRate { font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; }
+#rateMenu { padding: 10px 12px 2px; width: 230px; }
+#rate { display: block; width: 100%; margin: 0; accent-color: var(--accent); }
+/* шкала: деления через 0,1; целые — длиннее и с числом */
+#rateScale { position: relative; height: 24px; margin: 2px 8px 0; }
+#rateScale i { position: absolute; top: 0; width: 1px; height: 4px; background: var(--muted); }
+#rateScale i.int { height: 8px; background: currentColor; }
+#rateScale b { position: absolute; top: 9px; transform: translateX(-50%); font-weight: 400; font-size: 11px; }
 #bar #bLang { font-size: 11px; font-weight: 600; letter-spacing: 0.5px; }
 #bLang.pale { opacity: var(--pale); }
 .pop {

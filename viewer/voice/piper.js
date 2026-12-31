@@ -22,19 +22,26 @@ export const VOICES = [
 ];
 // английские голоса — на выбор в настройках («voice.en»), только со свободной лицензией
 export const EN_VOICES = [
-  { id: "en_US-ljspeech-medium", name: "Линда", male: false, license: "общественное достояние" },
-  { id: "en_US-kristin-medium", name: "Кристин", male: false, license: "общественное достояние" },
+  { id: "en_US-ljspeech-medium", name: "Линда", male: false, license: "общедоступен" },
+  { id: "en_US-kristin-medium", name: "Кристин", male: false, license: "общедоступен" },
   { id: "en_GB-cori-medium", name: "Кори", male: false, license: "CC BY 4.0", accent: "британский" },
   { id: "en_US-joe-medium", name: "Джо", male: true, license: "CC0" },
-  { id: "en_US-john-medium", name: "Джон", male: true, license: "общественное достояние" },
-  { id: "en_US-norman-medium", name: "Норман", male: true, license: "общественное достояние" },
-  { id: "en_US-bryce-medium", name: "Брайс", male: true, license: "общественное достояние" },
+  { id: "en_US-john-medium", name: "Джон", male: true, license: "общедоступен" },
+  { id: "en_US-norman-medium", name: "Норман", male: true, license: "общедоступен" },
+  { id: "en_US-bryce-medium", name: "Брайс", male: true, license: "общедоступен" },
+];
+// эстонский текст — дикторы одной модели (et_EE-news), выбор в настройках («voice.et»)
+export const ET_VOICES = [
+  { id: "Mari", name: "Мари", male: false },
+  { id: "Vesta", name: "Веста", male: false },
+  { id: "Albert", name: "Альберт", male: true },
+  { id: "Kalev", name: "Калев", male: true },
 ];
 // голоса языков стран — для текста на других языках: по одному на язык, medium, лицензии свободные.
 // Нет у Piper: хорватского, боснийского, черногорского (sr_RS у него — лужицкие дикторы), японского (свой разбор
 // текста, не espeak), арабского (без огласовок espeak читает неверно) — их читает голос браузера
 export const COUNTRY = {
-  en: { id: "en_US-ljspeech-medium", license: "общественное достояние" },
+  en: { id: "en_US-ljspeech-medium", license: "общедоступен" },
   el: { id: "el_GR-rapunzelina-medium", license: "CC0" },
   es: { id: "es_ES-davefx-medium", license: "CC0" },
   et: { id: "et_EE-news-medium", speaker: "Mari", license: "CC BY" },
@@ -53,7 +60,11 @@ export function countryVoice(lang) {
 }
 const countryOf = (id) => Object.keys(COUNTRY).find((c) => COUNTRY[c].id === id);
 const nameOf = (id) => [...VOICES, ...EN_VOICES].find((v) => v.id === id)?.name || (countryOf(id) ? langName(countryOf(id)) : id);
-const speakerOf = (id, config) => config.speaker_id_map?.[COUNTRY[countryOf(id)]?.speaker] ?? 0;
+// who — диктор, иначе выбранный в настройках (эстонский), иначе свой у языка
+const speakerOf = (id, config, who) => {
+  const c = countryOf(id);
+  return config.speaker_id_map?.[who || (c === "et" && get("voice.et")) || COUNTRY[c]?.speaker] ?? 0;
+};
 export const VOICE_MB = 63, ENGINE_MB = 30; // голос и общая часть (движок и произношение) — для подписи до загрузки
 const pathOf = (id) => { const [lang, name, q] = id.split("-"); return `${HF}${lang.split("_")[0]}/${lang}/${name}/${q}/${id}.onnx`; };
 
@@ -158,7 +169,7 @@ function ids(list, config) {
 const LEVEL = 0.1, PEAK = 0.95;
 
 // предложение → звук (Float32Array) и частота
-export async function synth(text, id, onProgress) {
+export async function synth(text, id, onProgress, who) {
   const { session, config } = await voice(id, onProgress);
   const r = await phonemes(text, config.espeak?.voice || "ru");
   const list = Array.isArray(r.phonemes) ? r.phonemes.flat() : [];
@@ -169,7 +180,7 @@ export async function synth(text, id, onProgress) {
     input_lengths: new ort.Tensor("int64", BigInt64Array.from([BigInt(seq.length)]), [1]),
     scales: new ort.Tensor("float32", Float32Array.from([inf.noise_scale ?? 0.667, inf.length_scale ?? 1, inf.noise_w ?? 0.8]), [3]),
   };
-  if (session.inputNames.includes("sid")) feeds.sid = new ort.Tensor("int64", BigInt64Array.from([BigInt(speakerOf(id, config))]), [1]);
+  if (session.inputNames.includes("sid")) feeds.sid = new ort.Tensor("int64", BigInt64Array.from([BigInt(speakerOf(id, config, who))]), [1]);
   const res = await session.run(feeds);
   const pcm = Float32Array.from(res[session.outputNames[0]].data);
   let max = 0, sum = 0;

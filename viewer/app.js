@@ -2,7 +2,7 @@ import * as pdfjsLib from './lib/pdf.min.mjs';
 import * as voice from './voice/speech.js';
 import { readingOrder } from './voice/reading.js';
 import * as store from './voice/storage.js';
-import { VOICES, EN_VOICES, VOICE_MB, ENGINE_MB } from './voice/piper.js';
+import { VOICES, EN_VOICES, ET_VOICES, COUNTRY, VOICE_MB, ENGINE_MB } from './voice/piper.js';
 import { ICON, setIcon } from './icons.js';
 import { translatorReady, canTranslate, translate, langName } from './voice/translate.js';
 import { guessLang } from './voice/guess-lang.js';
@@ -1263,7 +1263,7 @@ function translated(p, parts) {
   if (!trans.has(key)) {
     const job = translatorReady().then(() => {
       if (!canTranslate(from, to)) throw new Error(`перевода с языка «${langName(from)}» на «${langName(to)}» нет`);
-      return translate(parts, from, to, (f, what) => busy(`Переводчик: скачивается ${what} — ${Math.min(99, Math.round(f * 100))} %`));
+      return translate(parts, from, to, (f, what) => busy(`Переводчик: скачивается ${what} — ${Math.min(99, Math.round(Math.min(f, 1) * 100))} %`));
     });
     job.catch(() => trans.delete(key));
     trans.set(key, job);
@@ -1285,13 +1285,41 @@ showTrans(store.get('translate', false));
 const restartReading = () => { const m = store.get(readKey()); startReading(readIx, m?.page === readIx ? m.k : 0); };
 $('bTrans').onclick = () => { showTrans(!$('bTrans').classList.contains('on')); if (readIx >= 0) restartReading(); };
 
+// список под кнопкой панели открывается слева от неё
+function pop(id, btn, on) {
+  $(id).hidden = !on;
+  $(btn).classList.toggle('on', on);
+  if (!on) return;
+  const r = $(btn).getBoundingClientRect(), m = $(id);
+  m.style.top = Math.min(r.top, innerHeight - m.offsetHeight - 6) + 'px';
+  m.style.right = innerWidth - r.left + 6 + 'px';
+}
+const outside = (id, btn, close) => document.addEventListener('mousedown', e => {
+  if (!$(id).hidden && !e.target.closest(`#${id}, #${btn}`)) close();
+});
+
+// скорость чтения — на панели: число на кнопке, под ней ползунок со шкалой
+const rateNo = r => (+r).toFixed(1);
+$('rate').value = voice.rate();
+$('bRate').textContent = rateNo(voice.rate());
+for (let i = 0; i <= 25; i++) {
+  const at = `left:${i * 4}%`, v = 0.5 + i / 10, int = i % 10 === 5;
+  $('rateScale').insertAdjacentHTML('beforeend', `<i class="${int ? 'int' : ''}" style="${at}"></i>` + (int ? `<b style="${at}">${Math.round(v)}</b>` : ''));
+}
+$('rate').oninput = e => { voice.setRate(+e.target.value); $('bRate').textContent = rateNo(e.target.value); };
+function toggleRate(on = $('rateMenu').hidden) {
+  if (on) { toggleMenu(false); toggleLang(false); }
+  pop('rateMenu', 'bRate', on);
+}
+$('bRate').onclick = e => { e.stopPropagation(); toggleRate(); };
+outside('rateMenu', 'bRate', () => toggleRate(false));
+
 // список языков открывается слева от кнопки; выбранный язык включает перевод
 function toggleLang(on = $('langMenu').hidden) {
-  $('langMenu').hidden = !on;
-  $('bLang').classList.toggle('on', on);
-  if (!on) return;
+  if (!on) return pop('langMenu', 'bLang', false);
   toggleMenu(false);
-  const r = $('bLang').getBoundingClientRect(), m = $('langMenu');
+  toggleRate(false);
+  const m = $('langMenu');
   m.innerHTML = '';
   for (const [c, name] of TRANS_TO) {
     const b = document.createElement('button');
@@ -1305,13 +1333,10 @@ function toggleLang(on = $('langMenu').hidden) {
     };
     m.appendChild(b);
   }
-  m.style.top = Math.min(r.top, innerHeight - m.offsetHeight - 6) + 'px';
-  m.style.right = innerWidth - r.left + 6 + 'px';
+  pop('langMenu', 'bLang', true);
 }
 $('bLang').onclick = e => { e.stopPropagation(); toggleLang(); };
-document.addEventListener('mousedown', e => {
-  if (!$('langMenu').hidden && !e.target.closest('#langMenu, #bLang')) toggleLang(false);
-});
+outside('langMenu', 'bLang', () => toggleLang(false));
 
 // from — лист, с которого читать, at — предложение на нём; без from — с запомненного места, если его лист на экране,
 // иначе с текущего
@@ -1382,27 +1407,28 @@ async function voiceDialog() {
   toggleMenu(false);
   const have = k => !!store.models()[k];
   const engine = have('piper-ort') && have('piper-espeak');
-  const cur = voice.piperVoice() || '', curEn = store.get('voice.en') || EN_VOICES[0].id, oldRate = voice.rate();
-  const row = (id, title, sub, name = 'voice') => `<label class="vRow"><input type="radio" name="${name}" value="${id}" ${id === (name === 'en' ? curEn : cur) ? 'checked' : ''}>
-    <span class="vt">${esc(title)}<div class="vs">${esc(sub)}</div></span><button type="button" data-try="${id}">Послушать</button></label>`;
-  const own = (v, name) => row(v.id, v.name + (name ? '' : ' — свой голос'), `${v.male ? 'мужской' : 'женский'}${v.accent ? ', ' + v.accent : ''} · ${have('piper-' + v.id) ? 'скачан, работает без сети'
-    : `скачается один раз — ${VOICE_MB} МБ${engine ? '' : ` и ${ENGINE_MB} МБ общей части`}`} · ${v.license}`, name);
+  const ET = COUNTRY.et.id;
+  const cur = { voice: voice.piperVoice() || '', en: store.get('voice.en') || EN_VOICES[0].id, et: store.get('voice.et') || COUNTRY.et.speaker };
+  // у эстонского один файл на четырёх дикторов: значение — диктор, слушать — файл и диктор
+  const row = (id, title, sub, name = 'voice', model = id) => `<label class="vRow"><input type="radio" name="${name}" value="${id}" ${id === cur[name] ? 'checked' : ''}>
+    <span class="vt">${esc(title)}${sub ? `<div class="vs">${esc(sub)}</div>` : ''}</span><button type="button" data-try="${model}" data-who="${name === 'et' ? id : ''}">Послушать</button></label>`;
+  const own = (v, name, model = v.id, license = v.license) => row(v.id, v.name + (name ? '' : ' — свой голос'), `${v.male ? 'мужской' : 'женский'}${v.accent ? ', ' + v.accent : ''} · ${have('piper-' + model) ? 'скачан, работает без сети'
+    : `скачается один раз — ${VOICE_MB} МБ${engine ? '' : ` и ${ENGINE_MB} МБ общей части`}`} · ${license}`, name, model);
   const got = Object.values(store.models()).reduce((a, m) => a + m.bytes, 0);
-  const html = row('', 'Голос браузера', 'Сразу, без загрузки; на разных устройствах звучит по-разному')
+  const html = row('', 'Голос браузера', '')
     + VOICES.map(v => own(v)).join('')
-    // английский текст свой голос читает этим голосом
+    // английский и эстонский текст свой голос читает этими голосами
     + '<div class="vSec">Английский текст</div>' + EN_VOICES.map(v => own(v, 'en')).join('')
-    + `<label>Скорость: <b id="vRateNo">${oldRate.toFixed(1)}</b><input type="range" name="rate" min="0.6" max="2" step="0.1" value="${oldRate}"></label>`
+    + '<div class="vSec">Эстонский текст</div>' + ET_VOICES.map(v => own(v, 'et', ET, COUNTRY.et.license)).join('')
     + (got ? `<div class="sub">Скачано для голоса и перевода: ${store.formatBytes(got)} <button type="button" id="vDel">Удалить</button></div>` : '');
   const res = ask('Голос', html);
   const body = $('dlgBody');
-  body.querySelector('[name=rate]').oninput = e => { store.set('voice.rate', +e.target.value); $('vRateNo').textContent = (+e.target.value).toFixed(1); };
   body.querySelectorAll('[data-try]').forEach(b => b.onclick = async e => {
     e.preventDefault();
-    const sub = b.previousElementSibling.querySelector('.vs'), was = sub.textContent;
+    const sub = b.previousElementSibling.querySelector('.vs') || b.previousElementSibling, was = sub.textContent;
     b.disabled = true;
     try {
-      await voice.tryVoice(b.dataset.try || null, (f, what) => { sub.textContent = `Скачивается ${what} — ${Math.round(f * 100)} %`; });
+      await voice.tryVoice(b.dataset.try || null, (f, what) => { sub.textContent = `Скачивается ${what} — ${Math.round(Math.min(f, 1) * 100)} %`; }, b.dataset.who || undefined);
       sub.textContent = b.dataset.try ? was.replace(/скачается один раз.*?(?= · )/, 'скачан, работает без сети') : was;
     } catch (err) { sub.textContent = 'Не скачалось: ' + err.message; }
     b.disabled = false;
@@ -1411,9 +1437,10 @@ async function voiceDialog() {
   if (del) del.onclick = async () => { voice.stopSpeech(); await store.removeModels(); del.parentElement.textContent = 'Скачанное удалено'; };
   const fd = await res;
   voice.stopSpeech();
-  if (!fd) { store.set('voice.rate', oldRate); return; }
+  if (!fd) return;
   store.set('voice.piper', fd.get('voice') || null);
   store.set('voice.en', fd.get('en'));
+  store.set('voice.et', fd.get('et'));
   if (readIx >= 0) restartReading();
 }
 $('mVoice').onclick = voiceDialog;
@@ -1433,7 +1460,7 @@ showEditing(store.get('editing', true));
 function toggleMenu(on = $('menu').hidden) {
   $('menu').hidden = !on;
   $('bMenu').classList.toggle('on', on);
-  if (on) toggleLang(false);
+  if (on) { toggleLang(false); toggleRate(false); }
 }
 $('bMenu').onclick = e => { e.stopPropagation(); toggleMenu(); };
 document.addEventListener('mousedown', e => {

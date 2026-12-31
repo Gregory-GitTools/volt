@@ -12,7 +12,7 @@
 </head>
 <body>
 <header id="bar">
-  <button id="bOpen" title="Открыть PDF" data-i="open"></button>
+  <button id="bOpen" data-i="open"></button>
   <button id="bDock" title="Вернуть на панель" data-i="dock" hidden></button>
   <span id="docName"></span>
   <span class="gap"></span>
@@ -20,24 +20,26 @@
     <button id="bList" class="tab" data-tab="list" title="Лист" data-i="list"></button>
     <button id="bMarks" class="tab" data-tab="marks" title="Закладка" data-i="mark"></button>
     <button id="bNotes" class="tab" data-tab="notes" title="Комментарий" data-i="note"></button>
-    <button id="bSearch" class="tab" data-tab="search" title="Найти" data-i="search"></button>
+    <button id="bSearch" class="tab" data-tab="search" data-i="search"></button>
   </span>
   <span class="grp needDoc">
     <button id="bRead" title="Читать вслух" data-i="read"></button>
+    <button id="bRate" title="Скорость"></button>
     <button id="bTrans" title="Перевод" data-i="translate"></button>
     <button id="bLang" title="Язык перевода"></button>
-    <button id="bZoom" title="Увеличить" data-i="zoom"></button>
-    <button id="bFull" title="Во весь экран" data-i="full"></button>
+    <button id="bZoom" data-i="zoom"></button>
+    <button id="bFull" data-i="full"></button>
   </span>
   <span id="editGrp" class="grp needDoc">
-    <button id="bEdit" title="Правка" data-i="edit"></button>
+    <button id="bEdit" data-i="edit"></button>
     <button id="bRights" title="Права" data-i="key"></button>
-    <button id="bSave" title="Сохранить PDF" data-i="save"></button>
+    <button id="bSave" data-i="save"></button>
   </span>
-  <button id="bMenu" title="Настройка" data-i="settings"></button>
+  <button id="bMenu" data-i="settings"></button>
 </header>
 
 <div id="langMenu" class="pop" hidden></div>
+<div id="rateMenu" class="pop" hidden><input id="rate" type="range" min="0.5" max="3" step="0.1"><div id="rateScale"></div></div>
 
 <div id="menu" hidden>
   <button id="mShare" data-i="share"><span>Поделиться</span></button>
